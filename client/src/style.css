@@ -34,3 +34,4 @@ input { font: inherit; padding: 0.4em 0.6em; border-radius: 8px; border: 2px sol
 .score-row { padding: 0.4em; border-bottom: 1px solid #eee; }
 .score-row.me { font-weight: bold; }
 .title-foot { color: var(--muted); font-size: 0.8rem; }
+.update-bar { position: fixed; top: 0; left: 0; right: 0; display: flex; gap: 1em; align-items: center; justify-content: center; padding: 0.6em; background: #fff3c4; border-bottom: 2px solid #e6c34a; z-index: 10; }
