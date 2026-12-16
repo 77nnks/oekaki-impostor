@@ -5,6 +5,7 @@ import "./style.css";
 import type { ClientMsg, FinaleResult, ServerMsg } from "../../shared/src/protocol";
 import { APP_BUILD, Connection, createRoom, forgetLastRoom, getServerUrl, lastRoom, prepareRejoin, setServerUrl } from "./net";
 import { startSolo } from "../../server/src/game/solo";
+import { checkForUpdate } from "./updater";
 
 /** 中継サーバーへの接続と、1人モード(手元で動かす)の共通の形 */
 interface Conn {
@@ -254,3 +255,4 @@ setInterval(() => {
 }, 500);
 
 render();
+void checkForUpdate();
