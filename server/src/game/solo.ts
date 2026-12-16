@@ -1,5 +1,5 @@
 // 1人モード: 人間1人と CPU で1部屋を作る。中継サーバーを使わず、クライアントの手元で Game を動かす。
-// 通信の代わりに、Game が送るメッセージを人間(onHuman)に渡す。CPU の動きはゲームの中身と一緒に作る。
+// 通信の代わりに、Game が送るメッセージを人間(onHuman)に渡す。CPU の動きは Game の中(cpu.ts)で決まる。
 import type { ClientMsg, ServerMsg } from "../../../shared/src/protocol";
 import { Game, DEFAULT_RULES, type GameIO, type Rules } from "./game";
 import type { Rng } from "./rng";
@@ -43,7 +43,7 @@ export function startSolo(o: SoloOptions): SoloGame {
   };
   const game = new Game("SOLO", io, o.rules ?? DEFAULT_RULES);
   humanId = game.join(o.humanName) as string;
-  game.join(CPU_NAME);
+  game.join(CPU_NAME, undefined, true);
   game.resendState(humanId);
   return {
     humanId,

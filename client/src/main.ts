@@ -1,10 +1,12 @@
 // 画面の切り替えと各画面。操作はすべて DOM に置く(ブラウザ自動プレイで押せるように)。
-// いまは土台だけ: タイトル → 部屋(待合室・対戦中・結果)。対戦中の中身(加筆・公開・指摘)はこれから作る。
+// タイトル → 部屋(待合室・対戦中・結果)。対戦中の画面は play.ts。
 // PC 用の画面。スマホ版を作るときは、ゲームの中身と通信(shared/・server/src/game/・net.ts)を共通のまま、画面だけ別に作る。
 import "./style.css";
 import type { ClientMsg, FinaleResult, ServerMsg } from "../../shared/src/protocol";
 import { APP_BUILD, Connection, createRoom, forgetLastRoom, getServerUrl, lastRoom, prepareRejoin, setServerUrl } from "./net";
 import { startSolo } from "../../server/src/game/solo";
+import { DEFAULT_RULES, FAST_RULES } from "../../server/src/game/game";
+import { bindPlay, enterStep, onPlayMsg, playHtml, playKey, resetPlay, updatePlay } from "./play";
 import { checkForUpdate } from "./updater";
 
 /** 中継サーバーへの接続と、1人モード(手元で動かす)の共通の形 */
@@ -146,6 +148,8 @@ function enterSolo(name: string) {
     },
     rng: Math.random,
     newId: () => `local-${++n}`,
+    // ?fast=1 で速い進行(自動テスト用)
+    rules: new URLSearchParams(location.search).has("fast") ? FAST_RULES : DEFAULT_RULES,
   });
   state.conn = { send: solo.send, close: solo.stop };
   render();
@@ -176,6 +180,11 @@ function onMessage(msg: ServerMsg) {
     case "finale":
       state.finale = msg.result;
       break;
+    case "strokes":
+    case "drawn":
+    case "judge":
+      if (onPlayMsg(msg)) return render(true);
+      return renderSoft();
     case "error":
       state.error = msg.message;
       leaveRoom();
@@ -210,13 +219,7 @@ function roomHtml(): string {
       <button class="leave back">タイトルへ</button>
     </div>`;
   }
-  if (ph.kind === "playing") {
-    return `<div class="room playing">
-      ${playersHtml(room)}
-      <div class="canvas-placeholder"><p>ここに絵とパレットが入ります(準備中)</p></div>
-      <p class="timer">のこり <b class="secs">${secondsLeft(ph.endsAt)}</b> 秒</p>
-    </div>`;
-  }
+  if (ph.kind === "playing") return playHtml(room, state.playerId, secondsLeft(ph.endsAt));
   const rows = (state.finale?.scores ?? [])
     .map((s, i) => `<li class="score-row${s.playerId === state.playerId ? " me" : ""}"><span class="rank">${i + 1}位</span> ${esc(s.name)} <b>${s.score}点</b></li>`)
     .join("");
@@ -237,22 +240,36 @@ function bindRoom() {
   });
 }
 
-function render() {
+let shownKey = "";
+
+/** 画面を描く。対戦中で段階が変わっていなければ、部分だけ書き換える(描きかけの線を消さないため) */
+function render(force = false) {
   if (state.screen === "title") {
+    shownKey = "";
     ui.innerHTML = titleHtml();
     bindTitle();
-  } else {
-    ui.innerHTML = roomHtml();
-    bindRoom();
+    return;
+  }
+  const ph = state.room?.phase;
+  const key = ph?.kind === "playing" ? playKey(ph) : `${ph?.kind ?? "none"}`;
+  if (!force && key === shownKey && ph?.kind === "playing") return renderSoft();
+  if (ph?.kind === "playing" && key !== shownKey) enterStep(ph);
+  if (ph?.kind !== "playing") resetPlay();
+  shownKey = key;
+  ui.innerHTML = roomHtml();
+  bindRoom();
+  if (ph?.kind === "playing" && state.room) {
+    bindPlay(ui, state.room, state.playerId, (m) => state.conn?.send(m), () => render(true));
   }
 }
 
-// 残り秒数だけを毎秒書き換える(入力中の欄を消さないよう、画面全体は描き直さない)
-setInterval(() => {
+function renderSoft() {
   const ph = state.room?.phase;
-  const el = ui.querySelector(".secs");
-  if (el && ph?.kind === "playing") el.textContent = String(secondsLeft(ph.endsAt));
-}, 500);
+  if (state.screen === "room" && state.room && ph?.kind === "playing") updatePlay(ui, state.room, secondsLeft(ph.endsAt));
+}
+
+// 残り秒数だけを書き換える(入力中の欄を消さないよう、画面全体は描き直さない)
+setInterval(renderSoft, 250);
 
 render();
 void checkForUpdate();

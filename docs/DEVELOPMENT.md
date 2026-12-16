@@ -48,7 +48,7 @@ e2e/                     Playwright のブラウザ自動プレイ(タイトル�
 
 ```sh
 npm install
-npm run dev:server        # 中継サーバーを http://localhost:8787 で起動
+npm run dev:server        # 中継サーバーを http://localhost:8787 で起動(速い進行。本番の時間で試すなら npx -w server wrangler dev)
 npm run dev:client        # 画面を http://localhost:1420 で起動(ブラウザで確認できる)
 ```
 

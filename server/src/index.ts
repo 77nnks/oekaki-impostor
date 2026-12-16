@@ -1,7 +1,7 @@
 // Cloudflare Worker: 部屋コードの発行と、部屋(Durable Object)へのWebSocket中継
 import { DurableObject } from "cloudflare:workers";
 import { PROTOCOL_VERSION, type ClientMsg, type ServerMsg } from "../../shared/src/protocol";
-import { Game } from "./game/game";
+import { DEFAULT_RULES, FAST_RULES, Game } from "./game/game";
 import { checkProtocol } from "./game/version";
 import { artKey, parseArtPath } from "../../shared/src/art";
 
@@ -9,6 +9,8 @@ export interface Env {
   ROOMS: DurableObjectNamespace<Room>;
   ART: R2Bucket;
   CF_VERSION_METADATA: WorkerVersionMetadata;
+  /** "1" なら速い進行(開発・自動テスト用。npm run dev:server で付く) */
+  FAST_RULES?: string;
 }
 
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // 見間違えやすい I と O は使わない
@@ -190,6 +192,6 @@ export class Room extends DurableObject<Env> {
       },
       rng: Math.random,
       newId: () => crypto.randomUUID(),
-    });
+    }, this.env.FAST_RULES === "1" ? FAST_RULES : DEFAULT_RULES);
   }
 }

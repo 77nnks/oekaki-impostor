@@ -38,3 +38,22 @@ export function check(cond, msg) {
   if (!cond) throw new Error(`確認に失敗: ${msg}`);
   console.log(`  ✓ ${msg}`);
 }
+
+/** 描く番: 絵の上をなぞって線を1本描く(位置は絵の幅・高さに対する割合) */
+export async function drawLine(p, from = [0.3, 0.4], to = [0.6, 0.5]) {
+  const box = await p.locator("canvas.ink").boundingBox();
+  await p.mouse.move(box.x + box.width * from[0], box.y + box.height * from[1]);
+  await p.mouse.down();
+  for (let i = 1; i <= 12; i++) {
+    const t = i / 12;
+    await p.mouse.move(box.x + box.width * (from[0] + (to[0] - from[0]) * t), box.y + box.height * (from[1] + (to[1] - from[1]) * t));
+  }
+  await p.mouse.up();
+}
+
+/** 見つける番: 絵の上の1点をタップして指摘する */
+export async function tapAt(p, at = [0.45, 0.45]) {
+  const box = await p.locator("canvas.ink").boundingBox();
+  await p.mouse.click(box.x + box.width * at[0], box.y + box.height * at[1]);
+  await p.click(".tap-confirm");
+}
