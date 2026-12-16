@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ART, PALETTE_SIZE, artKey, validateArtEntry, validateManifest } from "../../shared/src/art";
+import { ART, PALETTE_SIZE, artKey, parseArtPath, validateArtEntry, validateManifest } from "../../shared/src/art";
 
 const ok = {
   id: "a1b2c3d4",
@@ -23,5 +23,17 @@ describe("お題の絵の目録", () => {
   });
   it("id の重なりを見つける", () => {
     expect(validateManifest([ok, ok])).toEqual([expect.stringMatching(/重なって/)]);
+  });
+});
+
+describe("絵の配信 URL", () => {
+  it("/art/<id>.webp から id を取り出す", () => {
+    expect(parseArtPath("/art/a1b2c3d4.webp")).toBe("a1b2c3d4");
+  });
+  it("形が違う URL は受け付けない", () => {
+    expect(parseArtPath("/art/../secret.webp")).toBeNull();
+    expect(parseArtPath("/art/A1B2C3D4.webp")).toBeNull();
+    expect(parseArtPath("/art/a1b2c3d4.png")).toBeNull();
+    expect(parseArtPath("/art/abc.webp")).toBeNull();
   });
 });

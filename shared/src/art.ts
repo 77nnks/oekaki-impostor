@@ -26,6 +26,12 @@ export function artKey(id: string): string {
   return `art/${id}.webp`;
 }
 
+/** 配信の URL(中継サーバーの /art/<id>.webp)から絵の id を取り出す。形が違えば null */
+export function parseArtPath(pathname: string): string | null {
+  const m = pathname.match(/^\/art\/([a-z0-9-]{4,40})\.webp$/);
+  return m ? m[1] : null;
+}
+
 /** 目録の1件が正しい形か。正しくなければ理由を返す */
 export function validateArtEntry(e: unknown): string | null {
   if (!e || typeof e !== "object") return "目録の1件がオブジェクトではありません";

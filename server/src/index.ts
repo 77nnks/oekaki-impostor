@@ -3,9 +3,11 @@ import { DurableObject } from "cloudflare:workers";
 import { PROTOCOL_VERSION, type ClientMsg, type ServerMsg } from "../../shared/src/protocol";
 import { Game } from "./game/game";
 import { checkProtocol } from "./game/version";
+import { artKey, parseArtPath } from "../../shared/src/art";
 
 export interface Env {
   ROOMS: DurableObjectNamespace<Room>;
+  ART: R2Bucket;
   CF_VERSION_METADATA: WorkerVersionMetadata;
 }
 
@@ -38,6 +40,11 @@ export default {
       return response;
     }
 
+    // お題のイラストを配る。同じ id の絵は差し替えないので長くキャッシュしてよい
+    if (request.method === "GET" && url.pathname.startsWith("/art/")) {
+      return serveArt(request, env, url.pathname);
+    }
+
     // 部屋を作る
     if (url.pathname === "/rooms" && request.method === "POST") {
       for (let i = 0; i < 10; i++) {
@@ -60,6 +67,28 @@ export default {
     return json({ error: "not found" }, 404);
   },
 } satisfies ExportedHandler<Env>;
+
+async function serveArt(request: Request, env: Env, pathname: string): Promise<Response> {
+  const id = parseArtPath(pathname);
+  if (!id) return json({ error: "not found" }, 404);
+  // まず Cloudflare のキャッシュを見る(R2 の読み出し回数を減らす)
+  const cache = caches.default;
+  const cacheKey = new Request(new URL(pathname, request.url).toString(), { method: "GET" });
+  const cached = await cache.match(cacheKey);
+  if (cached) return cached;
+  const obj = await env.ART.get(artKey(id));
+  if (!obj) return json({ error: "その絵は見つかりません" }, 404);
+  const response = new Response(obj.body, {
+    headers: {
+      "Content-Type": "image/webp",
+      "Cache-Control": "public, max-age=31536000, immutable",
+      ETag: obj.httpEtag,
+      ...CORS,
+    },
+  });
+  await cache.put(cacheKey, response.clone());
+  return response;
+}
 
 const ROOM_TTL_MS = 6 * 60 * 60 * 1000; // 使われなくなった部屋コードは6時間で再利用できる
 

@@ -70,6 +70,7 @@
    - パレット12色を抜き出し、`shared/src/art-manifest.json` に書き足す
    - 最後に R2 へ上げるコマンドが表示される
 3. 表示されたコマンドで R2(バケット `oekaki-impostor-art`)に上げる。
+   - 手元で試すときは `--remote` を `--local` に変えると、`npm run dev:server` の http://localhost:8787/art/<id>.webp で確認できる
 4. 目録の変更をPRにする。CIが目録の形(12色・重なりなし)を確かめる。
 
 パレットが気に入らないときは、目録の `palette` を手で直してよい(#rrggbb の小文字12色、重なりなし)。

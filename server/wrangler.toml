@@ -5,6 +5,11 @@ compatibility_date = "2026-12-01"
 [version_metadata]
 binding = "CF_VERSION_METADATA"
 
+# お題のイラストの置き場(アプリには同梱しない)
+[[r2_buckets]]
+binding = "ART"
+bucket_name = "oekaki-impostor-art"
+
 [[durable_objects.bindings]]
 name = "ROOMS"
 class_name = "Room"
