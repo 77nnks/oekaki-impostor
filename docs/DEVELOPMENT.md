@@ -16,6 +16,7 @@
 
 ```
 shared/src/protocol.ts   通信メッセージの型(クライアントとサーバーで共有)
+shared/src/art.ts        お題の絵の目録の型と確認(目録は art-manifest.json。scripts/stock-art.py が書き足す)
 server/                  Cloudflare Worker と Durable Object
   src/index.ts           部屋コード発行(POST /rooms)と WebSocket(/rooms/:code/ws)
   src/game/game.ts       1部屋分の進行(いまは 待合室→対戦中→結果 の土台だけ)
@@ -82,7 +83,7 @@ node e2e/run.mjs                                  # ブラウザ自動プレイ(
 
 ## 次にやること
 
-1. イラストのストック: ChatGPT 用のプロンプト集、パレット抽出スクリプト、R2 の置き場所。まず20〜30枚
+1. イラストのストック: 手順とスクリプトは用意済み(`docs/art-prompts.md`)。R2 のバケット作成と、最初の20〜30枚
 2. 1人モード: キャンバス加筆、面積計算、10秒公開、タップ判定、CPU(描く側・見つける側)
 3. 2〜4人のオンライン対戦
 4. スマホ版(ブラウザ版+スマホ用の画面)
