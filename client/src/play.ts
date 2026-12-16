@@ -20,6 +20,8 @@ export const play = {
   /** この回の加筆を始めたときの線の数(取り消しはここまで) */
   cycleStart: 0,
   cyclePoints: 0,
+  /** 線をまとめて受け取った直後(再接続など)。次の drawn で「この回の線」の境目を合わせる */
+  syncCycleStart: false,
   judge: null as JudgeResult | null,
   pendingTap: null as { x: number; y: number } | null,
   acted: false,
@@ -51,6 +53,7 @@ export function enterStep(ph: Playing) {
   if (ph.step === "draw") {
     play.cycleStart = play.strokes.length;
     play.cyclePoints = 0;
+    play.syncCycleStart = false;
   }
   if (ph.step === "reveal") {
     play.pendingTap = null;
@@ -67,11 +70,17 @@ export function onPlayMsg(msg: ServerMsg): boolean {
         play.round = msg.round;
         play.judge = null;
       }
-      play.strokes = msg.strokes;
+      play.strokes = [...msg.strokes]; // 手元で足し引きするので、受け取った配列とは別にする
       play.cycleStart = Math.min(play.cycleStart, play.strokes.length);
+      play.syncCycleStart = true;
       return true;
     case "drawn":
       play.cyclePoints = msg.cyclePoints;
+      if (play.syncCycleStart) {
+        // 再接続で線を受け取り直したときは、サーバーが数えた「この回の線の数」から境目を戻す
+        play.cycleStart = Math.max(0, play.strokes.length - msg.totalStrokes);
+        play.syncCycleStart = false;
+      }
       return false;
     case "judge":
       play.judge = msg.result;

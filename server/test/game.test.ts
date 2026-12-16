@@ -229,4 +229,24 @@ describe("1人モードのCPU", () => {
     expect(st?.t === "strokes" && st.round === 1 && st.strokes.length).toBeGreaterThan(0);
     solo.stop();
   });
+
+  it("受け取った線を手元で書き換えても、ゲームの線は変わらない", () => {
+    const f = fakeIO();
+    const got: ServerMsg[] = [];
+    const solo = startSolo({ humanName: "ひとり", onHuman: (m) => got.push(m), now: f.now, setTimer: f.setTimer, rng: seededRng(4), newId: f.io.newId });
+    f.advance(0);
+    solo.send({ t: "start" });
+    f.advance(DEFAULT_RULES.memorizeMs);
+    const room = [...got].reverse().find((m) => m.t === "room");
+    const palette = room?.t === "room" && room.phase.kind === "playing" ? room.phase.palette : [];
+    solo.send({ t: "stroke", stroke: line(100, 100, 300, 100, palette[0]) });
+    f.advance(DEFAULT_RULES.drawMs);
+    const first = [...got].reverse().find((m) => m.t === "strokes");
+    if (first?.t !== "strokes") throw new Error("線が届いていません");
+    first.strokes.push(line(1, 1, 2, 2, palette[0])); // 手元で書き換える
+    f.advance(DEFAULT_RULES.revealMs + DEFAULT_RULES.judgeMs + DEFAULT_RULES.drawMs);
+    const second = [...got].reverse().find((m) => m.t === "strokes");
+    expect(second?.t === "strokes" && second.strokes.length).toBe(1);
+    solo.stop();
+  });
 });

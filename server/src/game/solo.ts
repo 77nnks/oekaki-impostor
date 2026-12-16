@@ -31,7 +31,11 @@ export function startSolo(o: SoloOptions): SoloGame {
   };
   const io: GameIO = {
     // 受け手の処理の中でさらに送ることがあるので、配るのは次の番にする(順序は保つ)
-    send: (pid, msg) => later(0, () => pid === humanId && o.onHuman(msg)),
+    // 通信を通したときと同じく、受け手には写しを渡す(受け手が書き換えても Game の状態に響かないように)
+    send: (pid, msg) => {
+      const copy = structuredClone(msg);
+      later(0, () => pid === humanId && o.onHuman(copy));
+    },
     now: o.now,
     setTimer: (ms, fn) => {
       const cancel = o.setTimer(ms, () => !stopped && fn());
