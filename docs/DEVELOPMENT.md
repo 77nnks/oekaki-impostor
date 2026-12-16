@@ -1,0 +1,88 @@
+# 開発者向けメモ
+
+遊ぶ人向けの説明はトップの [README](../README.md) にあります。ここは作る側の情報です。
+
+## 概要
+
+身内で遊ぶためのPC向けパーティゲーム。AIで作ったイラストに、描く人がこっそり加筆し、見つける人が10秒の公開で見破る。
+前作 [kaito-masquerade](https://github.com/77nnks/kaito-masquerade)・[midnight-auction](https://github.com/77nnks/midnight-auction) の中継・版管理・CI・Gate・自動プレイの仕組みを複製して作った。
+
+- クライアント: Tauri 2 + TypeScript(Vite、フレームワークなし)。操作はすべて DOM
+- 通信: Cloudflare Workers + Durable Objects(部屋ごとに1つのDOがWebSocketを中継)
+- 加筆の位置(見つける人に知られてはいけない情報)はDOだけが持つ
+- 配布: Windows向けインストーラ(自動更新つき)とzip(GitHub Actionsでビルド)
+
+## 構成
+
+```
+shared/src/protocol.ts   通信メッセージの型(クライアントとサーバーで共有)
+server/                  Cloudflare Worker と Durable Object
+  src/index.ts           部屋コード発行(POST /rooms)と WebSocket(/rooms/:code/ws)
+  src/game/game.ts       1部屋分の進行(いまは 待合室→対戦中→結果 の土台だけ)
+  src/game/solo.ts       1人モード: 人間1人とCPUで Game を手元で動かす(クライアントから使う)
+  test/                  vitest のテスト
+  scripts/smoke.mjs      動いているサーバーで2〜4人のボットが通しプレイする確認用
+  scripts/check-worker.mjs  公開先の /health と Wrangler のデプロイ結果を照合
+client/                  Tauri アプリ(PC用の画面)
+  src/main.ts            画面の切り替えと各画面(DOM)
+  src/net.ts             中継サーバーとの通信と再接続
+  src-tauri/             Rust 側(ウィンドウを開くことと自動更新だけ)
+e2e/                     Playwright のブラウザ自動プレイ(タイトル、1人モード、2人対戦)
+```
+
+## 設計で守ること(2026-12-17 の検証から)
+
+- 通信は「線の座標の列」で送る。キャンバスの画素をそのまま送らない(通信量が数百倍になる)
+- 面積計算とタップの当たり判定はサーバーで、256×256 程度の粗い升目で行う(無料プランは1回の処理時間が短い)
+- イラストはアプリに同梱せず、Cloudflare R2 に置いて必要な分だけ読み込み、端末に保存して使い回す
+- パレット(1枚ごとに12色ほど)は、イラストをストックするときにスクリプトで事前に抽出して一緒に置く。ゲーム中に外部APIは使わない
+- スマホ版を足すときは、ゲームの中身・通信・線のデータ(shared/・server/src/game/・client/src/net.ts)を共通のまま、画面だけ別に作る
+
+無料プランの目安: 部屋が開いている時間の合計で1日およそ28時間分(4人で10分の試合なら1日170試合ほど)。超えるとその日はエラーで止まる(勝手に課金はされない)。足りなくなったら Workers の有料プラン(月5ドル)にする。
+
+## 開発
+
+必要なもの: Node.js 22 以上、Rust(Tauriでアプリとして起動するときだけ)
+
+```sh
+npm install
+npm run dev:server        # 中継サーバーを http://localhost:8787 で起動
+npm run dev:client        # 画面を http://localhost:1420 で起動(ブラウザで確認できる)
+```
+
+同じPCでブラウザのウィンドウを2つ開けば、2人プレイを確認できます(シークレットウィンドウでも可)。
+
+テスト:
+
+```sh
+npm test                                          # ゲームロジック・版の照合・公開確認のテスト
+npm run typecheck
+node server/scripts/smoke.mjs http://localhost:8787 3   # 起動中のサーバーで3人の通しプレイ
+node e2e/run.mjs                                  # ブラウザ自動プレイ(画面は e2e/out/)
+```
+
+時間などの数字は `server/src/game/game.ts` の `DEFAULT_RULES` にまとめてあり、試作で調整する前提の仮の値です。
+
+## 配布の仕組み
+
+前作と同じです(`.github/workflows/release.yml`)。main に入ると差分を見て、server/・shared/ の変更なら中継サーバーを Cloudflare にデプロイ、client/・shared/・docs/ の変更なら Windows 版を Releases に載せます。
+
+必要なもの:
+
+- リポジトリの Secrets: `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`、`TAURI_SIGNING_PRIVATE_KEY`(パスワードなし)
+- 自動更新の署名鍵: いまは midnight-auction と同じ鍵の公開鍵を `client/src-tauri/tauri.conf.json` の `plugins.updater.pubkey` に置いている。Secrets にも同じ秘密鍵を入れる。別の鍵にするなら、配る前に公開鍵と秘密鍵を両方入れ替える
+- ラベル「要確認」「Claude対応」「要望」「不具合」
+
+まだのもの:
+
+- 自動更新と配布リンクは Releases の公開URLを使うため、友達に配る前にリポジトリを公開にする(非公開のままだとダウンロードできない)
+- アイコン(`client/src-tauri/icons/`)は前作のものを仮に置いている
+
+中継サーバーの公開先は `https://oekaki-impostor.wanco-online.workers.dev` を想定(`client/src/net.ts`)。
+
+## 次にやること
+
+1. イラストのストック: ChatGPT 用のプロンプト集、パレット抽出スクリプト、R2 の置き場所。まず20〜30枚
+2. 1人モード: キャンバス加筆、面積計算、10秒公開、タップ判定、CPU(描く側・見つける側)
+3. 2〜4人のオンライン対戦
+4. スマホ版(ブラウザ版+スマホ用の画面)

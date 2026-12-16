@@ -1,0 +1,256 @@
+// 画面の切り替えと各画面。操作はすべて DOM に置く(ブラウザ自動プレイで押せるように)。
+// いまは土台だけ: タイトル → 部屋(待合室・対戦中・結果)。対戦中の中身(加筆・公開・指摘)はこれから作る。
+// PC 用の画面。スマホ版を作るときは、ゲームの中身と通信(shared/・server/src/game/・net.ts)を共通のまま、画面だけ別に作る。
+import "./style.css";
+import type { ClientMsg, FinaleResult, ServerMsg } from "../../shared/src/protocol";
+import { APP_BUILD, Connection, createRoom, forgetLastRoom, getServerUrl, lastRoom, prepareRejoin, setServerUrl } from "./net";
+import { startSolo } from "../../server/src/game/solo";
+
+/** 中継サーバーへの接続と、1人モード(手元で動かす)の共通の形 */
+interface Conn {
+  send(msg: ClientMsg): void;
+  close(): void;
+}
+
+type Room = Extract<ServerMsg, { t: "room" }>;
+
+const state = {
+  screen: "title" as "title" | "room",
+  titleView: "menu" as "menu" | "online",
+  conn: null as Conn | null,
+  playerId: null as string | null,
+  code: "",
+  room: null as Room | null,
+  finale: null as FinaleResult | null,
+  clockOffset: 0,
+  error: "",
+};
+
+const NAME_KEY = "oi.name";
+const ui = document.getElementById("app")!;
+
+function esc(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+}
+
+function secondsLeft(endsAt: number): number {
+  return Math.max(0, Math.ceil((endsAt - (Date.now() + state.clockOffset)) / 1000));
+}
+
+function myName(): string {
+  return (ui.querySelector<HTMLInputElement>(".name")?.value ?? localStorage.getItem(NAME_KEY) ?? "").trim() || "えかき";
+}
+
+// --- タイトル ---
+
+function titleHtml(): string {
+  const saved = esc(localStorage.getItem(NAME_KEY) ?? "");
+  const err = state.error ? `<p class="error">${esc(state.error)}</p>` : "";
+  if (state.titleView === "online") {
+    return `<div class="title">
+      <h1>お絵描きインポスター</h1>${err}
+      <div class="title-menu">
+        <p class="lead">友達と同じ部屋に入って遊びます(2〜4人)。</p>
+        <button class="create primary big">部屋を作る</button>
+        <div class="join-row"><input class="code" maxlength="4" placeholder="コード4文字"><button class="join">参加する</button></div>
+        <details class="server-box"><summary>サーバー設定</summary><div class="row"><input class="server-url" value="${esc(getServerUrl())}"><button class="server-save">保存</button></div></details>
+        <button class="to-menu back">← もどる</button>
+      </div>
+    </div>`;
+  }
+  const lr = lastRoom();
+  return `<div class="title">
+    <h1>お絵描きインポスター</h1>
+    <p class="tagline">AIの絵にこっそり描き足せ。ばれずにどこまで描ける?</p>${err}
+    <div class="title-menu">
+      <label class="name-row">名前 <input class="name" maxlength="12" value="${saved}" placeholder="えかき"></label>
+      <button class="to-solo primary big">1人で遊ぶ<small>CPUと対戦</small></button>
+      <button class="to-online big">みんなで遊ぶ<small>2〜4人</small></button>
+      ${lr ? `<button class="rejoin">ゲームに戻る(部屋 ${esc(lr.code)})</button>` : ""}
+    </div>
+    <div class="title-foot"><span class="build">版 ${esc(APP_BUILD)}</span></div>
+  </div>`;
+}
+
+function bindTitle() {
+  ui.querySelector(".name")?.addEventListener("change", () => localStorage.setItem(NAME_KEY, myName()));
+  ui.querySelector(".to-solo")?.addEventListener("click", () => {
+    localStorage.setItem(NAME_KEY, myName());
+    enterSolo(myName());
+  });
+  ui.querySelector(".to-online")?.addEventListener("click", () => {
+    localStorage.setItem(NAME_KEY, myName());
+    state.titleView = "online";
+    state.error = "";
+    render();
+  });
+  ui.querySelector(".to-menu")?.addEventListener("click", () => {
+    state.titleView = "menu";
+    state.error = "";
+    render();
+  });
+  ui.querySelector(".rejoin")?.addEventListener("click", () => {
+    const lr = lastRoom();
+    if (!lr) return render();
+    prepareRejoin(lr.code, lr.playerId);
+    enterRoom(lr.code, localStorage.getItem(NAME_KEY) || "えかき");
+  });
+  ui.querySelector(".create")?.addEventListener("click", async () => {
+    try {
+      enterRoom(await createRoom(), localStorage.getItem(NAME_KEY) || "えかき");
+    } catch (e) {
+      state.error = (e as Error).message;
+      render();
+    }
+  });
+  ui.querySelector(".join")?.addEventListener("click", () => {
+    const code = (ui.querySelector<HTMLInputElement>(".code")?.value ?? "").trim().toUpperCase();
+    if (!/^[A-Z]{4}$/.test(code)) {
+      state.error = "部屋コードは4文字のアルファベットです";
+      return render();
+    }
+    enterRoom(code, localStorage.getItem(NAME_KEY) || "えかき");
+  });
+  ui.querySelector(".server-save")?.addEventListener("click", () => {
+    setServerUrl(ui.querySelector<HTMLInputElement>(".server-url")?.value ?? "");
+    render();
+  });
+}
+
+// --- 部屋に入る・出る ---
+
+function enterRoom(code: string, name: string) {
+  state.code = code;
+  state.error = "";
+  state.screen = "room";
+  const conn = new Connection(code, name, onMessage, () => render());
+  state.conn = conn;
+  conn.connect();
+  render();
+}
+
+/** 1人モード: 中継サーバーを使わず、手元で Game と CPU を動かす */
+function enterSolo(name: string) {
+  state.code = "1人";
+  state.error = "";
+  state.screen = "room";
+  let n = 0;
+  const solo = startSolo({
+    humanName: name,
+    onHuman: onMessage,
+    now: () => Date.now(),
+    setTimer: (ms, fn) => {
+      const h = setTimeout(fn, ms);
+      return () => clearTimeout(h);
+    },
+    rng: Math.random,
+    newId: () => `local-${++n}`,
+  });
+  state.conn = { send: solo.send, close: solo.stop };
+  render();
+}
+
+function leaveRoom() {
+  state.conn?.close();
+  state.conn = null;
+  state.room = null;
+  state.finale = null;
+  state.screen = "title";
+  // 入れなかった・切れたときは、理由と一緒にコードを入れ直せる画面へ戻す
+  state.titleView = state.error && state.code !== "1人" ? "online" : "menu";
+  forgetLastRoom();
+  render();
+}
+
+function onMessage(msg: ServerMsg) {
+  switch (msg.t) {
+    case "welcome":
+      state.playerId = msg.playerId;
+      return;
+    case "room":
+      state.room = msg;
+      state.clockOffset = msg.serverTime - Date.now();
+      if (msg.phase.kind !== "finale") state.finale = null;
+      break;
+    case "finale":
+      state.finale = msg.result;
+      break;
+    case "error":
+      state.error = msg.message;
+      leaveRoom();
+      return;
+  }
+  render();
+}
+
+// --- 部屋の中 ---
+
+function playersHtml(room: Room): string {
+  return `<ul class="players">${room.players
+    .map(
+      (p) =>
+        `<li class="player${p.id === state.playerId ? " me" : ""}${p.connected ? "" : " off"}">${p.isHost ? "👑 " : ""}${esc(p.name)}${p.id === state.playerId ? "(あなた)" : ""}</li>`,
+    )
+    .join("")}</ul>`;
+}
+
+function roomHtml(): string {
+  const room = state.room;
+  if (!room) return `<div class="room waiting"><p>部屋につないでいます…</p><button class="leave">タイトルへ</button></div>`;
+  const me = room.players.find((p) => p.id === state.playerId);
+  const ph = room.phase;
+  const solo = state.code === "1人";
+  if (ph.kind === "lobby") {
+    const canStart = me?.isHost && room.players.length >= 2;
+    return `<div class="room lobby">
+      ${solo ? `<p class="solo-lobby">1人モード: CPUと対戦します。</p>` : `<p>部屋コード</p><p class="big-code">${esc(state.code)}</p><p class="lead">コードを友達に伝えてください(2〜4人)。</p>`}
+      ${playersHtml(room)}
+      ${me?.isHost ? `<button class="start primary big"${canStart ? "" : " disabled"}>はじめる</button>` : `<p class="wait-host">部屋主が始めるのを待っています</p>`}
+      <button class="leave back">タイトルへ</button>
+    </div>`;
+  }
+  if (ph.kind === "playing") {
+    return `<div class="room playing">
+      ${playersHtml(room)}
+      <div class="canvas-placeholder"><p>ここに絵とパレットが入ります(準備中)</p></div>
+      <p class="timer">のこり <b class="secs">${secondsLeft(ph.endsAt)}</b> 秒</p>
+    </div>`;
+  }
+  const rows = (state.finale?.scores ?? [])
+    .map((s, i) => `<li class="score-row${s.playerId === state.playerId ? " me" : ""}"><span class="rank">${i + 1}位</span> ${esc(s.name)} <b>${s.score}点</b></li>`)
+    .join("");
+  return `<div class="room finale">
+    <h2>結果</h2>
+    <ol class="scores">${rows}</ol>
+    ${me?.isHost ? `<button class="rematch primary">もう一度(待合室へ)</button>` : ""}
+    <button class="leave back">タイトルへ</button>
+  </div>`;
+}
+
+function bindRoom() {
+  ui.querySelector(".start")?.addEventListener("click", () => state.conn?.send({ t: "start" }));
+  ui.querySelector(".rematch")?.addEventListener("click", () => state.conn?.send({ t: "rematch" }));
+  ui.querySelector(".leave")?.addEventListener("click", () => {
+    state.error = "";
+    leaveRoom();
+  });
+}
+
+function render() {
+  if (state.screen === "title") {
+    ui.innerHTML = titleHtml();
+    bindTitle();
+  } else {
+    ui.innerHTML = roomHtml();
+    bindRoom();
+  }
+}
+
+// 残り秒数だけを毎秒書き換える(入力中の欄を消さないよう、画面全体は描き直さない)
+setInterval(() => {
+  const ph = state.room?.phase;
+  const el = ui.querySelector(".secs");
+  if (el && ph?.kind === "playing") el.textContent = String(secondsLeft(ph.endsAt));
+}, 500);
+
+render();

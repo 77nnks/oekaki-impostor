@@ -1,0 +1,56 @@
+// 1人モード: 人間1人と CPU で1部屋を作る。中継サーバーを使わず、クライアントの手元で Game を動かす。
+// 通信の代わりに、Game が送るメッセージを人間(onHuman)に渡す。CPU の動きはゲームの中身と一緒に作る。
+import type { ClientMsg, ServerMsg } from "../../../shared/src/protocol";
+import { Game, DEFAULT_RULES, type GameIO, type Rules } from "./game";
+import type { Rng } from "./rng";
+
+export interface SoloOptions {
+  humanName: string;
+  onHuman: (msg: ServerMsg) => void;
+  now: () => number;
+  setTimer: (ms: number, fn: () => void) => () => void;
+  rng: Rng;
+  newId: () => string;
+  rules?: Rules;
+}
+
+export const CPU_NAME = "CPU";
+
+export interface SoloGame {
+  humanId: string;
+  send(msg: ClientMsg): void;
+  stop(): void;
+}
+
+export function startSolo(o: SoloOptions): SoloGame {
+  const timers: (() => void)[] = [];
+  let humanId = "";
+  let stopped = false;
+  const later = (ms: number, fn: () => void) => {
+    timers.push(o.setTimer(ms, () => !stopped && fn()));
+  };
+  const io: GameIO = {
+    // 受け手の処理の中でさらに送ることがあるので、配るのは次の番にする(順序は保つ)
+    send: (pid, msg) => later(0, () => pid === humanId && o.onHuman(msg)),
+    now: o.now,
+    setTimer: (ms, fn) => {
+      const cancel = o.setTimer(ms, () => !stopped && fn());
+      timers.push(cancel);
+      return cancel;
+    },
+    rng: o.rng,
+    newId: o.newId,
+  };
+  const game = new Game("SOLO", io, o.rules ?? DEFAULT_RULES);
+  humanId = game.join(o.humanName) as string;
+  game.join(CPU_NAME);
+  game.resendState(humanId);
+  return {
+    humanId,
+    send: (msg) => game.handle(humanId, msg),
+    stop: () => {
+      stopped = true;
+      timers.forEach((c) => c());
+    },
+  };
+}
