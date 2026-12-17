@@ -147,7 +147,8 @@ export function drawStroke(g: CanvasRenderingContext2D, s: Stroke) {
     case "marker":
       // 平たく半透明。1本の中で重なっても濃くならない
       g.globalAlpha = 0.55;
-      g.lineCap = "butt";
+      // 点を1つ打っただけのときは端を伸ばさないと見えないので、四角い印にする(升目の数え方と同じ太さ)
+      g.lineCap = s.points.length === 2 ? "square" : "butt";
       g.lineWidth = r * 2;
       path(g, s.points);
       g.stroke();
