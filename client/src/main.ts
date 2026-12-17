@@ -9,6 +9,7 @@ import { startSolo } from "../../server/src/game/solo";
 import { DEFAULT_RULES, FAST_RULES } from "../../server/src/game/game";
 import { bindPlay, enterStep, onPlayMsg, playHtml, playKey, resetPlay, updatePlay } from "./play";
 import { checkForUpdate } from "./updater";
+import { sfx } from "./sound";
 import { HERO_IMAGE, bindHowto, howtoHtml, miniGuideHtml } from "./guide";
 import trophy from "./assets/ui/result.webp";
 
@@ -226,6 +227,7 @@ function onMessage(msg: ServerMsg) {
       break;
     case "finale":
       state.finale = msg.result;
+      sfx.fanfare();
       break;
     case "strokes":
     case "drawn":
