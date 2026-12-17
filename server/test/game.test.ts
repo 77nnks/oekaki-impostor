@@ -56,6 +56,43 @@ describe("部屋の進行", () => {
     expect(g.phaseKind).toBe("lobby");
   });
 
+  it("部屋主は待合室で時間と回数を変えられ、そのとおりに進む(ほかの人と、選べない値は受け付けない)", () => {
+    const f = fakeIO();
+    const g = new Game("ABCD", f.io);
+    const a = g.join("あ") as string;
+    const b = g.join("い") as string;
+    const settings = (pid: string) => {
+      const m = f.last(pid, "room");
+      return m?.t === "room" ? m.settings : null;
+    };
+    expect(settings(b)).toEqual({ memorizeSec: 15, drawSec: 20, revealSec: 15, cycles: 5 });
+    const want = { memorizeSec: 30, drawSec: 45, revealSec: 20, cycles: 3 };
+    g.handle(b, { t: "settings", settings: want });
+    expect(settings(b)?.drawSec).toBe(20);
+    g.handle(a, { t: "settings", settings: { ...want, drawSec: 7 } });
+    expect(settings(b)?.drawSec).toBe(20);
+    // 変えた項目だけを送っても、続けて送った分がすべて残る
+    g.handle(a, { t: "settings", settings: { memorizeSec: 30 } });
+    g.handle(a, { t: "settings", settings: { drawSec: 45, revealSec: 20 } });
+    g.handle(a, { t: "settings", settings: { cycles: 3 } });
+    expect(settings(b)).toEqual(want);
+    g.handle(a, { t: "start" });
+    const ph = () => {
+      const m = f.last(b, "room");
+      return m?.t === "room" && m.phase.kind === "playing" ? m.phase : null;
+    };
+    expect(ph()?.cycles).toBe(3);
+    f.advance(29_999);
+    expect(ph()?.step).toBe("memorize");
+    f.advance(1);
+    expect(ph()?.step).toBe("draw");
+    f.advance(45_000);
+    expect(ph()?.step).toBe("reveal");
+    // 始まった後は変えられない
+    g.handle(a, { t: "settings", settings: { memorizeSec: 10, drawSec: 15, revealSec: 10, cycles: 4 } });
+    expect(settings(b)).toEqual(want);
+  });
+
   it("1人では始められない", () => {
     const g = new Game("ABCD", fakeIO().io);
     const a = g.join("あ") as string;

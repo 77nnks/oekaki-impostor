@@ -4,6 +4,7 @@
 // 1ラウンド: 覚える → [加筆 → 公開 → 判定] × cycles → 答え合わせ
 // 加筆の場所(升目)と線は、公開まで見つける人に送らない。
 import type { ClientMsg, FinaleResult, JudgeResult, Phase, PlayerInfo, RoundAnswer, RoundInfo, ServerMsg, Stroke } from "../../../shared/src/protocol";
+import { DEFAULT_SETTINGS, SETTING_CHOICES, type GameSettings } from "../../../shared/src/protocol";
 import { pickArt } from "../../../shared/src/art";
 import { cpuFind, cpuStrokes } from "./cpu";
 import { countByCycle, hitCycle, newGrid, paintStroke, validStroke, type Grid } from "./paint";
@@ -33,12 +34,12 @@ export interface Rules {
 }
 
 export const DEFAULT_RULES: Rules = {
-  memorizeMs: 10_000,
-  drawMs: 20_000,
-  revealMs: 10_000,
+  memorizeMs: DEFAULT_SETTINGS.memorizeSec * 1000,
+  drawMs: DEFAULT_SETTINGS.drawSec * 1000,
+  revealMs: DEFAULT_SETTINGS.revealSec * 1000,
   judgeMs: 4_000,
   roundEndMs: 10_000,
-  cycles: 5,
+  cycles: DEFAULT_SETTINGS.cycles,
   cellsPerPoint: 40,
   findPoints: 30,
   missPenalty: 10,
@@ -158,6 +159,21 @@ export class Game {
     switch (msg.t) {
       case "start":
         if (this.phase.kind === "lobby" && this.host()?.id === p.id && this.players.length >= this.minPlayers) this.start();
+        return;
+      case "settings":
+        if (this.phase.kind !== "lobby" || this.host()?.id !== p.id || !msg.settings || typeof msg.settings !== "object") return;
+        {
+          const s = { ...this.settings() };
+          // 送られた項目だけを、選べる値の中にあるか確かめて使う
+          for (const k of Object.keys(SETTING_CHOICES) as (keyof GameSettings)[]) {
+            const v = (msg.settings as Record<string, unknown>)[k];
+            if (v === undefined) continue;
+            if (!SETTING_CHOICES[k].includes(v as number)) return;
+            s[k] = v as number;
+          }
+          this.rules = { ...this.rules, memorizeMs: s.memorizeSec * 1000, drawMs: s.drawSec * 1000, revealMs: s.revealSec * 1000, cycles: s.cycles };
+          this.broadcastRoom();
+        }
         return;
       case "rematch":
         if (this.phase.kind === "finale" && this.host()?.id === p.id) this.backToLobby();
@@ -402,6 +418,11 @@ export class Game {
 
   // --- 送信 ---
 
+  private settings(): GameSettings {
+    const r = this.rules;
+    return { memorizeSec: r.memorizeMs / 1000, drawSec: r.drawMs / 1000, revealSec: r.revealMs / 1000, cycles: r.cycles };
+  }
+
   private roomMsg(): ServerMsg {
     const host = this.host();
     const players: PlayerInfo[] = this.players.map((p) => ({
@@ -411,7 +432,7 @@ export class Game {
       isHost: p === host,
       score: p.score,
     }));
-    return { t: "room", players, phase: this.phase, serverTime: this.io.now() };
+    return { t: "room", players, phase: this.phase, serverTime: this.io.now(), settings: this.settings() };
   }
 
   private broadcastRoom() {
