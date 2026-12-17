@@ -12,6 +12,7 @@ export async function run() {
     await p.click(".to-solo");
     await p.waitForSelector(".lobby .solo-lobby");
     check((await p.$$(".player")).length === 2, "自分とCPUが待合室にいる");
+    check((await p.$$("select.setting[data-k=cpuLevel] option")).length === 3, "1人モードではCPUの強さを選べる");
     await p.click(".start");
     // 1ラウンド目: 自分が描く番
     await p.waitForSelector(".playing.drawer.step-memorize");

@@ -65,8 +65,8 @@ describe("部屋の進行", () => {
       const m = f.last(pid, "room");
       return m?.t === "room" ? m.settings : null;
     };
-    expect(settings(b)).toEqual({ memorizeSec: 15, drawSec: 20, revealSec: 15, cycles: 5 });
-    const want = { memorizeSec: 30, drawSec: 45, revealSec: 20, cycles: 3 };
+    expect(settings(b)).toEqual({ memorizeSec: 15, drawSec: 20, revealSec: 15, cycles: 5, cpuLevel: 1 });
+    const want = { memorizeSec: 30, drawSec: 45, revealSec: 20, cycles: 3, cpuLevel: 1 };
     g.handle(b, { t: "settings", settings: want });
     expect(settings(b)?.drawSec).toBe(20);
     g.handle(a, { t: "settings", settings: { ...want, drawSec: 7 } });
