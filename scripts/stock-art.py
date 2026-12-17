@@ -1,6 +1,6 @@
 # ChatGPT で作ったお題の絵を、ゲーム用にそろえて目録に加える。
 # 使い方: python3 scripts/stock-art.py --theme "窓辺の部屋" <画像> [<画像> ...]
-#   - 絵を 3:2 に中央で切り抜き、1536×1024 の webp にして art/out/<id>.webp に書き出す(リポジトリには入れない)
+#   - 絵を 3:2 に中央で切り抜き、1536×1024 の webp にして art/images/<id>.webp に書き出す(リポジトリに入れ、main に入ると upload-art.yml が R2 に上げる)
 #   - 絵から 12 色のパレットを抜き出し、shared/src/art-manifest.json に1件ずつ書き足す
 #   - 最後に R2 へ上げるコマンドを表示する(上げるのは手で。docs/art-prompts.md 参照)
 # 必要なもの: Python 3 と Pillow(pip install pillow)
@@ -9,7 +9,7 @@ from PIL import Image
 
 W, H = 1536, 1024
 PALETTE_SIZE = 12
-OUT_DIR = "art/out"
+OUT_DIR = "art/images"
 MANIFEST = "shared/src/art-manifest.json"
 BUCKET = "oekaki-impostor-art"
 
@@ -92,9 +92,11 @@ def main():
     with open(MANIFEST, "w", encoding="utf-8") as f:
         json.dump(entries, f, ensure_ascii=False, indent=2)
         f.write("\n")
-    print(f"\n目録に {len(added)} 枚を加えました(全 {len(entries)} 枚)。R2 に上げるには:")
+    print(f"\n目録に {len(added)} 枚を加えました(全 {len(entries)} 枚)。")
+    print(f"{OUT_DIR}/ と目録をPRにすると、main に入ったときに upload-art.yml が R2 に上げます。")
+    print("手元の開発用サーバーで試すときは:")
     for e in added:
-        print(f"  npx -w server wrangler r2 object put {BUCKET}/art/{e['id']}.webp --file ../{OUT_DIR}/{e['id']}.webp --content-type image/webp --remote")
+        print(f"  npx -w server wrangler r2 object put {BUCKET}/art/{e['id']}.webp --file ../{OUT_DIR}/{e['id']}.webp --content-type image/webp --local")
 
 
 if __name__ == "__main__":
