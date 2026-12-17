@@ -528,7 +528,10 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
       root.querySelector<HTMLButtonElement>(".tap-confirm")?.removeAttribute("disabled");
     });
     onKey((ev) => {
-      if (ev.key === "Enter") root.querySelector<HTMLButtonElement>(".tap-confirm:not([disabled])")?.click();
+      if (ev.key !== "Enter") return;
+      // ボタンやリンクに焦点があるときは、そのボタンの Enter を優先する
+      if (ev.target instanceof Element && ev.target.closest("button, a")) return;
+      root.querySelector<HTMLButtonElement>(".tap-confirm:not([disabled])")?.click();
     });
     root.querySelector(".tap-confirm")?.addEventListener("click", () => {
       if (!play.pendingTap) return;
