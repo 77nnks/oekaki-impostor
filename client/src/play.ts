@@ -5,6 +5,7 @@ import type { Brush, BrushSize, ClientMsg, JudgeResult, PlayerInfo, RoundAnswer,
 import { BRUSHES } from "../../shared/src/protocol";
 import { ART_HEIGHT, ART_WIDTH } from "../../shared/src/art";
 import { drawEraserTrail, drawStroke, drawStrokes, loadArt } from "./paint";
+import { STEP_IMAGES } from "./guide";
 
 type Room = Extract<ServerMsg, { t: "room" }>;
 type Playing = Extract<Room["phase"], { kind: "playing" }>;
@@ -130,13 +131,15 @@ export function playHtml(room: Room, myId: string | null, secs: number): string 
       ${ph.step === "roundEnd" ? `<span class="role end">答え合わせ</span>` : role}
       <span class="grow"></span>
       ${chips(room, myId)}
+      <button class="open-howto help" aria-label="遊び方">?</button>
     </header>`;
   const timer = `<div class="timer-box"><b class="secs">${secs}</b><span>${timerLabel(ph, amDrawer)}</span></div>`;
   const stage = `<div class="stage">
       <canvas class="art" width="${ART_WIDTH}" height="${ART_HEIGHT}" style="width:${CANVAS_W}px"></canvas>
       <canvas class="ink" width="${ART_WIDTH}" height="${ART_HEIGHT}" style="width:${CANVAS_W}px"></canvas>
-      ${!amDrawer && ph.step === "draw" ? `<div class="curtain"><p>${esc(drawer?.name ?? "")}さんが描き足しています…</p><p class="sub">覚えた絵を思い出しておきましょう</p></div>` : ""}
+      ${!amDrawer && ph.step === "draw" ? `<div class="curtain"><img src="${STEP_IMAGES.memorize}" alt="" draggable="false"><p>${esc(drawer?.name ?? "")}さんが描き足しています…</p><p class="sub">覚えた絵を思い出しておきましょう</p></div>` : ""}
       ${timer}
+      ${stepBanner(ph, amDrawer, drawer)}
       ${ph.step === "judge" ? judgeOverlay(room, myId, amDrawer) : ""}
       ${ph.step === "roundEnd" ? `<div class="answer-label">${esc(drawer?.name ?? "")}さんの加筆をすべて表示</div>` : ""}
     </div>`;
@@ -145,6 +148,39 @@ export function playHtml(room: Room, myId: string | null, secs: number): string 
     <div class="play-body">${stage}<aside class="side">${side(room, ph, amDrawer, drawer)}</aside></div>
     <footer class="cycles"><span class="cyc-label">このラウンド</span>${cyclesBar(ph)}</footer>
   </div>`;
+}
+
+/** 段階が変わったときに大きく出す案内(数秒で消える) */
+function stepBanner(ph: Playing, amDrawer: boolean, drawer: PlayerInfo | undefined): string {
+  const who = esc(drawer?.name ?? "");
+  let b: { img: string; title: string; sub: string } | null = null;
+  switch (ph.step) {
+    case "memorize":
+      b = amDrawer
+        ? { img: STEP_IMAGES.draw, title: "あなたが描く番!", sub: "いまみんながこの絵を覚えています" }
+        : { img: STEP_IMAGES.memorize, title: "この絵を覚えて!", sub: `${who}さんがこのあと描き足します` };
+      break;
+    case "draw":
+      b = amDrawer
+        ? { img: STEP_IMAGES.draw, title: "こっそり描き足そう!", sub: "塗るほど点。でも目立つと見つかる" }
+        : { img: STEP_IMAGES.memorize, title: "描き足し中…", sub: "覚えた絵を思い出しておこう" };
+      break;
+    case "reveal":
+      b = amDrawer
+        ? { img: STEP_IMAGES.find, title: "公開中…", sub: "ばれないことを祈ろう" }
+        : { img: STEP_IMAGES.find, title: "変わった所を探せ!", sub: "怪しい所をタップ →「ここを指摘する」" };
+      break;
+    case "roundEnd":
+      b = { img: STEP_IMAGES.answer, title: "答え合わせ", sub: "緑 = ばれなかった加筆 / 赤 = 見破られた加筆" };
+      break;
+  }
+  if (!b) return "";
+  return `<div class="step-banner"><img src="${b.img}" alt="" draggable="false"><div><b>${b.title}</b><span>${b.sub}</span></div></div>`;
+}
+
+/** 絵つきの説明カード */
+function guideCard(img: string, title: string, body: string): string {
+  return `<div class="card guide-card"><img src="${img}" alt="" draggable="false"><div><h3>${title}</h3><p>${body}</p></div></div>`;
 }
 
 function timerLabel(ph: Playing, amDrawer: boolean): string {
@@ -166,12 +202,12 @@ function side(room: Room, ph: Playing, amDrawer: boolean, drawer: PlayerInfo | u
   if (ph.step === "roundEnd") return answerSide(room, ph);
   if (ph.step === "memorize") {
     return amDrawer
-      ? `<div class="card"><h3>これから描き足す絵です</h3><p>ほかの人がこの絵を覚えています。加筆が始まったら、パレットの色でこっそり描き足しましょう。たくさん塗るほど点になりますが、見つかりやすくなります。</p></div>`
-      : `<div class="card"><h3>この絵を覚えてください</h3><p>${esc(drawer?.name ?? "")}さんがこの絵にこっそり描き足します。あとで少しだけ見せるので、変わった所を見つけてください。</p></div>`;
+      ? guideCard(STEP_IMAGES.draw, "これから描き足す絵です", "ほかの人がこの絵を覚えています。加筆が始まったら、パレットの色でこっそり描き足しましょう。たくさん塗るほど点になりますが、見つかりやすくなります。")
+      : guideCard(STEP_IMAGES.memorize, "この絵を覚えてください", `${esc(drawer?.name ?? "")}さんがこの絵にこっそり描き足します。あとで少しだけ見せるので、変わった所を見つけてください。`);
   }
   if (amDrawer) return drawerSide(room, ph);
   if (ph.step === "reveal") {
-    return `<div class="card"><h3>指摘は1回だけ</h3><p>変わった所をタップして「ここを指摘する」。<br>当たり: 描いた人のその回の点を没収、あなたは点が入ります<br>はずれ: 減点</p></div>
+    return `${guideCard(STEP_IMAGES.find, "指摘は1回だけ", "変わった所をタップして「ここを指摘する」。<br>当たり: +30点(見つかった線を描いた回の点は没収)<br>前の回の加筆を見つけてもOK<br>はずれ: -10点 / 見送り: ±0")}
       ${
         play.acted
           ? `<p class="acted">${play.pendingTap ? "指摘しました" : "今回は見送りました"}。結果を待っています</p>`
@@ -198,7 +234,7 @@ function drawerSide(room: Room, ph: Playing): string {
       <div class="row"><button class="undo"${canDraw ? "" : " disabled"}>ひとつ戻す</button><button class="clear"${canDraw ? "" : " disabled"}>この回を全部消す</button></div>
     </div>
     <div class="card gain"><div class="sub">この回に塗った分</div><div class="big-pts">+<b class="drawn-points">${play.cyclePoints}</b>点</div>
-      <div class="sub">見つかると、この回の分だけ没収</div></div>
+      <div class="sub">この回の線が見つかると、この分は没収(前の回の線も見つかることがあります)</div></div>
     ${ph.step === "reveal" ? `<p class="acted">公開中: みんなが探しています…</p>${actedCard(room, ph)}` : ""}`;
 }
 

@@ -9,6 +9,8 @@ import { startSolo } from "../../server/src/game/solo";
 import { DEFAULT_RULES, FAST_RULES } from "../../server/src/game/game";
 import { bindPlay, enterStep, onPlayMsg, playHtml, playKey, resetPlay, updatePlay } from "./play";
 import { checkForUpdate } from "./updater";
+import { HERO_IMAGE, bindHowto, howtoHtml, miniGuideHtml } from "./guide";
+import trophy from "./assets/ui/result.webp";
 
 /** 中継サーバーへの接続と、1人モード(手元で動かす)の共通の形 */
 interface Conn {
@@ -28,7 +30,24 @@ const state = {
   finale: null as FinaleResult | null,
   clockOffset: 0,
   error: "",
+  /** 遊び方の説明を重ねて出しているか */
+  howto: false,
 };
+
+/** 遊び方を開く・閉じる(一度閉じるまで、タイトルのボタンを目立たせる) */
+const HOWTO_SEEN_KEY = "oi.howtoSeen";
+function setHowto(open: boolean) {
+  state.howto = open;
+  if (!open) {
+    localStorage.setItem(HOWTO_SEEN_KEY, "1");
+    ui.querySelector(".howto-btn")?.classList.remove("new");
+  }
+  const cur = ui.querySelector(".howto-overlay");
+  if (open && !cur) {
+    ui.insertAdjacentHTML("beforeend", howtoHtml());
+    bindHowto(ui, setHowto);
+  } else if (!open) cur?.remove();
+}
 
 const NAME_KEY = "oi.name";
 const ui = document.getElementById("app")!;
@@ -64,13 +83,15 @@ function titleHtml(): string {
   }
   const lr = lastRoom();
   return `<div class="title">
-    <h1>お絵描きインポスター</h1>
-    <p class="tagline">AIの絵にこっそり描き足せ。ばれずにどこまで描ける?</p>${err}
+    <div class="hero"><img src="${HERO_IMAGE}" alt="" draggable="false"><h1>お絵描きインポスター</h1></div>
+    <p class="tagline">AIの絵に<b>こっそり</b>描き足せ。ばれずにどこまで描ける?</p>
+    <ul class="quick-rules"><li><b>描く人</b>は絵の色でこっそり加筆。塗った分だけ点に</li><li><b>見つける人</b>は変わった所を1か所だけ指摘</li><li>見破られたら、その線を描いた回の点は没収!</li></ul>${err}
     <div class="title-menu">
       <label class="name-row">名前 <input class="name" maxlength="12" value="${saved}" placeholder="えかき"></label>
       <button class="to-solo primary big">1人で遊ぶ<small>CPUと対戦</small></button>
       <button class="to-online big">みんなで遊ぶ<small>2〜4人</small></button>
       ${lr ? `<button class="rejoin">ゲームに戻る(部屋 ${esc(lr.code)})</button>` : ""}
+      <button class="open-howto howto-btn">? 遊び方</button>
     </div>
     <div class="title-foot"><span class="build">版 ${esc(APP_BUILD)}</span></div>
   </div>`;
@@ -257,6 +278,14 @@ function settingsHtml(room: Room, isHost: boolean): string {
     <p class="sub">1ラウンド 約${Math.round(roundSec / 60 * 2) / 2}分 × 人数分</p></div>`;
 }
 
+/** いちばん点が高かった人(同点なら並べる) */
+function winnerHtml(): string {
+  const s = state.finale?.scores ?? [];
+  if (!s.length) return "";
+  const top = s.filter((x) => x.score === s[0].score).map((x) => esc(x.name));
+  return `<p class="winner">${top.join("・")}さんの優勝!</p>`;
+}
+
 function roomHtml(): string {
   const room = state.room;
   if (!room) return `<div class="room waiting"><p>部屋につないでいます…</p><button class="leave">タイトルへ</button></div>`;
@@ -268,6 +297,7 @@ function roomHtml(): string {
     return `<div class="room lobby">
       ${solo ? `<p class="solo-lobby">1人モード: CPUと対戦します。</p>` : `<p>部屋コード</p><p class="big-code">${esc(state.code)}</p><button class="copy-code">コードをコピー</button><p class="lead">コードを友達に伝えてください(2〜4人)。</p>`}
       ${playersHtml(room)}
+      ${miniGuideHtml()}
       ${settingsHtml(room, !!me?.isHost)}
       ${me?.isHost ? `<button class="start primary big"${canStart ? "" : " disabled"}>はじめる</button>` : `<p class="wait-host">部屋主が始めるのを待っています</p>`}
       <button class="leave back">タイトルへ</button>
@@ -282,7 +312,9 @@ function roomHtml(): string {
     )
     .join("");
   return `<div class="room finale">
-    <h2>結果</h2>
+    <img class="finale-art" src="${trophy}" alt="" draggable="false">
+    <h2>結果発表</h2>
+    ${winnerHtml()}
     <ol class="scores">${rows}</ol>
     ${me?.isHost ? `<button class="rematch primary">もう一度(待合室へ)</button>` : ""}
     <button class="leave back">タイトルへ</button>
@@ -315,6 +347,7 @@ function render(force = false) {
     shownKey = "";
     ui.innerHTML = titleHtml();
     bindTitle();
+    afterRender();
     return;
   }
   const ph = state.room?.phase;
@@ -327,6 +360,17 @@ function render(force = false) {
   bindRoom();
   if (ph?.kind === "playing" && state.room) {
     bindPlay(ui, state.room, state.playerId, (m) => state.conn?.send(m), () => render(true));
+  }
+  afterRender();
+}
+
+/** 画面を作り直した後: 遊び方のボタンをつなぎ、開いていれば重ね直す */
+function afterRender() {
+  ui.querySelectorAll(".open-howto").forEach((b) => b.addEventListener("click", () => setHowto(true)));
+  if (!localStorage.getItem(HOWTO_SEEN_KEY)) ui.querySelector(".howto-btn")?.classList.add("new");
+  if (state.howto && !ui.querySelector(".howto-overlay")) {
+    ui.insertAdjacentHTML("beforeend", howtoHtml());
+    bindHowto(ui, setHowto);
   }
 }
 
