@@ -15,6 +15,21 @@ describe("升目に塗る", () => {
     expect(countByCycle(g, 2)).toEqual([first, 0]);
   });
 
+  it("消しゴムは、その回に塗った升目だけを戻す(前の回の分と元の絵はそのまま)", () => {
+    const g = newGrid();
+    const old = paintStroke(g, s([100, 100, 500, 100]), 0);
+    const now = paintStroke(g, s([100, 300, 500, 300]), 1);
+    const eraser = (pts: number[]): Stroke => ({ ...s(pts), brush: "eraser" });
+    // 前の回の線の上を消しても変わらない
+    expect(paintStroke(g, eraser([100, 100, 500, 100]), 1)).toBe(0);
+    // この回の線の半分を消すと、その分だけ減る
+    const removed = paintStroke(g, eraser([100, 300, 300, 300]), 1);
+    expect(removed).toBeLessThan(0);
+    expect(countByCycle(g, 2)).toEqual([old, now + removed]);
+    // 消した場所にはまた塗れる
+    expect(paintStroke(g, s([100, 300, 300, 300]), 1)).toBe(-removed);
+  });
+
   it("点1つでも塗れる。絵の外にははみ出さない", () => {
     const g = newGrid();
     expect(paintStroke(g, s([0, 0, 0, 0], 2), 0)).toBeGreaterThan(0);

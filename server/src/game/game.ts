@@ -142,7 +142,7 @@ export class Game {
       const isDrawer = r.info.drawerId === p.id;
       // 見つける人には、公開・判定の間だけ線を送る
       if (isDrawer || r.info.step === "reveal" || r.info.step === "judge") {
-        this.io.send(p.id, { t: "strokes", round: r.info.round, strokes: r.strokes });
+        this.io.send(p.id, this.strokesMsg(r));
       }
       if (isDrawer && r.info.step === "draw") this.sendDrawn(r);
       if (r.info.step === "judge" && this.lastJudge) this.io.send(p.id, { t: "judge", result: this.lastJudge });
@@ -241,7 +241,7 @@ export class Game {
     r.taps = new Map();
     r.info.acted = [];
     this.setStep("reveal", this.rules.revealMs, () => this.judge());
-    const strokes: ServerMsg = { t: "strokes", round: r.info.round, strokes: r.strokes };
+    const strokes = this.strokesMsg(r);
     for (const p of this.players) this.io.send(p.id, strokes);
     for (const p of this.players) {
       if (p.cpu && p.id !== r.info.drawerId) {
@@ -322,6 +322,15 @@ export class Game {
     r.info.acted = [...r.info.acted, playerId];
     this.phase = { kind: "playing", ...r.info };
     this.broadcastRoom();
+  }
+
+  private strokesMsg(r: RoundState): ServerMsg {
+    const cycleStarts: number[] = [];
+    for (let c = 0; c <= r.info.cycle; c++) {
+      const i = r.strokeCycles.findIndex((x) => x >= c);
+      cycleStarts.push(i < 0 ? r.strokes.length : i);
+    }
+    return { t: "strokes", round: r.info.round, strokes: r.strokes, cycleStarts };
   }
 
   private setStep(step: RoundInfo["step"], ms: number, next: () => void) {

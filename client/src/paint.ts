@@ -44,7 +44,92 @@ function path(g: CanvasRenderingContext2D, pts: number[], dx = 0, dy = 0) {
   for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i] + dx, pts[i + 1] + dy);
 }
 
-/** 1本の線を描く(座標は絵の画素) */
+/**
+ * 線をまとめて描く。回ごとに別の層に描いてから重ねるので、消しゴムはその回の線だけを消す
+ * (元の絵や前の回の線は消えない)。starts は各回の始まりの位置(線の何本目から)。
+ * halo を渡すと、層ごとに消した後の形に沿って縁取りする(答え合わせ用。引数は層の最初の線の位置)
+ */
+let layer: HTMLCanvasElement | null = null;
+let tint: HTMLCanvasElement | null = null;
+export function drawStrokes(
+  g: CanvasRenderingContext2D,
+  strokes: readonly Stroke[],
+  starts: readonly number[],
+  halo?: (first: number) => string | null,
+) {
+  if (!halo && !strokes.some((s) => s.brush === "eraser")) {
+    for (const s of strokes) drawStroke(g, s);
+    return;
+  }
+  const w = g.canvas.width;
+  const h = g.canvas.height;
+  layer ??= document.createElement("canvas");
+  layer.width = w;
+  layer.height = h;
+  const lg = layer.getContext("2d")!;
+  const cuts = [...new Set([0, ...starts.filter((i) => i > 0 && i < strokes.length), strokes.length])].sort((a, b) => a - b);
+  const build = (k: number) => {
+    lg.setTransform(1, 0, 0, 1, 0, 0);
+    lg.clearRect(0, 0, w, h);
+    lg.setTransform(g.getTransform());
+    for (const s of strokes.slice(cuts[k], cuts[k + 1])) drawStroke(lg, s);
+  };
+  const put = (src: HTMLCanvasElement, dx = 0, dy = 0) => {
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.drawImage(src, dx, dy);
+    g.restore();
+  };
+  if (halo) {
+    // 先に全部の層の縁取りを描き、その上に線を重ねる(縁取りが別の回の線を隠さないように)
+    tint ??= document.createElement("canvas");
+    tint.width = w;
+    tint.height = h;
+    const tg = tint.getContext("2d")!;
+    const scale = Math.hypot(g.getTransform().a, g.getTransform().b) || 1;
+    for (let k = 0; k + 1 < cuts.length; k++) {
+      const color = halo(cuts[k]);
+      if (!color) continue;
+      build(k);
+      for (const [c, rad] of [["#ffffff", 11], [color, 6]] as const) {
+        tg.globalCompositeOperation = "source-over";
+        tg.clearRect(0, 0, w, h);
+        tg.drawImage(layer, 0, 0);
+        tg.globalCompositeOperation = "source-in";
+        tg.fillStyle = c;
+        tg.fillRect(0, 0, w, h);
+        const n = 16;
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2;
+          put(tint, Math.cos(a) * rad * scale, Math.sin(a) * rad * scale);
+        }
+      }
+    }
+  }
+  for (let k = 0; k + 1 < cuts.length; k++) {
+    build(k);
+    put(layer);
+  }
+}
+
+/** 消しゴムを動かしている間の目印 */
+export function drawEraserTrail(g: CanvasRenderingContext2D, s: Stroke) {
+  g.save();
+  g.lineCap = "round";
+  g.lineJoin = "round";
+  g.strokeStyle = "rgba(255,255,255,0.75)";
+  g.lineWidth = BRUSH_RADII[s.size] * 2;
+  path(g, s.points);
+  g.stroke();
+  g.setLineDash([6, 6]);
+  g.strokeStyle = "rgba(40,40,40,0.6)";
+  g.lineWidth = 1.5;
+  path(g, s.points);
+  g.stroke();
+  g.restore();
+}
+
+/** 1本の線を描く(座標は絵の画素)。消しゴムは描いてある層を透明に戻す */
 export function drawStroke(g: CanvasRenderingContext2D, s: Stroke) {
   const r = BRUSH_RADII[s.size];
   const rnd = seeded(s);
@@ -56,6 +141,21 @@ export function drawStroke(g: CanvasRenderingContext2D, s: Stroke) {
   switch (s.brush) {
     case "pen":
       g.lineWidth = r * 2;
+      path(g, s.points);
+      g.stroke();
+      break;
+    case "marker":
+      // 平たく半透明。1本の中で重なっても濃くならない
+      g.globalAlpha = 0.55;
+      g.lineCap = "butt";
+      g.lineWidth = r * 2;
+      path(g, s.points);
+      g.stroke();
+      break;
+    case "eraser":
+      // 縁のにじみが残らないよう、少しだけ太く消す
+      g.globalCompositeOperation = "destination-out";
+      g.lineWidth = r * 2 + 4;
       path(g, s.points);
       g.stroke();
       break;
@@ -103,22 +203,5 @@ export function drawStroke(g: CanvasRenderingContext2D, s: Stroke) {
       break;
     }
   }
-  g.restore();
-}
-
-/** 線の周りに縁取りを描く(答え合わせで加筆の場所を示す) */
-export function drawHalo(g: CanvasRenderingContext2D, s: Stroke, color: string) {
-  const r = BRUSH_RADII[s.size];
-  g.save();
-  g.lineCap = "round";
-  g.lineJoin = "round";
-  g.strokeStyle = "#ffffff";
-  g.lineWidth = r * 2 + 22;
-  path(g, s.points);
-  g.stroke();
-  g.strokeStyle = color;
-  g.lineWidth = r * 2 + 12;
-  path(g, s.points);
-  g.stroke();
   g.restore();
 }

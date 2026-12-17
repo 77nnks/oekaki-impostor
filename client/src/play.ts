@@ -4,12 +4,12 @@
 import type { Brush, BrushSize, ClientMsg, JudgeResult, PlayerInfo, RoundAnswer, ServerMsg, Stroke } from "../../shared/src/protocol";
 import { BRUSHES } from "../../shared/src/protocol";
 import { ART_HEIGHT, ART_WIDTH } from "../../shared/src/art";
-import { drawHalo, drawStroke, loadArt } from "./paint";
+import { drawEraserTrail, drawStroke, drawStrokes, loadArt } from "./paint";
 
 type Room = Extract<ServerMsg, { t: "room" }>;
 type Playing = Extract<Room["phase"], { kind: "playing" }>;
 
-const BRUSH_NAMES: Record<Brush, string> = { pen: "ペン", watercolor: "水彩(にじむ)", pencil: "鉛筆(かすれ)", spray: "スプレー" };
+const BRUSH_NAMES: Record<Brush, string> = { pen: "ペン", marker: "マーカー", watercolor: "水彩(にじむ)", pencil: "鉛筆(かすれ)", spray: "スプレー", eraser: "消しゴム" };
 const SIZE_NAMES = ["細", "中", "太"];
 const CANVAS_W = 900; // 画面上の絵の幅(絵そのものは 1536×1024)
 
@@ -19,6 +19,8 @@ export const play = {
   strokes: [] as Stroke[],
   /** この回の加筆を始めたときの線の数(取り消しはここまで) */
   cycleStart: 0,
+  /** 前の回までの、各回の始まりの位置(消しゴムを回ごとに効かせるため) */
+  starts: [] as number[],
   cyclePoints: 0,
   /** 線をまとめて受け取った直後(再接続など)。次の drawn で「この回の線」の境目を合わせる */
   syncCycleStart: false,
@@ -35,6 +37,7 @@ export const play = {
 export function resetPlay() {
   play.round = -1;
   play.strokes = [];
+  play.starts = [];
   play.judge = null;
   play.answer = null;
   play.cyclePoints = 0;
@@ -50,6 +53,7 @@ export function enterStep(ph: Playing) {
   if (ph.round !== play.round) {
     play.round = ph.round;
     play.strokes = [];
+    play.starts = [];
     play.judge = null;
     play.answer = null;
   }
@@ -74,6 +78,7 @@ export function onPlayMsg(msg: ServerMsg): boolean {
         play.judge = null;
       }
       play.strokes = [...msg.strokes]; // 手元で足し引きするので、受け取った配列とは別にする
+      play.starts = [...msg.cycleStarts];
       play.cycleStart = Math.min(play.cycleStart, play.strokes.length);
       play.syncCycleStart = true;
       return true;
@@ -288,9 +293,11 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
       ag.drawImage(img, 0, 0, ART_WIDTH, ART_HEIGHT);
       if (ph.step === "roundEnd" && play.answer) {
         // 答え合わせ: 加筆を縁取りして見せる(見破られた回は赤、ばれなかった回は緑)
-        for (const { stroke, cycle } of play.answer.strokes) drawHalo(ag, stroke, play.answer.cycles[cycle]?.found ? "#b0304f" : "#2a7f74");
-        for (const { stroke } of play.answer.strokes) drawStroke(ag, stroke);
-      } else if (showStrokes) for (const s of play.strokes) drawStroke(ag, s);
+        const ans = play.answer;
+        const list = ans.strokes;
+        const starts = list.map((x, i) => (i === 0 || x.cycle !== list[i - 1].cycle ? i : -1)).filter((i) => i >= 0);
+        drawStrokes(ag, list.map((x) => x.stroke), starts, (i) => (ans.cycles[list[i]?.cycle]?.found ? "#b0304f" : "#2a7f74"));
+      } else if (showStrokes) drawStrokes(ag, play.strokes, [...play.starts, play.cycleStart]);
       drawMarks();
     });
   };
@@ -350,7 +357,8 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
       if (Math.hypot(p.x - cur.points[n - 2], p.y - cur.points[n - 1]) < 3 || n >= 8000) return;
       cur.points.push(p.x, p.y);
       ig.clearRect(0, 0, ART_WIDTH, ART_HEIGHT);
-      drawStroke(ig, cur);
+      if (cur.brush === "eraser") drawEraserTrail(ig, cur);
+      else drawStroke(ig, cur);
     });
     const end = () => {
       if (!cur) return;
@@ -358,7 +366,8 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
       cur = null;
       ig.clearRect(0, 0, ART_WIDTH, ART_HEIGHT);
       play.strokes.push(s);
-      drawStroke(ag, s);
+      if (s.brush === "eraser") paintAll();
+      else drawStroke(ag, s);
       send({ t: "stroke", stroke: s });
     };
     ink.addEventListener("pointerup", end);

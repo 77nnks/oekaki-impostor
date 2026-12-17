@@ -17,11 +17,16 @@ export async function run() {
     await p.waitForSelector(".playing.drawer.step-memorize");
     await shot(p, "01-memorize");
     await p.waitForSelector(".playing.drawer.step-draw");
-    await p.click(".brush[data-b=watercolor]");
+    await p.click(".brush[data-b=marker]");
     await p.click(".size[data-s='2']");
     await drawLine(p);
     await p.waitForFunction(() => Number(document.querySelector(".drawn-points")?.textContent) > 0);
     check(true, "描くと塗った分の点が出る");
+    const before = Number(await p.textContent(".drawn-points"));
+    await p.click(".brush[data-b=eraser]");
+    await drawLine(p, [0.3, 0.4], [0.45, 0.45]);
+    await p.waitForFunction((n) => Number(document.querySelector(".drawn-points")?.textContent) < n, before);
+    check(true, "消しゴムで消すと点が減る");
     await shot(p, "02-draw");
     await p.waitForSelector(".playing.drawer.step-judge .judge-title");
     await shot(p, "03-judge-drawer");

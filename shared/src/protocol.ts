@@ -12,7 +12,7 @@
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 /** 最新版のアプリを置いている場所(版が古いときに案内する) */
 export const RELEASES_URL = "https://github.com/77nnks/oekaki-impostor/releases/latest";
@@ -25,9 +25,14 @@ export interface PlayerInfo {
   score: number;
 }
 
-/** 筆のタイプ。見た目だけが違い、得点(塗った面積)の数え方は同じ */
-export type Brush = "pen" | "watercolor" | "pencil" | "spray";
-export const BRUSHES: readonly Brush[] = ["pen", "watercolor", "pencil", "spray"];
+/**
+ * 筆のタイプ。描く筆は見た目だけが違い、得点(塗った面積)の数え方は同じ。
+ * 消しゴムは、この回に自分が描いた線だけを消す(元の絵と前の回の線は消せない)。消した分は面積からも減る
+ */
+export type Brush = "pen" | "marker" | "watercolor" | "pencil" | "spray" | "eraser";
+export const BRUSHES: readonly Brush[] = ["pen", "marker", "watercolor", "pencil", "spray", "eraser"];
+/** 色を塗る筆(消しゴム以外) */
+export const PAINT_BRUSHES: readonly Brush[] = BRUSHES.filter((b) => b !== "eraser");
 /** 太さ3段階の半径(絵の画素。絵は横1536×縦1024) */
 export const BRUSH_RADII = [6, 14, 28] as const;
 export type BrushSize = 0 | 1 | 2;
@@ -114,7 +119,8 @@ export type ServerMsg =
     }
   | { t: "finale"; result: FinaleResult }
   /** これまでの加筆の線(描く人には描くたび、見つける人には公開のときに送る) */
-  | { t: "strokes"; round: number; strokes: Stroke[] }
+  /** cycleStarts[c] は c 回目の加筆が strokes の何本目から始まるか(消しゴムを回ごとに効かせるため) */
+  | { t: "strokes"; round: number; strokes: Stroke[]; cycleStarts: number[] }
   /** 描く人だけに: この回の加筆でいま何点分塗ったか */
   | { t: "drawn"; cyclePoints: number; totalStrokes: number }
   | { t: "judge"; result: JudgeResult }

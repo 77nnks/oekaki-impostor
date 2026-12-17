@@ -32,8 +32,12 @@ export function validStroke(s: unknown, palette: readonly string[]): s is Stroke
   return true;
 }
 
-/** 線を升目に塗る。まだ塗られていない升目だけに cycle を書き、新しく塗った升目の数を返す */
+/**
+ * 線を升目に塗る。まだ塗られていない升目だけに cycle を書き、新しく塗った升目の数を返す。
+ * 消しゴムは、その回(cycle)に塗った升目だけを元に戻し、戻した升目の数を負の数で返す
+ */
 export function paintStroke(grid: Grid, s: Stroke, cycle: number): number {
+  const erase = s.brush === "eraser";
   const r = BRUSH_RADII[s.size];
   const r2 = (r + CELL / 2) ** 2; // 升目の中心が線の太さ+半升以内なら塗ったとみなす
   let added = 0;
@@ -47,7 +51,13 @@ export function paintStroke(grid: Grid, s: Stroke, cycle: number): number {
       for (let col = c0; col <= c1; col++) {
         const cx = (col + 0.5) * CELL;
         const i = row * GRID_W + col;
-        if (grid[i] === -1 && (cx - x) ** 2 + (cy - y) ** 2 <= r2) {
+        if ((cx - x) ** 2 + (cy - y) ** 2 > r2) continue;
+        if (erase) {
+          if (grid[i] === cycle) {
+            grid[i] = -1;
+            added--;
+          }
+        } else if (grid[i] === -1) {
           grid[i] = cycle;
           added++;
         }

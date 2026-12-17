@@ -230,6 +230,38 @@ describe("1人モードのCPU", () => {
     solo.stop();
   });
 
+  it("消しゴムで消した分は点から減り、公開の線には回の始まりの位置が付く", () => {
+    const f = fakeIO();
+    const got: ServerMsg[] = [];
+    const solo = startSolo({ humanName: "ひとり", onHuman: (m) => got.push(m), now: f.now, setTimer: f.setTimer, rng: seededRng(4), newId: f.io.newId });
+    f.advance(0);
+    solo.send({ t: "start" });
+    f.advance(DEFAULT_RULES.memorizeMs);
+    const room = [...got].reverse().find((m) => m.t === "room");
+    const palette = room?.t === "room" && room.phase.kind === "playing" ? room.phase.palette : [];
+    const drawn = () => {
+      f.advance(0);
+      const m = [...got].reverse().find((x) => x.t === "drawn");
+      return m?.t === "drawn" ? m.cyclePoints : -1;
+    };
+    solo.send({ t: "stroke", stroke: { ...line(100, 100, 900, 100, palette[0]), size: 2 } });
+    const firstPoints = drawn();
+    expect(firstPoints).toBeGreaterThan(0);
+    f.advance(DEFAULT_RULES.drawMs + DEFAULT_RULES.revealMs + DEFAULT_RULES.judgeMs);
+    // 2回目: 描いてから半分消す。前の回の線の上を消しても前の回は減らない
+    solo.send({ t: "stroke", stroke: { ...line(100, 400, 900, 400, palette[0]), size: 2 } });
+    const full = drawn();
+    solo.send({ t: "stroke", stroke: { ...line(100, 100, 900, 100, palette[0]), size: 2, brush: "eraser" } });
+    expect(drawn()).toBe(full);
+    solo.send({ t: "stroke", stroke: { ...line(100, 400, 500, 400, palette[0]), size: 2, brush: "eraser" } });
+    expect(drawn()).toBeLessThan(full);
+    f.advance(DEFAULT_RULES.drawMs);
+    const st = [...got].reverse().find((m) => m.t === "strokes");
+    expect(st?.t === "strokes" && st.cycleStarts).toEqual([0, 1]);
+    expect(st?.t === "strokes" && st.strokes.length).toBe(4);
+    solo.stop();
+  });
+
   it("受け取った線を手元で書き換えても、ゲームの線は変わらない", () => {
     const f = fakeIO();
     const got: ServerMsg[] = [];
