@@ -207,7 +207,7 @@ function side(room: Room, ph: Playing, amDrawer: boolean, drawer: PlayerInfo | u
   }
   if (amDrawer) return drawerSide(room, ph);
   if (ph.step === "reveal") {
-    return `${guideCard(STEP_IMAGES.find, "指摘は1回だけ", "変わった所をタップして「ここを指摘する」。<br>当たり: +30点(描いた人のその回の点は没収)<br>はずれ: -10点 / 見送り: ±0")}
+    return `${guideCard(STEP_IMAGES.find, "指摘は1回だけ", "変わった所をタップして「ここを指摘する」。<br>当たり: +30点(見つかった線を描いた回の点は没収)<br>前の回の加筆を見つけてもOK<br>はずれ: -10点 / 見送り: ±0")}
       ${
         play.acted
           ? `<p class="acted">${play.pendingTap ? "指摘しました" : "今回は見送りました"}。結果を待っています</p>`
@@ -234,7 +234,7 @@ function drawerSide(room: Room, ph: Playing): string {
       <div class="row"><button class="undo"${canDraw ? "" : " disabled"}>ひとつ戻す</button><button class="clear"${canDraw ? "" : " disabled"}>この回を全部消す</button></div>
     </div>
     <div class="card gain"><div class="sub">この回に塗った分</div><div class="big-pts">+<b class="drawn-points">${play.cyclePoints}</b>点</div>
-      <div class="sub">見つかると、この回の分だけ没収</div></div>
+      <div class="sub">この回の線が見つかると、この分は没収(前の回の線も見つかることがあります)</div></div>
     ${ph.step === "reveal" ? `<p class="acted">公開中: みんなが探しています…</p>${actedCard(room, ph)}` : ""}`;
 }
 

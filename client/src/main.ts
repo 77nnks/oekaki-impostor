@@ -85,7 +85,7 @@ function titleHtml(): string {
   return `<div class="title">
     <div class="hero"><img src="${HERO_IMAGE}" alt="" draggable="false"><h1>お絵描きインポスター</h1></div>
     <p class="tagline">AIの絵に<b>こっそり</b>描き足せ。ばれずにどこまで描ける?</p>
-    <ul class="quick-rules"><li><b>描く人</b>は絵の色でこっそり加筆。塗った分だけ点に</li><li><b>見つける人</b>は変わった所を1か所だけ指摘</li><li>見破られたら、その回の加筆は没収!</li></ul>${err}
+    <ul class="quick-rules"><li><b>描く人</b>は絵の色でこっそり加筆。塗った分だけ点に</li><li><b>見つける人</b>は変わった所を1か所だけ指摘</li><li>見破られたら、その線を描いた回の点は没収!</li></ul>${err}
     <div class="title-menu">
       <label class="name-row">名前 <input class="name" maxlength="12" value="${saved}" placeholder="えかき"></label>
       <button class="to-solo primary big">1人で遊ぶ<small>CPUと対戦</small></button>
