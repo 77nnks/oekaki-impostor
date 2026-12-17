@@ -47,7 +47,7 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: 中継サーバーとクライアントを起動
         run: |
-          (cd server && nohup npx wrangler dev --port 8787 > ../wrangler.log 2>&1 &)
+          (cd server && nohup npx wrangler dev --port 8787 --var FAST_RULES:1 > ../wrangler.log 2>&1 &)
           (cd client && nohup npx vite --port 1420 --strictPort > ../vite.log 2>&1 &)
           for i in $(seq 1 60); do
             if curl -sf -o /dev/null http://localhost:8787/ && curl -sf -o /dev/null http://localhost:1420/; then exit 0; fi

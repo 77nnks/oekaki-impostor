@@ -1,0 +1,370 @@
+// 対戦中の画面(PC 用): 覚える・描く・公開(指摘)・判定。
+// 段階が変わったときだけ画面を作り直し、それ以外(点数・残り秒・塗った量)は部分だけ書き換える
+// (描いている途中の線や、選んだ色を消さないため)。
+import type { Brush, BrushSize, ClientMsg, JudgeResult, PlayerInfo, ServerMsg, Stroke } from "../../shared/src/protocol";
+import { BRUSHES } from "../../shared/src/protocol";
+import { ART_HEIGHT, ART_WIDTH } from "../../shared/src/art";
+import { drawStroke, loadArt } from "./paint";
+
+type Room = Extract<ServerMsg, { t: "room" }>;
+type Playing = Extract<Room["phase"], { kind: "playing" }>;
+
+const BRUSH_NAMES: Record<Brush, string> = { pen: "ペン", watercolor: "水彩(にじむ)", pencil: "鉛筆(かすれ)", spray: "スプレー" };
+const SIZE_NAMES = ["細", "中", "太"];
+const CANVAS_W = 900; // 画面上の絵の幅(絵そのものは 1536×1024)
+
+export const play = {
+  round: -1,
+  /** 線(描く人は自分の線、見つける人は公開で受け取った線) */
+  strokes: [] as Stroke[],
+  /** この回の加筆を始めたときの線の数(取り消しはここまで) */
+  cycleStart: 0,
+  cyclePoints: 0,
+  /** 線をまとめて受け取った直後(再接続など)。次の drawn で「この回の線」の境目を合わせる */
+  syncCycleStart: false,
+  judge: null as JudgeResult | null,
+  pendingTap: null as { x: number; y: number } | null,
+  acted: false,
+  color: 0,
+  brush: "pen" as Brush,
+  size: 1 as BrushSize,
+};
+
+/** 対戦が終わったら手元の状態を捨てる(次の対戦に持ち越さない) */
+export function resetPlay() {
+  play.round = -1;
+  play.strokes = [];
+  play.judge = null;
+  play.cyclePoints = 0;
+}
+
+/** 段階が変わったら画面を作り直す目印 */
+export function playKey(ph: Playing): string {
+  return `${ph.round}-${ph.cycle}-${ph.step}`;
+}
+
+/** 段階が変わったときに呼ぶ(ラウンドや回の始まりで手元の状態を整える) */
+export function enterStep(ph: Playing) {
+  if (ph.round !== play.round) {
+    play.round = ph.round;
+    play.strokes = [];
+    play.judge = null;
+  }
+  if (ph.step === "draw") {
+    play.cycleStart = play.strokes.length;
+    play.cyclePoints = 0;
+    play.syncCycleStart = false;
+  }
+  if (ph.step === "reveal") {
+    play.pendingTap = null;
+    play.acted = false;
+  }
+  if (play.color >= ph.palette.length) play.color = 0;
+}
+
+/** 対戦中のメッセージ。画面の作り直しが要るなら true */
+export function onPlayMsg(msg: ServerMsg): boolean {
+  switch (msg.t) {
+    case "strokes":
+      if (msg.round !== play.round) {
+        play.round = msg.round;
+        play.judge = null;
+      }
+      play.strokes = [...msg.strokes]; // 手元で足し引きするので、受け取った配列とは別にする
+      play.cycleStart = Math.min(play.cycleStart, play.strokes.length);
+      play.syncCycleStart = true;
+      return true;
+    case "drawn":
+      play.cyclePoints = msg.cyclePoints;
+      if (play.syncCycleStart) {
+        // 再接続で線を受け取り直したときは、サーバーが数えた「この回の線の数」から境目を戻す
+        play.cycleStart = Math.max(0, play.strokes.length - msg.totalStrokes);
+        play.syncCycleStart = false;
+      }
+      return false;
+    case "judge":
+      play.judge = msg.result;
+      return true;
+  }
+  return false;
+}
+
+function esc(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+}
+
+function chips(room: Room, myId: string | null): string {
+  return room.players
+    .map((p) => `<span class="chip${p.id === myId ? " me" : ""}${p.connected ? "" : " off"}">${esc(p.name)}${p.id === myId ? "(あなた)" : ""} <b class="pts" data-id="${esc(p.id)}">${p.score}</b>点</span>`)
+    .join("");
+}
+
+function cyclesBar(ph: Playing): string {
+  return Array.from({ length: ph.cycles }, (_, i) => {
+    const cls = i < ph.cycle || (i === ph.cycle && ph.step === "judge") ? "done" : i === ph.cycle && ph.step !== "memorize" ? "now" : "";
+    const label = i < ph.cycle ? `公開${i + 1} 済み` : i === ph.cycle && ph.step === "draw" ? `加筆中 → 公開${i + 1}` : `公開${i + 1}`;
+    return `<div class="cyc ${cls}">${label}</div>`;
+  }).join("");
+}
+
+export function playHtml(room: Room, myId: string | null, secs: number): string {
+  const ph = room.phase as Playing;
+  const drawer = room.players.find((p) => p.id === ph.drawerId);
+  const amDrawer = ph.drawerId === myId;
+  const role = amDrawer ? `<span class="role draw">あなたは描く番</span>` : `<span class="role find">あなたは見つける番</span>`;
+  const dark = !amDrawer && ph.step !== "memorize";
+  const head = `<header class="play-head">
+      <span class="logo">お絵描きインポスター</span>
+      <span class="badge">ラウンド ${ph.round + 1} / ${ph.rounds}${ph.step === "memorize" ? "" : ` ・ 公開 ${ph.cycle + 1} / ${ph.cycles}`}</span>
+      ${role}
+      <span class="grow"></span>
+      ${chips(room, myId)}
+    </header>`;
+  const timer = `<div class="timer-box"><b class="secs">${secs}</b><span>${timerLabel(ph, amDrawer)}</span></div>`;
+  const stage = `<div class="stage">
+      <canvas class="art" width="${ART_WIDTH}" height="${ART_HEIGHT}" style="width:${CANVAS_W}px"></canvas>
+      <canvas class="ink" width="${ART_WIDTH}" height="${ART_HEIGHT}" style="width:${CANVAS_W}px"></canvas>
+      ${!amDrawer && ph.step === "draw" ? `<div class="curtain"><p>${esc(drawer?.name ?? "")}さんが描き足しています…</p><p class="sub">覚えた絵を思い出しておきましょう</p></div>` : ""}
+      ${timer}
+      ${ph.step === "judge" ? judgeOverlay(room, myId, amDrawer) : ""}
+    </div>`;
+  return `<div class="room playing step-${ph.step} ${amDrawer ? "drawer" : "finder"}${dark ? " dark" : ""}">
+    ${head}
+    <div class="play-body">${stage}<aside class="side">${side(room, ph, amDrawer, drawer)}</aside></div>
+    <footer class="cycles"><span class="cyc-label">このラウンド</span>${cyclesBar(ph)}</footer>
+  </div>`;
+}
+
+function timerLabel(ph: Playing, amDrawer: boolean): string {
+  switch (ph.step) {
+    case "memorize":
+      return amDrawer ? "秒で描き始め" : "秒で絵が隠れます";
+    case "draw":
+      return "秒で公開";
+    case "reveal":
+      return amDrawer ? "秒 公開中" : "秒で絵が隠れます";
+    case "judge":
+      return "秒で次へ";
+  }
+}
+
+function side(room: Room, ph: Playing, amDrawer: boolean, drawer: PlayerInfo | undefined): string {
+  if (ph.step === "memorize") {
+    return amDrawer
+      ? `<div class="card"><h3>これから描き足す絵です</h3><p>ほかの人がこの絵を覚えています。加筆が始まったら、パレットの色でこっそり描き足しましょう。たくさん塗るほど点になりますが、見つかりやすくなります。</p></div>`
+      : `<div class="card"><h3>この絵を覚えてください</h3><p>${esc(drawer?.name ?? "")}さんがこの絵にこっそり描き足します。あとで少しだけ見せるので、変わった所を見つけてください。</p></div>`;
+  }
+  if (amDrawer) return drawerSide(ph);
+  if (ph.step === "reveal") {
+    return `<div class="card"><h3>指摘は1回だけ</h3><p>変わった所をタップして「ここを指摘する」。<br>当たり: 描いた人のその回の点を没収、あなたは点が入ります<br>はずれ: 減点</p></div>
+      ${
+        play.acted
+          ? `<p class="acted">${play.pendingTap ? "指摘しました" : "今回は見送りました"}。結果を待っています</p>`
+          : `<button class="tap-confirm primary big"${play.pendingTap ? "" : " disabled"}>ここを指摘する</button>
+             <button class="tap-pass big">今回は見送る</button>`
+      }`;
+  }
+  if (ph.step === "draw") return `<div class="card"><h3>待っています</h3><p>まもなく描き足した絵が公開されます。</p></div>`;
+  return "";
+}
+
+function drawerSide(ph: Playing): string {
+  const colors = ph.palette
+    .map((c, i) => `<button class="color${i === play.color ? " on" : ""}" data-i="${i}" style="background:${c}" aria-label="色${i + 1}"></button>`)
+    .join("");
+  const brushes = BRUSHES.map((b) => `<button class="brush${b === play.brush ? " on" : ""}" data-b="${b}">${BRUSH_NAMES[b]}</button>`).join("");
+  const sizes = [0, 1, 2].map((s) => `<button class="size${s === play.size ? " on" : ""}" data-s="${s}" aria-label="${SIZE_NAMES[s]}"><span style="width:${[6, 12, 22][s]}px;height:${[6, 12, 22][s]}px"></span></button>`).join("");
+  const canDraw = ph.step === "draw";
+  return `<div class="tools${canDraw ? "" : " idle"}">
+      <h4>パレット(この絵の${ph.palette.length}色)</h4><div class="colors">${colors}</div>
+      <h4>筆のタイプ</h4><div class="brushes">${brushes}</div>
+      <h4>太さ</h4><div class="sizes">${sizes}</div>
+      <div class="row"><button class="undo"${canDraw ? "" : " disabled"}>ひとつ戻す</button><button class="clear"${canDraw ? "" : " disabled"}>この回を全部消す</button></div>
+    </div>
+    <div class="card gain"><div class="sub">この回に塗った分</div><div class="big-pts">+<b class="drawn-points">${play.cyclePoints}</b>点</div>
+      <div class="sub">見つかると、この回の分だけ没収</div></div>
+    ${ph.step === "reveal" ? `<p class="acted">公開中: みんなが探しています…</p>` : ""}`;
+}
+
+function judgeOverlay(room: Room, myId: string | null, amDrawer: boolean): string {
+  const j = play.judge;
+  if (!j) return "";
+  let title: string;
+  let detail: string;
+  if (amDrawer) {
+    const lost = j.forfeitedCycles.length > 0;
+    title = lost ? "見破られた!" : "ばれなかった!";
+    detail = lost
+      ? `${j.forfeitedCycles.map((c) => `公開${c + 1}`).join("・")}の加筆を没収(${j.drawerGain >= 0 ? "+" : ""}${j.drawerGain}点)`
+      : `この回の加筆で +${j.drawerGain}点`;
+  } else {
+    const mine = j.finds.find((f) => f.playerId === myId);
+    title = !mine?.tap ? "見送り" : mine.hit ? "見破った!" : "はずれ…";
+    detail = !mine?.tap ? "今回は指摘しませんでした" : `${mine.delta >= 0 ? "+" : ""}${mine.delta}点`;
+  }
+  const others = j.finds
+    .map((f) => {
+      const name = room.players.find((p) => p.id === f.playerId)?.name ?? "";
+      return `<li>${esc(name)}: ${!f.tap ? "見送り" : f.hit ? "当たり" : "はずれ"}</li>`;
+    })
+    .join("");
+  return `<div class="judge-card"><h2 class="judge-title">${title}</h2><p>${esc(detail)}</p><ul>${others}</ul></div>`;
+}
+
+/** 部分だけの書き換え(段階が同じ間) */
+export function updatePlay(root: HTMLElement, room: Room, secs: number) {
+  for (const p of room.players) {
+    const el = root.querySelector(`.pts[data-id="${CSS.escape(p.id)}"]`);
+    if (el) el.textContent = String(p.score);
+  }
+  const s = root.querySelector(".secs");
+  if (s) s.textContent = String(secs);
+  const d = root.querySelector(".drawn-points");
+  if (d) d.textContent = String(play.cyclePoints);
+}
+
+/** 画面を作った後に、絵を描き、操作をつなぐ */
+export function bindPlay(root: HTMLElement, room: Room, myId: string | null, send: (m: ClientMsg) => void, rerender: () => void) {
+  const ph = room.phase as Playing;
+  const amDrawer = ph.drawerId === myId;
+  const artCanvas = root.querySelector<HTMLCanvasElement>("canvas.art")!;
+  const ink = root.querySelector<HTMLCanvasElement>("canvas.ink")!;
+  const ag = artCanvas.getContext("2d")!;
+  const ig = ink.getContext("2d")!;
+  // 見つける人は、加筆中は絵を見られない(覚えた絵で勝負する)
+  const showArt = amDrawer || ph.step !== "draw";
+  const showStrokes = amDrawer || ph.step === "reveal" || ph.step === "judge";
+  const paintAll = () => {
+    ag.clearRect(0, 0, ART_WIDTH, ART_HEIGHT);
+    if (!showArt) return;
+    void loadArt(ph.artId, ph.palette).then((img) => {
+      ag.drawImage(img, 0, 0, ART_WIDTH, ART_HEIGHT);
+      if (showStrokes) for (const s of play.strokes) drawStroke(ag, s);
+      drawMarks();
+    });
+  };
+  const drawMarks = () => {
+    ig.clearRect(0, 0, ART_WIDTH, ART_HEIGHT);
+    const mark = (x: number, y: number, color: string, label?: string) => {
+      ig.save();
+      ig.strokeStyle = "#fff";
+      ig.lineWidth = 10;
+      ig.beginPath();
+      ig.arc(x, y, 34, 0, Math.PI * 2);
+      ig.stroke();
+      ig.strokeStyle = color;
+      ig.lineWidth = 6;
+      ig.stroke();
+      if (label) {
+        ig.font = "bold 34px sans-serif";
+        ig.fillStyle = color;
+        ig.strokeStyle = "#fff";
+        ig.lineWidth = 8;
+        ig.strokeText(label, x + 40, y - 30);
+        ig.fillText(label, x + 40, y - 30);
+      }
+      ig.restore();
+    };
+    if (ph.step === "reveal" && play.pendingTap) mark(play.pendingTap.x, play.pendingTap.y, "#e0577a");
+    if (ph.step === "judge" && play.judge) {
+      for (const f of play.judge.finds) {
+        if (!f.tap) continue;
+        const name = room.players.find((p) => p.id === f.playerId)?.name;
+        mark(f.tap.x, f.tap.y, f.hit ? "#2a7f74" : "#c0392b", name);
+      }
+    }
+  };
+  paintAll();
+
+  const toArt = (ev: PointerEvent) => {
+    const rect = ink.getBoundingClientRect();
+    return {
+      x: Math.round(Math.min(ART_WIDTH, Math.max(0, ((ev.clientX - rect.left) / rect.width) * ART_WIDTH))),
+      y: Math.round(Math.min(ART_HEIGHT, Math.max(0, ((ev.clientY - rect.top) / rect.height) * ART_HEIGHT))),
+    };
+  };
+
+  if (amDrawer && ph.step === "draw") {
+    let cur: Stroke | null = null;
+    ink.classList.add("drawable");
+    ink.addEventListener("pointerdown", (ev) => {
+      const p = toArt(ev);
+      ink.setPointerCapture(ev.pointerId);
+      cur = { color: ph.palette[play.color], brush: play.brush, size: play.size, points: [p.x, p.y] };
+    });
+    ink.addEventListener("pointermove", (ev) => {
+      if (!cur) return;
+      const p = toArt(ev);
+      const n = cur.points.length;
+      if (Math.hypot(p.x - cur.points[n - 2], p.y - cur.points[n - 1]) < 3 || n >= 8000) return;
+      cur.points.push(p.x, p.y);
+      ig.clearRect(0, 0, ART_WIDTH, ART_HEIGHT);
+      drawStroke(ig, cur);
+    });
+    const end = () => {
+      if (!cur) return;
+      const s = cur;
+      cur = null;
+      ig.clearRect(0, 0, ART_WIDTH, ART_HEIGHT);
+      play.strokes.push(s);
+      drawStroke(ag, s);
+      send({ t: "stroke", stroke: s });
+    };
+    ink.addEventListener("pointerup", end);
+    ink.addEventListener("pointercancel", end);
+    root.querySelector(".undo")?.addEventListener("click", () => {
+      if (play.strokes.length <= play.cycleStart) return;
+      play.strokes.pop();
+      send({ t: "undo" });
+      paintAll();
+    });
+    root.querySelector(".clear")?.addEventListener("click", () => {
+      while (play.strokes.length > play.cycleStart) {
+        play.strokes.pop();
+        send({ t: "undo" });
+      }
+      paintAll();
+    });
+  }
+  if (amDrawer) {
+    root.querySelectorAll<HTMLElement>(".color").forEach((b) =>
+      b.addEventListener("click", () => {
+        play.color = Number(b.dataset.i);
+        root.querySelectorAll(".color").forEach((x) => x.classList.toggle("on", x === b));
+      }),
+    );
+    root.querySelectorAll<HTMLElement>(".brush").forEach((b) =>
+      b.addEventListener("click", () => {
+        play.brush = b.dataset.b as Brush;
+        root.querySelectorAll(".brush").forEach((x) => x.classList.toggle("on", x === b));
+      }),
+    );
+    root.querySelectorAll<HTMLElement>(".size").forEach((b) =>
+      b.addEventListener("click", () => {
+        play.size = Number(b.dataset.s) as BrushSize;
+        root.querySelectorAll(".size").forEach((x) => x.classList.toggle("on", x === b));
+      }),
+    );
+  }
+
+  if (!amDrawer && ph.step === "reveal" && !play.acted) {
+    ink.classList.add("tappable");
+    ink.addEventListener("pointerdown", (ev) => {
+      play.pendingTap = toArt(ev);
+      drawMarks();
+      root.querySelector<HTMLButtonElement>(".tap-confirm")?.removeAttribute("disabled");
+    });
+    root.querySelector(".tap-confirm")?.addEventListener("click", () => {
+      if (!play.pendingTap) return;
+      play.acted = true;
+      send({ t: "tap", x: play.pendingTap.x, y: play.pendingTap.y });
+      rerender();
+    });
+    root.querySelector(".tap-pass")?.addEventListener("click", () => {
+      play.acted = true;
+      play.pendingTap = null;
+      send({ t: "pass" });
+      rerender();
+    });
+  }
+}

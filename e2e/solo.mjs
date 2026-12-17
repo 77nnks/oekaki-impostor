@@ -1,5 +1,5 @@
-// 1人モード: CPUと部屋を作り、結果まで進める。中継サーバーは使わない。
-import { openBrowser, newPlayer, shooter, check, URL } from "./lib.mjs";
+// 1人モード: CPUと交互に描く・見つけるを、結果まで進める。中継サーバーは使わない(?fast=1 で速い進行)。
+import { openBrowser, newPlayer, shooter, check, drawLine, tapAt, URL } from "./lib.mjs";
 
 export async function run() {
   const browser = await openBrowser();
@@ -7,17 +7,37 @@ export async function run() {
   const shot = shooter("solo");
   try {
     const p = await newPlayer(browser, errs, "solo");
-    await p.goto(URL);
+    await p.goto(`${URL}?fast=1`);
     await p.fill(".name", "ひとり");
     await p.click(".to-solo");
     await p.waitForSelector(".lobby .solo-lobby");
     check((await p.$$(".player")).length === 2, "自分とCPUが待合室にいる");
     await p.click(".start");
-    await p.waitForSelector(".playing");
-    await shot(p, "01-playing");
-    await p.waitForSelector(".finale", { timeout: 15000 });
+    // 1ラウンド目: 自分が描く番
+    await p.waitForSelector(".playing.drawer.step-memorize");
+    await shot(p, "01-memorize");
+    await p.waitForSelector(".playing.drawer.step-draw");
+    await p.click(".brush[data-b=watercolor]");
+    await p.click(".size[data-s='2']");
+    await drawLine(p);
+    await p.waitForFunction(() => Number(document.querySelector(".drawn-points")?.textContent) > 0);
+    check(true, "描くと塗った分の点が出る");
+    await shot(p, "02-draw");
+    await p.waitForSelector(".playing.drawer.step-judge .judge-title");
+    await shot(p, "03-judge-drawer");
+    // 2ラウンド目: 自分が見つける番
+    await p.waitForSelector(".playing.finder.step-memorize", { timeout: 20000 });
+    await p.waitForSelector(".playing.finder.step-draw .curtain");
+    check(true, "見つける番では加筆中は絵が隠れる");
+    await p.waitForSelector(".playing.finder.step-reveal");
+    await tapAt(p);
+    await p.waitForSelector(".playing.finder.step-reveal .acted");
+    await shot(p, "04-reveal");
+    await p.waitForSelector(".playing.finder.step-judge .judge-title");
+    await shot(p, "05-judge-finder");
+    await p.waitForSelector(".finale", { timeout: 30000 });
     check((await p.$$(".score-row")).length === 2, "結果に2人が並ぶ");
-    await shot(p, "02-finale");
+    await shot(p, "06-finale");
     await p.click(".leave");
     await p.waitForSelector(".title");
     check(errs.length === 0, `画面のエラーなし ${errs.join(" / ")}`);

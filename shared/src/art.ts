@@ -53,3 +53,35 @@ export function validateManifest(entries: readonly unknown[]): string[] {
   if (dup.length) errors.push(`id が重なっています: ${[...new Set(dup)].join(", ")}`);
   return errors;
 }
+
+/**
+ * 試しの絵。目録が空のとき・絵を読み込めないとき(開発中や自動テスト)に使う。
+ * 絵はアプリの中で図形から描く(client/src/sampleArt.ts)ので、R2 には置かない。
+ */
+export const SAMPLE_ART: readonly ArtEntry[] = [
+  {
+    id: "sample-room",
+    theme: "試し: 窓辺の部屋",
+    palette: ["#f3e6c8", "#8a5a3b", "#d9824b", "#9fc7e8", "#4a6b8a", "#e8b04a", "#6b8e4e", "#c94f4f", "#2f2a35", "#ffffff", "#b58fc2", "#f2a7a0"],
+    addedAt: "2026-12-17",
+  },
+  {
+    id: "sample-park",
+    theme: "試し: 公園",
+    palette: ["#bfe3f2", "#7cb85a", "#4e8a3a", "#f4d35e", "#e07a5f", "#8d6e63", "#ffffff", "#3d5a80", "#f2cc8f", "#81b29a", "#2b2d42", "#ef8fb0"],
+    addedAt: "2026-12-17",
+  },
+];
+
+/** 絵を1枚取り出す(使った絵は除く)。目録が空なら試しの絵から選ぶ */
+export function pickArt(rng: () => number, used: ReadonlySet<string>): ArtEntry {
+  const pool = ART.length ? ART : SAMPLE_ART;
+  const fresh = pool.filter((a) => !used.has(a.id));
+  const from = fresh.length ? fresh : pool;
+  return from[Math.floor(rng() * from.length)];
+}
+
+/** id から目録の1件を探す(試しの絵も含む) */
+export function findArt(id: string): ArtEntry | undefined {
+  return ART.find((a) => a.id === id) ?? SAMPLE_ART.find((a) => a.id === id);
+}

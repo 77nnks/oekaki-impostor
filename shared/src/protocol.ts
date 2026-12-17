@@ -1,7 +1,10 @@
 // クライアントとサーバー(Durable Object)で共有する型。
 // 見つける側に知られてはいけない情報(加筆の位置)はサーバーだけが持つ。
 //
-// いまは土台だけ: 待合室 → 対戦中(中身は今後作る) → 結果 の流れと、部屋・再接続・版の照合だけがある。
+//
+// 1ラウンドの流れ(描く人は1人、ほかの人は見つける人):
+//   覚える(元の絵を見せる) → [加筆 → 公開(見つける人は1回だけ指摘できる) → 判定] × 回数 → 次のラウンド
+// 線は座標の列で送る。見つける人には「公開」のときだけ、それまでの線をまとめて送る(どの回の線かは送らない)。
 
 /**
  * 通信の版。古いアプリが新しい中継サーバーにつながると、知らない項目を受けて止まるため、
@@ -9,7 +12,7 @@
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 /** 最新版のアプリを置いている場所(版が古いときに案内する) */
 export const RELEASES_URL = "https://github.com/77nnks/oekaki-impostor/releases/latest";
@@ -22,11 +25,54 @@ export interface PlayerInfo {
   score: number;
 }
 
+/** 筆のタイプ。見た目だけが違い、得点(塗った面積)の数え方は同じ */
+export type Brush = "pen" | "watercolor" | "pencil" | "spray";
+export const BRUSHES: readonly Brush[] = ["pen", "watercolor", "pencil", "spray"];
+/** 太さ3段階の半径(絵の画素。絵は横1536×縦1024) */
+export const BRUSH_RADII = [6, 14, 28] as const;
+export type BrushSize = 0 | 1 | 2;
+
+/** 1本の線。points は [x0, y0, x1, y1, ...] の絵の画素座標(整数) */
+export interface Stroke {
+  color: string; // パレットの色(#rrggbb)
+  brush: Brush;
+  size: BrushSize;
+  points: number[];
+}
+
+/** 1ラウンドの中の段階 */
+export type Step = "memorize" | "draw" | "reveal" | "judge";
+
+export interface RoundInfo {
+  round: number; // 0 から
+  rounds: number;
+  drawerId: string;
+  artId: string;
+  palette: string[];
+  step: Step;
+  cycle: number; // 何回目の加筆か(0 から)
+  cycles: number;
+  endsAt: number;
+}
+
 export type Phase =
   | { kind: "lobby" }
-  /** 対戦中。ゲームの中身(加筆・公開・指摘)はこれから作る */
-  | { kind: "playing"; endsAt: number }
+  | ({ kind: "playing" } & RoundInfo)
   | { kind: "finale" };
+
+/** 公開1回分の判定 */
+export interface JudgeResult {
+  round: number;
+  cycle: number;
+  /** 見つける人それぞれの指摘(tap が null なら指摘しなかった) */
+  finds: { playerId: string; tap: { x: number; y: number } | null; hit: boolean; delta: number }[];
+  /** 描く人の点の増減(この回の加筆分。前の回の加筆が見破られたらその分を引く) */
+  drawerGain: number;
+  /** この回の加筆で塗った分の点(見破られて没収した分も含む) */
+  cyclePoints: number;
+  /** 見破られて没収した回(没収がなければ空) */
+  forfeitedCycles: number[];
+}
 
 export interface FinalScore {
   playerId: string;
@@ -47,9 +93,18 @@ export type ServerMsg =
       serverTime: number;
     }
   | { t: "finale"; result: FinaleResult }
+  /** これまでの加筆の線(描く人には描くたび、見つける人には公開のときに送る) */
+  | { t: "strokes"; round: number; strokes: Stroke[] }
+  /** 描く人だけに: この回の加筆でいま何点分塗ったか */
+  | { t: "drawn"; cyclePoints: number; totalStrokes: number }
+  | { t: "judge"; result: JudgeResult }
   | { t: "error"; message: string; update?: "app" | "server" }; // update: 版が合わない(app=アプリが古い、server=中継サーバーが古い)
 
 export type ClientMsg =
   | { t: "hello"; name: string; playerId?: string; protocol?: number }
   | { t: "start" } // 部屋主が始める(待合室のみ)
-  | { t: "rematch" }; // 結果から待合室に戻る(部屋主のみ)
+  | { t: "rematch" } // 結果から待合室に戻る(部屋主のみ)
+  | { t: "stroke"; stroke: Stroke } // 描く人が加筆中に1本描いた
+  | { t: "undo" } // 描く人がこの回の最後の1本を取り消す
+  | { t: "tap"; x: number; y: number } // 見つける人が公開中に指摘(1回だけ)
+  | { t: "pass" }; // 見つける人が今回は指摘しない
