@@ -7,4 +7,3 @@ client/src-tauri/gen/
 *.log
 .DS_Store
 e2e/out/
-art/out/

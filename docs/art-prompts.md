@@ -66,12 +66,13 @@
    ```sh
    python3 scripts/stock-art.py --theme "窓辺の部屋" ~/Downloads/room1.png ~/Downloads/room2.png
    ```
-   - 3:2 に中央で切り抜いた 1536×1024 の webp が `art/out/<id>.webp` にできる(リポジトリには入れない)
+   - 3:2 に中央で切り抜いた 1536×1024 の webp が `art/images/<id>.webp` にできる
    - パレット12色を抜き出し、`shared/src/art-manifest.json` に書き足す
-   - 最後に R2 へ上げるコマンドが表示される
-3. 表示されたコマンドで R2(バケット `oekaki-impostor-art`)に上げる。
-   - 手元で試すときは `--remote` を `--local` に変えると、`npm run dev:server` の http://localhost:8787/art/<id>.webp で確認できる
-4. 目録の変更をPRにする。CIが目録の形(12色・重なりなし)を確かめる。
+3. `art/images/` と目録の変更をPRにする。CIが目録の形(12色・重なりなし)と、目録の絵がすべて `art/images/` にあることを確かめる。
+4. main に入ると `upload-art.yml` が新しい絵を R2(バケット `oekaki-impostor-art`)に上げる。全部を上げ直すときは Actions から手動で実行する。
+   - 手元で試すときは、表示される `--local` のコマンドで手元の R2 に置くと、`npm run dev:server` の http://localhost:8787/art/<id>.webp で確認できる
+
+絵はリポジトリにも残す(R2 が消えても上げ直せるように)。1枚 250KB 前後なので、数百枚まではこのままでよい。
 
 パレットが気に入らないときは、目録の `palette` を手で直してよい(#rrggbb の小文字12色、重なりなし)。
 
@@ -79,4 +80,4 @@
 
 - まず 20〜30 枚で遊び心地を確かめる
 - 1試合(4人なら4ラウンド)で4枚使う。同じ部屋で続けて遊んでもかぶらないよう、最終的には 200 枚以上を目標にする
-- R2 の無料枠は 10GB。1枚 300KB 前後なので、1万枚でも 3GB 程度
+- R2 の無料枠は 10GB。1枚 250KB 前後なので、1万枚でも 3GB 程度
