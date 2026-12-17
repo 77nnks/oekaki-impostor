@@ -6,6 +6,8 @@ import { BRUSHES } from "../../shared/src/protocol";
 import { ART_HEIGHT, ART_WIDTH } from "../../shared/src/art";
 import { drawEraserTrail, drawStroke, drawStrokes, loadArt } from "./paint";
 import { STEP_IMAGES } from "./guide";
+import { isMuted, setMuted, sfx } from "./sound";
+import { BRUSH_RADII } from "../../shared/src/protocol";
 
 type Room = Extract<ServerMsg, { t: "room" }>;
 type Playing = Extract<Room["phase"], { kind: "playing" }>;
@@ -32,7 +34,14 @@ export const play = {
   color: 0,
   brush: "pen" as Brush,
   size: 1 as BrushSize,
+  /** 自分のID(判定の音を決めるため) */
+  me: null as string | null,
+  /** 最後に表示した残り秒(秒読みの音を1秒に1回だけ鳴らすため) */
+  lastSecs: -1,
 };
+
+/** 画面を作り直すたびに、前の画面のキー操作を外す */
+let keys: AbortController | null = null;
 
 /** 対戦が終わったら手元の状態を捨てる(次の対戦に持ち越さない) */
 export function resetPlay() {
@@ -68,6 +77,8 @@ export function enterStep(ph: Playing) {
     play.acted = false;
   }
   if (play.color >= ph.palette.length) play.color = 0;
+  play.lastSecs = -1;
+  if (ph.step !== "judge") sfx.step();
 }
 
 /** 対戦中のメッセージ。画面の作り直しが要るなら true */
@@ -91,9 +102,14 @@ export function onPlayMsg(msg: ServerMsg): boolean {
         play.syncCycleStart = false;
       }
       return false;
-    case "judge":
+    case "judge": {
       play.judge = msg.result;
+      // 自分に関係する結果を音で知らせる(見つける人: 当たり/はずれ、描く人: ばれた/ばれなかった)
+      const mine = msg.result.finds.find((f) => f.playerId === play.me);
+      if (mine?.tap) (mine.hit ? sfx.good : sfx.bad)();
+      else if (!mine && msg.result.finds.length) (msg.result.forfeitedCycles.length ? sfx.bad : sfx.good)();
       return true;
+    }
     case "answer":
       play.answer = msg.answer;
       return true;
@@ -131,6 +147,7 @@ export function playHtml(room: Room, myId: string | null, secs: number): string 
       ${ph.step === "roundEnd" ? `<span class="role end">答え合わせ</span>` : role}
       <span class="grow"></span>
       ${chips(room, myId)}
+      <button class="mute help" aria-label="${isMuted() ? "音を出す" : "音を消す"}" title="効果音のオン/オフ">${isMuted() ? "🔇" : "🔊"}</button>
       <button class="open-howto help" aria-label="遊び方">?</button>
     </header>`;
   const timer = `<div class="timer-box"><b class="secs">${secs}</b><span>${timerLabel(ph, amDrawer)}</span></div>`;
@@ -231,6 +248,7 @@ function drawerSide(room: Room, ph: Playing): string {
       <h4>パレット(この絵の${ph.palette.length}色)</h4><div class="colors">${colors}</div>
       <h4>筆のタイプ</h4><div class="brushes">${brushes}</div>
       <h4>太さ</h4><div class="sizes">${sizes}</div>
+      <p class="keys-hint">キー: 1〜3 太さ / E 消しゴム / P ペン / Ctrl+Z ひとつ戻す</p>
       <div class="row"><button class="undo"${canDraw ? "" : " disabled"}>ひとつ戻す</button><button class="clear"${canDraw ? "" : " disabled"}>この回を全部消す</button></div>
     </div>
     <div class="card gain"><div class="sub">この回に塗った分</div><div class="big-pts">+<b class="drawn-points">${play.cyclePoints}</b>点</div>
@@ -304,6 +322,12 @@ export function updatePlay(root: HTMLElement, room: Room, secs: number) {
   }
   const s = root.querySelector(".secs");
   if (s) s.textContent = String(secs);
+  // 残り3秒からは目立たせて、1秒ごとに音を鳴らす(判定・答え合わせの間は鳴らさない)
+  const ph0 = room.phase;
+  const counting = ph0.kind === "playing" && (ph0.step === "memorize" || ph0.step === "draw" || ph0.step === "reveal");
+  root.querySelector(".timer-box")?.classList.toggle("hurry", counting && secs <= 3);
+  if (counting && secs !== play.lastSecs && secs > 0 && secs <= 3 && play.lastSecs !== -1) sfx.tick();
+  play.lastSecs = secs;
   const d = root.querySelector(".drawn-points");
   if (d) d.textContent = String(play.cyclePoints);
   const ph = room.phase;
@@ -319,6 +343,19 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
   const ink = root.querySelector<HTMLCanvasElement>("canvas.ink")!;
   const ag = artCanvas.getContext("2d")!;
   const ig = ink.getContext("2d")!;
+  play.me = myId;
+  keys?.abort();
+  keys = new AbortController();
+  const onKey = (fn: (ev: KeyboardEvent) => void) => document.addEventListener("keydown", (ev) => {
+    if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLSelectElement) return;
+    fn(ev);
+  }, { signal: keys!.signal });
+  root.querySelector(".mute")?.addEventListener("click", (ev) => {
+    setMuted(!isMuted());
+    const b = ev.currentTarget as HTMLElement;
+    b.textContent = isMuted() ? "🔇" : "🔊";
+    b.setAttribute("aria-label", isMuted() ? "音を出す" : "音を消す");
+  });
   // 見つける人は、加筆中は絵を見られない(覚えた絵で勝負する)
   const showArt = amDrawer || ph.step !== "draw";
   const showStrokes = amDrawer || ph.step === "reveal" || ph.step === "judge" || ph.step === "roundEnd";
@@ -386,15 +423,43 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
       ink.setPointerCapture(ev.pointerId);
       cur = { color: ph.palette[play.color], brush: play.brush, size: play.size, points: [p.x, p.y] };
     });
+    // 筆の大きさと色が分かる丸を、ポインタの位置に出す
+    const cursor = (x: number, y: number) => {
+      const r = BRUSH_RADII[play.size];
+      ig.save();
+      ig.beginPath();
+      ig.arc(x, y, r, 0, Math.PI * 2);
+      if (play.brush !== "eraser") {
+        ig.globalAlpha = 0.35;
+        ig.fillStyle = ph.palette[play.color];
+        ig.fill();
+        ig.globalAlpha = 1;
+      }
+      ig.lineWidth = 2;
+      ig.strokeStyle = "rgba(255,255,255,0.95)";
+      ig.stroke();
+      ig.setLineDash([5, 4]);
+      ig.strokeStyle = "rgba(40,40,40,0.8)";
+      ig.stroke();
+      ig.restore();
+    };
     ink.addEventListener("pointermove", (ev) => {
-      if (!cur) return;
       const p = toArt(ev);
+      if (!cur) {
+        ig.clearRect(0, 0, ART_WIDTH, ART_HEIGHT);
+        cursor(p.x, p.y);
+        return;
+      }
       const n = cur.points.length;
       if (Math.hypot(p.x - cur.points[n - 2], p.y - cur.points[n - 1]) < 3 || n >= 8000) return;
       cur.points.push(p.x, p.y);
       ig.clearRect(0, 0, ART_WIDTH, ART_HEIGHT);
       if (cur.brush === "eraser") drawEraserTrail(ig, cur);
       else drawStroke(ig, cur);
+      cursor(p.x, p.y);
+    });
+    ink.addEventListener("pointerleave", () => {
+      if (!cur) ig.clearRect(0, 0, ART_WIDTH, ART_HEIGHT);
     });
     const end = () => {
       if (!cur) return;
@@ -408,6 +473,18 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
     };
     ink.addEventListener("pointerup", end);
     ink.addEventListener("pointercancel", end);
+    onKey((ev) => {
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z") {
+        ev.preventDefault();
+        root.querySelector<HTMLButtonElement>(".undo")?.click();
+        return;
+      }
+      if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      const k = ev.key.toLowerCase();
+      if (k === "1" || k === "2" || k === "3") root.querySelector<HTMLElement>(`.size[data-s="${Number(k) - 1}"]`)?.click();
+      else if (k === "e") root.querySelector<HTMLElement>(`.brush[data-b="eraser"]`)?.click();
+      else if (k === "p") root.querySelector<HTMLElement>(`.brush[data-b="pen"]`)?.click();
+    });
     root.querySelector(".undo")?.addEventListener("click", () => {
       if (play.strokes.length <= play.cycleStart) return;
       play.strokes.pop();
@@ -450,8 +527,15 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
       drawMarks();
       root.querySelector<HTMLButtonElement>(".tap-confirm")?.removeAttribute("disabled");
     });
+    onKey((ev) => {
+      if (ev.key !== "Enter") return;
+      // ボタンやリンクに焦点があるときは、そのボタンの Enter を優先する
+      if (ev.target instanceof Element && ev.target.closest("button, a")) return;
+      root.querySelector<HTMLButtonElement>(".tap-confirm:not([disabled])")?.click();
+    });
     root.querySelector(".tap-confirm")?.addEventListener("click", () => {
       if (!play.pendingTap) return;
+      sfx.click();
       play.acted = true;
       send({ t: "tap", x: play.pendingTap.x, y: play.pendingTap.y });
       rerender();

@@ -24,7 +24,8 @@ export async function run() {
     await p.waitForFunction(() => Number(document.querySelector(".drawn-points")?.textContent) > 0);
     check(true, "描くと塗った分の点が出る");
     const before = Number(await p.textContent(".drawn-points"));
-    await p.click(".brush[data-b=eraser]");
+    await p.keyboard.press("e");
+    check(await p.$eval(".brush[data-b=eraser]", (el) => el.classList.contains("on")), "E キーで消しゴムに切り替わる");
     await drawLine(p, [0.3, 0.4], [0.45, 0.45]);
     await p.waitForFunction((n) => Number(document.querySelector(".drawn-points")?.textContent) < n, before);
     check(true, "消しゴムで消すと点が減る");

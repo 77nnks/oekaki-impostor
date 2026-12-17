@@ -200,3 +200,10 @@ button.link { border: none; background: none; color: #2a7f74; text-decoration: u
 .finale-art { width: min(420px, 80vw); border-radius: 20px; }
 .finale h2 { margin: 0; }
 .winner { margin: 0; font-size: 1.4rem; font-weight: 800; color: var(--accent); }
+
+/* 残り3秒 */
+.timer-box.hurry { background: #e0577a; color: #fff; animation: hurry 1s ease-in-out infinite; }
+.timer-box.hurry .secs { color: #fff; }
+@keyframes hurry { 50% { transform: scale(1.08); } }
+.keys-hint { margin: 2px 0 6px; font-size: 0.75rem; color: var(--muted); }
+.stage canvas.drawable { cursor: none; }
