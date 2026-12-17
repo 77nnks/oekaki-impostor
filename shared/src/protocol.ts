@@ -12,7 +12,7 @@
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 
 /** 最新版のアプリを置いている場所(版が古いときに案内する) */
 export const RELEASES_URL = "https://github.com/77nnks/oekaki-impostor/releases/latest";
@@ -44,6 +44,21 @@ export interface Stroke {
   size: BrushSize;
   points: number[];
 }
+
+/** 部屋主が待合室で選ぶ時間と回数(秒) */
+export interface GameSettings {
+  memorizeSec: number; // 元の絵を覚える時間
+  drawSec: number; // 1回の加筆の時間
+  revealSec: number; // 1回の公開の時間
+  cycles: number; // 1ラウンドの加筆の回数
+}
+export const SETTING_CHOICES: { readonly [K in keyof GameSettings]: readonly number[] } = {
+  memorizeSec: [10, 15, 20, 30],
+  drawSec: [15, 20, 30, 45, 60],
+  revealSec: [10, 15, 20, 30],
+  cycles: [3, 4, 5, 6],
+};
+export const DEFAULT_SETTINGS: GameSettings = { memorizeSec: 15, drawSec: 20, revealSec: 15, cycles: 5 };
 
 /** 1ラウンドの中の段階 */
 export type Step = "memorize" | "draw" | "reveal" | "judge" | "roundEnd";
@@ -116,6 +131,7 @@ export type ServerMsg =
       players: PlayerInfo[];
       phase: Phase;
       serverTime: number;
+      settings: GameSettings;
     }
   | { t: "finale"; result: FinaleResult }
   /** これまでの加筆の線(描く人には描くたび、見つける人には公開のときに送る) */
@@ -131,6 +147,7 @@ export type ClientMsg =
   | { t: "hello"; name: string; playerId?: string; protocol?: number }
   | { t: "start" } // 部屋主が始める(待合室のみ)
   | { t: "rematch" } // 結果から待合室に戻る(部屋主のみ)
+  | { t: "settings"; settings: GameSettings } // 時間と回数を変える(部屋主・待合室のみ)
   | { t: "stroke"; stroke: Stroke } // 描く人が加筆中に1本描いた
   | { t: "undo" } // 描く人がこの回の最後の1本を取り消す
   | { t: "tap"; x: number; y: number } // 見つける人が公開中に指摘(1回だけ)

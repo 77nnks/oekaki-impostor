@@ -2,7 +2,8 @@
 // タイトル → 部屋(待合室・対戦中・結果)。対戦中の画面は play.ts。
 // PC 用の画面。スマホ版を作るときは、ゲームの中身と通信(shared/・server/src/game/・net.ts)を共通のまま、画面だけ別に作る。
 import "./style.css";
-import type { ClientMsg, FinaleResult, ServerMsg } from "../../shared/src/protocol";
+import type { ClientMsg, FinaleResult, GameSettings, ServerMsg } from "../../shared/src/protocol";
+import { SETTING_CHOICES } from "../../shared/src/protocol";
 import { APP_BUILD, Connection, createRoom, forgetLastRoom, getServerUrl, lastRoom, prepareRejoin, setServerUrl } from "./net";
 import { startSolo } from "../../server/src/game/solo";
 import { DEFAULT_RULES, FAST_RULES } from "../../server/src/game/game";
@@ -230,6 +231,32 @@ function playersHtml(room: Room): string {
     .join("")}</ul>`;
 }
 
+const SETTING_LABELS: { [K in keyof GameSettings]: [string, string] } = {
+  memorizeSec: ["覚える時間", "秒"],
+  drawSec: ["加筆の時間", "秒"],
+  revealSec: ["公開の時間", "秒"],
+  cycles: ["加筆の回数", "回"],
+};
+
+/** 待合室の時間と回数。部屋主だけが変えられ、ほかの人には今の値が見える */
+function settingsHtml(room: Room, isHost: boolean): string {
+  const s = room.settings;
+  const keys = Object.keys(SETTING_LABELS) as (keyof GameSettings)[];
+  const rows = keys
+    .map((k) => {
+      const [label, unit] = SETTING_LABELS[k];
+      const choices = SETTING_CHOICES[k].includes(s[k]) ? SETTING_CHOICES[k] : [s[k], ...SETTING_CHOICES[k]];
+      const value = isHost
+        ? `<select class="setting" data-k="${k}">${choices.map((v) => `<option value="${v}"${v === s[k] ? " selected" : ""}>${v}${unit}</option>`).join("")}</select>`
+        : `<b class="setting-value">${s[k]}${unit}</b>`;
+      return `<label class="setting-row"><span>${label}</span>${value}</label>`;
+    })
+    .join("");
+  const roundSec = s.memorizeSec + s.cycles * (s.drawSec + s.revealSec + 4) + 10;
+  return `<div class="settings"><h4>時間と回数${isHost ? "" : "(部屋主が決めます)"}</h4>${rows}
+    <p class="sub">1ラウンド 約${Math.round(roundSec / 60 * 2) / 2}分 × 人数分</p></div>`;
+}
+
 function roomHtml(): string {
   const room = state.room;
   if (!room) return `<div class="room waiting"><p>部屋につないでいます…</p><button class="leave">タイトルへ</button></div>`;
@@ -241,6 +268,7 @@ function roomHtml(): string {
     return `<div class="room lobby">
       ${solo ? `<p class="solo-lobby">1人モード: CPUと対戦します。</p>` : `<p>部屋コード</p><p class="big-code">${esc(state.code)}</p><button class="copy-code">コードをコピー</button><p class="lead">コードを友達に伝えてください(2〜4人)。</p>`}
       ${playersHtml(room)}
+      ${settingsHtml(room, !!me?.isHost)}
       ${me?.isHost ? `<button class="start primary big"${canStart ? "" : " disabled"}>はじめる</button>` : `<p class="wait-host">部屋主が始めるのを待っています</p>`}
       <button class="leave back">タイトルへ</button>
     </div>`;
@@ -263,6 +291,13 @@ function roomHtml(): string {
 
 function bindRoom() {
   ui.querySelector(".start")?.addEventListener("click", () => state.conn?.send({ t: "start" }));
+  ui.querySelectorAll<HTMLSelectElement>(".setting").forEach((sel) =>
+    sel.addEventListener("change", () => {
+      const room = state.room;
+      if (!room) return;
+      state.conn?.send({ t: "settings", settings: { ...room.settings, [sel.dataset.k as keyof GameSettings]: Number(sel.value) } });
+    }),
+  );
   ui.querySelector(".rematch")?.addEventListener("click", () => state.conn?.send({ t: "rematch" }));
   ui.querySelector(".copy-code")?.addEventListener("click", (ev) => {
     void navigator.clipboard?.writeText(state.code).then(() => ((ev.target as HTMLElement).textContent = "コピーしました"));
