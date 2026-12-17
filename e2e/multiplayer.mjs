@@ -28,6 +28,7 @@ export async function run() {
     check((await B.$(".start")) === null, "部屋主以外には「はじめる」が出ない");
     check((await A.$$("select.setting")).length === 4 && (await B.$$("select.setting")).length === 0, "時間と回数は部屋主だけが変えられる");
     check((await B.$$(".setting-value")).length === 4, "ほかの人にも時間と回数が見える");
+    check((await B.$$(".mini-guide img")).length === 4, "待合室に遊び方の流れが絵つきで出る");
     await shot(A, "01-lobby");
     await A.click(".start");
     // 1ラウンド目: A が描き、B と C が見つける

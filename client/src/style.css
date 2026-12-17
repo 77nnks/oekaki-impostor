@@ -127,3 +127,76 @@ input { font: inherit; padding: 0.4em 0.6em; border-radius: 8px; border: 2px sol
 .setting-row { display: flex; justify-content: space-between; align-items: center; padding: 0.2em 0; }
 .setting-row select { font: inherit; padding: 0.2em 0.4em; border-radius: 6px; border: 2px solid #e2d6c2; }
 .settings .sub { margin: 0.4em 0 0; font-size: 0.85rem; opacity: 0.75; }
+
+/* --- タイトル(画面用イラストつき) --- */
+.title { padding: 24px 0 32px; }
+.hero { position: relative; width: max(420px, min(760px, 92vw, calc((100vh - 430px) * 1.5))); line-height: 0; }
+.hero img { width: 100%; border-radius: 24px; box-shadow: 0 10px 30px rgba(43, 42, 51, 0.15); }
+.hero h1 {
+  position: absolute; top: 5%; left: 0; right: 0; margin: 0; line-height: 1.2;
+  font-size: clamp(1.8rem, 4.6vw, 3rem); font-weight: 900; color: var(--ink); letter-spacing: 0.04em;
+  text-shadow: 0 0 6px #fff, 0 0 12px #fff, 0 0 18px #fff, 3px 3px 0 #fff;
+}
+.tagline { font-size: 1.15rem; color: var(--ink); }
+.tagline b { color: var(--accent); }
+.quick-rules { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: 760px; }
+.quick-rules li { background: #fff; border-radius: 999px; padding: 6px 14px; font-size: 0.9rem; box-shadow: 0 2px 6px rgba(43, 42, 51, 0.08); }
+.quick-rules b { color: #2a7f74; }
+.howto-btn { border-color: #2a7f74; color: #2a7f74; font-weight: 700; }
+.howto-btn.new { animation: pulse 1.6s ease-in-out infinite; }
+.howto-btn.new::after { content: "はじめての方はこちら"; display: block; font-size: 0.7rem; font-weight: 400; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(42, 127, 116, 0.18); } }
+button.link { border: none; background: none; color: #2a7f74; text-decoration: underline; padding: 0.2em; }
+
+/* --- 遊び方(重ねて表示) --- */
+.howto-overlay { position: fixed; inset: 0; z-index: 50; background: rgba(34, 48, 58, 0.55); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.howto { position: relative; background: var(--bg); color: var(--ink); border-radius: 22px; padding: 22px 26px; width: min(980px, 100%); max-height: calc(100vh - 40px); overflow: auto; text-align: center; line-height: 1.6; }
+.howto h2 { margin: 0 0 4px; font-size: 1.6rem; }
+.howto .lead { color: var(--ink); }
+.howto-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 14px 0; }
+.howto-step { background: #fff; border-radius: 16px; padding: 10px 12px 12px; text-align: left; }
+.howto-step img { width: 100%; aspect-ratio: 1; border-radius: 12px; }
+.howto-step h3 { margin: 6px 0 2px; font-size: 1.05rem; color: #2a7f74; }
+.howto-step p { margin: 0; font-size: 0.85rem; }
+.howto-points { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; text-align: left; }
+.howto-points .pt { background: #fff; border-radius: 14px; padding: 10px 14px; border-top: 5px solid #2a7f74; }
+.howto-points .pt.draw { border-color: var(--accent); }
+.howto-points .pt.tools { border-color: #e0a840; }
+.howto-points h4 { margin: 0 0 4px; }
+.howto-points p { margin: 0; font-size: 0.85rem; }
+.howto .hint { margin: 12px 0; font-size: 0.9rem; color: #5e5b66; }
+.close-howto[aria-label] { position: absolute; top: 10px; right: 12px; border: none; background: none; font-size: 1.6rem; line-height: 1; padding: 4px 10px; color: var(--muted); }
+
+/* --- 待合室の短い遊び方 --- */
+.mini-guide { background: #fff; border-radius: 16px; padding: 10px 16px; }
+.mini-guide ol { list-style: none; display: flex; align-items: center; gap: 6px; margin: 0 0 4px; padding: 0; }
+.mini-guide li { display: flex; flex-direction: column; align-items: center; font-size: 0.8rem; font-weight: 700; }
+.mini-guide li img { width: 84px; height: 84px; border-radius: 10px; }
+.mini-guide li.arrow { color: var(--muted); font-size: 1.1rem; }
+
+/* --- 対戦中の案内 --- */
+.help { width: 34px; height: 34px; padding: 0; border-radius: 50%; font-weight: 800; border-color: currentColor; background: transparent; color: inherit; }
+/* 絵を見る時間を邪魔しないよう、下の方に小さく出してすぐ消す */
+.step-banner {
+  position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 5;
+  display: flex; align-items: center; gap: 12px; padding: 8px 20px 8px 8px; border-radius: 18px;
+  background: rgba(255, 252, 246, 0.96); color: var(--ink); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25); line-height: 1.35;
+  pointer-events: none; animation: banner 2.2s ease forwards;
+}
+.step-banner img { width: 64px; height: 64px; border-radius: 12px; }
+.step-banner b { display: block; font-size: 1.35rem; white-space: nowrap; }
+.step-banner span { display: block; font-size: 0.85rem; color: #5e5b66; white-space: nowrap; }
+@keyframes banner {
+  0% { opacity: 0; transform: translate(-50%, 16px); }
+  12% { opacity: 1; transform: translate(-50%, 0); }
+  80% { opacity: 1; transform: translate(-50%, 0); }
+  100% { opacity: 0; transform: translate(-50%, 8px); visibility: hidden; }
+}
+.guide-card { display: flex; gap: 12px; align-items: flex-start; }
+.guide-card img { width: 72px; height: 72px; border-radius: 10px; flex: none; }
+.guide-card h3 { margin: 0 0 2px; }
+.guide-card p { margin: 0; }
+.curtain img { width: 140px; height: 140px; border-radius: 18px; opacity: 0.9; margin-bottom: 8px; }
+.finale-art { width: min(420px, 80vw); border-radius: 20px; }
+.finale h2 { margin: 0; }
+.winner { margin: 0; font-size: 1.4rem; font-weight: 800; color: var(--accent); }

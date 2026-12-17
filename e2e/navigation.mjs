@@ -11,6 +11,14 @@ export async function run() {
     await p.waitForSelector(".title h1");
     check((await p.textContent(".title h1")).includes("お絵描きインポスター"), "タイトルが出る");
     await shot(p, "01-title");
+    check((await p.$$(".howto-btn.new")).length === 1, "はじめては遊び方のボタンが目立つ");
+    await p.click(".open-howto");
+    await p.waitForSelector(".howto-overlay .howto-step");
+    check((await p.$$(".howto-step img")).length === 4, "遊び方に4つの場面が絵つきで出る");
+    await shot(p, "01b-howto");
+    await p.click(".howto .close-howto.primary");
+    check((await p.$$(".howto-overlay")).length === 0, "遊び方を閉じられる");
+    check((await p.$$(".howto-btn.new")).length === 0, "一度見たら遊び方のボタンは普通に戻る");
     await p.fill(".name", "のこる名前");
     await p.click(".to-online");
     await p.reload();
