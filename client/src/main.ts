@@ -131,7 +131,7 @@ function enterRoom(code: string, name: string) {
     showConnStatus(st);
     if (st === "lost") {
       state.error = "中継サーバーとの接続が切れました。タイトルの「ゲームに戻る」から入り直せます。";
-      leaveRoom();
+      leaveRoom({ keepRejoin: true });
     }
   });
   state.conn = conn;
@@ -174,7 +174,7 @@ function showConnStatus(st: "connecting" | "open" | "closed" | "lost") {
   bar.hidden = st !== "closed";
 }
 
-function leaveRoom() {
+function leaveRoom(opts: { keepRejoin?: boolean } = {}) {
   showConnStatus("open");
   state.conn?.close();
   state.conn = null;
@@ -182,8 +182,13 @@ function leaveRoom() {
   state.finale = null;
   state.screen = "title";
   // 入れなかった・切れたときは、理由と一緒にコードを入れ直せる画面へ戻す
-  state.titleView = state.error && state.code !== "1人" ? "online" : "menu";
-  forgetLastRoom();
+  // 接続切れのときは部屋を覚えたまま、「ゲームに戻る」があるメニューへ戻す
+  if (opts.keepRejoin) {
+    state.titleView = "menu";
+  } else {
+    state.titleView = state.error && state.code !== "1人" ? "online" : "menu";
+    forgetLastRoom();
+  }
   render();
 }
 
