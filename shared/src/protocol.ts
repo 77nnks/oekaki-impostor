@@ -3,7 +3,7 @@
 //
 //
 // 1ラウンドの流れ(描く人は1人、ほかの人は見つける人):
-//   覚える(元の絵を見せる) → [加筆 → 公開(見つける人は1回だけ指摘できる) → 判定] × 回数 → 次のラウンド
+//   覚える(元の絵を見せる) → [加筆 → 公開(見つける人は1回だけ指摘できる) → 判定] × 回数 → 答え合わせ → 次のラウンド
 // 線は座標の列で送る。見つける人には「公開」のときだけ、それまでの線をまとめて送る(どの回の線かは送らない)。
 
 /**
@@ -12,7 +12,7 @@
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 /** 最新版のアプリを置いている場所(版が古いときに案内する) */
 export const RELEASES_URL = "https://github.com/77nnks/oekaki-impostor/releases/latest";
@@ -41,7 +41,7 @@ export interface Stroke {
 }
 
 /** 1ラウンドの中の段階 */
-export type Step = "memorize" | "draw" | "reveal" | "judge";
+export type Step = "memorize" | "draw" | "reveal" | "judge" | "roundEnd";
 
 export interface RoundInfo {
   round: number; // 0 から
@@ -53,6 +53,8 @@ export interface RoundInfo {
   cycle: number; // 何回目の加筆か(0 から)
   cycles: number;
   endsAt: number;
+  /** 公開中に指摘(または見送り)を済ませた見つける人(どこを指したかは判定まで送らない) */
+  acted: string[];
 }
 
 export type Phase =
@@ -78,6 +80,24 @@ export interface FinalScore {
   playerId: string;
   name: string;
   score: number;
+  /** 描いて得た点(見破られて引かれた分を除く) */
+  drawPoints: number;
+  /** 見つける番で得た点(はずれの減点を含む) */
+  findPoints: number;
+  /** 見破った回数 */
+  hits: number;
+}
+
+/** ラウンドの答え合わせ(ラウンドが終わってから全員に送る) */
+export interface RoundAnswer {
+  round: number;
+  drawerId: string;
+  /** 加筆の線と、何回目の加筆か */
+  strokes: { stroke: Stroke; cycle: number }[];
+  /** 回ごとの結果 */
+  cycles: { points: number; found: boolean }[];
+  /** このラウンドでの点の増減 */
+  deltas: { playerId: string; delta: number }[];
 }
 
 export interface FinaleResult {
@@ -98,6 +118,7 @@ export type ServerMsg =
   /** 描く人だけに: この回の加筆でいま何点分塗ったか */
   | { t: "drawn"; cyclePoints: number; totalStrokes: number }
   | { t: "judge"; result: JudgeResult }
+  | { t: "answer"; answer: RoundAnswer }
   | { t: "error"; message: string; update?: "app" | "server" }; // update: 版が合わない(app=アプリが古い、server=中継サーバーが古い)
 
 export type ClientMsg =

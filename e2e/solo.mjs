@@ -25,6 +25,9 @@ export async function run() {
     await shot(p, "02-draw");
     await p.waitForSelector(".playing.drawer.step-judge .judge-title");
     await shot(p, "03-judge-drawer");
+    await p.waitForSelector(".playing.step-roundEnd .answer-table", { timeout: 20000 });
+    check((await p.$$(".cyc-chip")).length === 2, "答え合わせに回ごとの結果が出る");
+    await shot(p, "03b-answer");
     // 2ラウンド目: 自分が見つける番
     await p.waitForSelector(".playing.finder.step-memorize", { timeout: 20000 });
     await p.waitForSelector(".playing.finder.step-draw .curtain");
@@ -37,6 +40,7 @@ export async function run() {
     await shot(p, "05-judge-finder");
     await p.waitForSelector(".finale", { timeout: 30000 });
     check((await p.$$(".score-row")).length === 2, "結果に2人が並ぶ");
+    check((await p.$$(".score-row .breakdown")).length === 2, "結果に点の内訳が出る");
     await shot(p, "06-finale");
     await p.click(".leave");
     await p.waitForSelector(".title");

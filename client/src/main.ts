@@ -126,7 +126,14 @@ function enterRoom(code: string, name: string) {
   state.code = code;
   state.error = "";
   state.screen = "room";
-  const conn = new Connection(code, name, onMessage, () => render());
+  const conn: Connection = new Connection(code, name, onMessage, (st) => {
+    if (state.conn !== conn) return; // 自分で部屋を出た後の知らせは無視
+    showConnStatus(st);
+    if (st === "lost") {
+      state.error = "中継サーバーとの接続が切れました。タイトルの「ゲームに戻る」から入り直せます。";
+      leaveRoom();
+    }
+  });
   state.conn = conn;
   conn.connect();
   render();
@@ -155,7 +162,20 @@ function enterSolo(name: string) {
   render();
 }
 
+/** 回線が切れて再接続しているあいだ、画面の上に知らせる */
+function showConnStatus(st: "connecting" | "open" | "closed" | "lost") {
+  let bar = document.querySelector<HTMLElement>(".conn-bar");
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.className = "conn-bar";
+    document.body.appendChild(bar);
+  }
+  bar.textContent = "回線が切れました。つなぎ直しています…";
+  bar.hidden = st !== "closed";
+}
+
 function leaveRoom() {
+  showConnStatus("open");
   state.conn?.close();
   state.conn = null;
   state.room = null;
@@ -183,6 +203,7 @@ function onMessage(msg: ServerMsg) {
     case "strokes":
     case "drawn":
     case "judge":
+    case "answer":
       if (onPlayMsg(msg)) return render(true);
       return renderSoft();
     case "error":
@@ -213,7 +234,7 @@ function roomHtml(): string {
   if (ph.kind === "lobby") {
     const canStart = me?.isHost && room.players.length >= 2;
     return `<div class="room lobby">
-      ${solo ? `<p class="solo-lobby">1人モード: CPUと対戦します。</p>` : `<p>部屋コード</p><p class="big-code">${esc(state.code)}</p><p class="lead">コードを友達に伝えてください(2〜4人)。</p>`}
+      ${solo ? `<p class="solo-lobby">1人モード: CPUと対戦します。</p>` : `<p>部屋コード</p><p class="big-code">${esc(state.code)}</p><button class="copy-code">コードをコピー</button><p class="lead">コードを友達に伝えてください(2〜4人)。</p>`}
       ${playersHtml(room)}
       ${me?.isHost ? `<button class="start primary big"${canStart ? "" : " disabled"}>はじめる</button>` : `<p class="wait-host">部屋主が始めるのを待っています</p>`}
       <button class="leave back">タイトルへ</button>
@@ -221,7 +242,11 @@ function roomHtml(): string {
   }
   if (ph.kind === "playing") return playHtml(room, state.playerId, secondsLeft(ph.endsAt));
   const rows = (state.finale?.scores ?? [])
-    .map((s, i) => `<li class="score-row${s.playerId === state.playerId ? " me" : ""}"><span class="rank">${i + 1}位</span> ${esc(s.name)} <b>${s.score}点</b></li>`)
+    .map(
+      (s, i) =>
+        `<li class="score-row${s.playerId === state.playerId ? " me" : ""}"><span class="rank">${i + 1}位</span> <span class="who">${esc(s.name)}</span> <b>${s.score}点</b>
+          <span class="breakdown">描いて ${s.drawPoints >= 0 ? "+" : ""}${s.drawPoints} ・ 見つけて ${s.findPoints >= 0 ? "+" : ""}${s.findPoints}(見破り${s.hits}回)</span></li>`,
+    )
     .join("");
   return `<div class="room finale">
     <h2>結果</h2>
@@ -234,6 +259,9 @@ function roomHtml(): string {
 function bindRoom() {
   ui.querySelector(".start")?.addEventListener("click", () => state.conn?.send({ t: "start" }));
   ui.querySelector(".rematch")?.addEventListener("click", () => state.conn?.send({ t: "rematch" }));
+  ui.querySelector(".copy-code")?.addEventListener("click", (ev) => {
+    void navigator.clipboard?.writeText(state.code).then(() => ((ev.target as HTMLElement).textContent = "コピーしました"));
+  });
   ui.querySelector(".leave")?.addEventListener("click", () => {
     state.error = "";
     leaveRoom();

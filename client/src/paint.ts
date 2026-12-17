@@ -105,3 +105,20 @@ export function drawStroke(g: CanvasRenderingContext2D, s: Stroke) {
   }
   g.restore();
 }
+
+/** 線の周りに縁取りを描く(答え合わせで加筆の場所を示す) */
+export function drawHalo(g: CanvasRenderingContext2D, s: Stroke, color: string) {
+  const r = BRUSH_RADII[s.size];
+  g.save();
+  g.lineCap = "round";
+  g.lineJoin = "round";
+  g.strokeStyle = "#ffffff";
+  g.lineWidth = r * 2 + 22;
+  path(g, s.points);
+  g.stroke();
+  g.strokeStyle = color;
+  g.lineWidth = r * 2 + 12;
+  path(g, s.points);
+  g.stroke();
+  g.restore();
+}

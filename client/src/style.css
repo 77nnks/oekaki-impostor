@@ -96,3 +96,27 @@ input { font: inherit; padding: 0.4em 0.6em; border-radius: 8px; border: 2px sol
 .cyc { flex: 1; text-align: center; padding: 6px 0; border-radius: 10px; font-size: 0.85rem; font-weight: 700; background: #f1e6d4; color: #5e5b66; }
 .cyc.done { background: #2a7f74; color: #fff; }
 .cyc.now { background: var(--accent); color: #fff; }
+
+/* --- 答え合わせ・結果・接続 --- */
+.role.end { background: #2a7f74; color: #fff; }
+.answer-label { position: absolute; top: 20px; right: 20px; padding: 6px 14px; border-radius: 12px; background: rgba(255, 255, 255, 0.92); font-weight: 700; font-size: 0.9rem; line-height: 1.2; }
+.cyc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cyc-chip { padding: 5px 10px; border-radius: 999px; color: #fff; font-size: 0.8rem; font-weight: 700; }
+.cyc-chip.safe { background: #2a7f74; }
+.cyc-chip.found { background: #b0304f; }
+.cyc-chip.none { background: #c9c2b5; }
+.answer-table { width: 100%; background: #fff; border-radius: 14px; padding: 10px; border-collapse: separate; }
+.answer-table th { text-align: left; font-size: 0.8rem; color: #5e5b66; }
+.answer-table td { padding: 4px 0; }
+.answer-table td b { font-size: 1.1rem; }
+.next-card { background: #f1e6d4; font-size: 0.9rem; }
+.acted-list { list-style: none; padding: 0; margin: 4px 0; }
+.acted-list li { display: flex; justify-content: space-between; font-size: 0.9rem; }
+.acted-list .done { color: #8fd3c8; font-weight: 700; }
+.drawer .acted-list .done { color: #2a7f74; }
+.acted-list .wait { opacity: 0.7; }
+.score-row { display: flex; flex-wrap: wrap; gap: 0.5em; align-items: baseline; }
+.score-row .breakdown { flex-basis: 100%; font-size: 0.8rem; color: var(--muted); padding-left: 3em; }
+.copy-code { font-size: 0.85rem; }
+.conn-bar { position: fixed; top: 0; left: 0; right: 0; padding: 0.5em; text-align: center; background: #fde2e2; border-bottom: 2px solid #c0392b; z-index: 20; font-weight: 700; }
+.conn-bar[hidden] { display: none; }

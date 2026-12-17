@@ -36,7 +36,7 @@ function fakeIO() {
   return { io, advance, last, setTimer: io.setTimer, now: io.now };
 }
 
-const ROUND_MS = (r: typeof DEFAULT_RULES) => r.memorizeMs + r.cycles * (r.drawMs + r.revealMs + r.judgeMs);
+const ROUND_MS = (r: typeof DEFAULT_RULES) => r.memorizeMs + r.cycles * (r.drawMs + r.revealMs + r.judgeMs) + r.roundEndMs;
 
 describe("部屋の進行", () => {
   it("待合室で参加し、部屋主が始めると対戦中になり、時間で結果に進む", () => {
@@ -248,5 +248,55 @@ describe("1人モードのCPU", () => {
     const second = [...got].reverse().find((m) => m.t === "strokes");
     expect(second?.t === "strokes" && second.strokes.length).toBe(1);
     solo.stop();
+  });
+
+});
+
+describe("答え合わせと結果の内訳", () => {
+  it("公開中は指摘を済ませた人だけが伝わり、ラウンドの最後に加筆と回ごとの結果がまとめて届く", () => {
+    const f = fakeIO();
+    const g = new Game("ABCD", f.io);
+    const a = g.join("描く人") as string;
+    const b = g.join("見る人1") as string;
+    const c = g.join("見る人2") as string;
+    g.handle(a, { t: "start" });
+    f.advance(DEFAULT_RULES.memorizeMs);
+    const palette = paletteOf(f, a);
+    g.handle(a, { t: "stroke", stroke: line(200, 200, 600, 200, palette[0]) });
+    f.advance(DEFAULT_RULES.drawMs);
+    g.handle(b, { t: "tap", x: 400, y: 200 });
+    const room = f.last(c, "room");
+    expect(room?.t === "room" && room.phase.kind === "playing" && room.phase.acted).toEqual([b]);
+    // 見る人2 にも、見る人1 がどこを指したかは届かない
+    expect(JSON.stringify(f.last(c, "room"))).not.toContain('"x":400');
+    f.advance(DEFAULT_RULES.revealMs);
+    // 残りの回は描かずに進める
+    f.advance((DEFAULT_RULES.cycles - 1) * (DEFAULT_RULES.drawMs + DEFAULT_RULES.revealMs + DEFAULT_RULES.judgeMs) + DEFAULT_RULES.judgeMs);
+    expect(g.step).toBe("roundEnd");
+    const ans = f.last(c, "answer");
+    if (ans?.t !== "answer") throw new Error("答え合わせが届いていません");
+    expect(ans.answer.strokes.map((s) => s.cycle)).toEqual([0]);
+    expect(ans.answer.cycles[0].found).toBe(true);
+    expect(ans.answer.deltas.find((d) => d.playerId === b)?.delta).toBe(DEFAULT_RULES.findPoints);
+    f.advance(DEFAULT_RULES.roundEndMs);
+    expect(g.drawerId).toBe(b);
+  });
+
+  it("最終結果に、描いて得た点・見つけて得た点・見破った回数が入る", () => {
+    const { f, g, a, b } = twoPlayers(FAST_RULES);
+    f.advance(FAST_RULES.memorizeMs);
+    const palette = paletteOf(f, a);
+    g.handle(a, { t: "stroke", stroke: line(200, 200, 600, 200, palette[0]) });
+    f.advance(FAST_RULES.drawMs);
+    g.handle(b, { t: "tap", x: 1400, y: 900 }); // はずれ
+    f.advance(ROUND_MS(FAST_RULES) * 2);
+    const fin = f.last(a, "finale");
+    if (fin?.t !== "finale") throw new Error("結果が届いていません");
+    const sa = fin.result.scores.find((x) => x.playerId === a)!;
+    const sb = fin.result.scores.find((x) => x.playerId === b)!;
+    expect(sa.drawPoints).toBeGreaterThan(0);
+    expect(sb.findPoints).toBe(-FAST_RULES.missPenalty);
+    expect(sb.hits).toBe(0);
+    expect(sa.score).toBe(sa.drawPoints + sa.findPoints);
   });
 });
