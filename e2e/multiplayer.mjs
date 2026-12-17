@@ -37,17 +37,20 @@ export async function run() {
     await drawLine(A, [0.2, 0.3], [0.5, 0.3]);
     await A.waitForFunction(() => Number(document.querySelector(".drawn-points")?.textContent) > 0);
     await B.waitForSelector(".playing.finder.step-reveal");
+    // 公開は速い進行で2秒だけなので、判定の表示は出た瞬間に読み取っておく(遅い CI で次の回の判定を読まないため)
+    const judgeText = (p) =>
+      p.waitForFunction(() => document.querySelector(".step-judge .judge-title")?.textContent?.trim()).then((h) => h.jsonValue());
+    const titleB = judgeText(B);
+    const titleA = judgeText(A);
     await tapAt(B, [0.35, 0.3]); // A が描いた線の上
     await C.waitForSelector(".playing.finder.step-reveal .acted-list");
     await C.waitForFunction(() => document.querySelector(".acted-list .done") !== null);
     check(true, "ほかの見つける人が指摘したことが伝わる");
     await shot(C, "02-reveal");
     await C.click(".tap-pass");
-    await B.waitForSelector(".step-judge .judge-title");
-    const title = (await B.textContent(".judge-title")).trim();
+    const title = await titleB;
     check(title === "見破った!", `描いた所を指摘すると当たり (${title})`);
-    await A.waitForSelector(".step-judge .judge-title");
-    check((await A.textContent(".judge-title")).trim() === "見破られた!", "描いた人には見破られたと出る");
+    check((await titleA) === "見破られた!", "描いた人には見破られたと出る");
     await shot(A, "03-judge");
     // 答え合わせ
     await C.waitForSelector(".step-roundEnd .answer-table", { timeout: 20000 });
