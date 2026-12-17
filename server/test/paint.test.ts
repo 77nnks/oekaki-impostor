@@ -54,3 +54,36 @@ describe("升目に塗る", () => {
     expect(validStroke(s(new Array(GRID_W * 100).fill(1)), pal)).toBe(false);
   });
 });
+
+describe("CPUの強さ", () => {
+  it("むずかしいほど多く描き、よく見破る", async () => {
+    const { cpuStrokes, cpuFind } = await import("../src/game/cpu");
+    const { seededRng } = await import("../src/game/rng");
+    const pal = ["#000000"];
+    const area = (lv: number) => {
+      const rng = seededRng(7);
+      let cells = 0;
+      for (let t = 0; t < 200; t++) {
+        const g = newGrid();
+        for (const st of cpuStrokes(rng, pal, lv)) cells += paintStroke(g, st, 0);
+      }
+      return cells;
+    };
+    expect(area(0)).toBeLessThan(area(1));
+    expect(area(1)).toBeLessThan(area(2));
+    // 同じ加筆に対して、何回指摘して当てられるか
+    const g = newGrid();
+    paintStroke(g, s([300, 300, 700, 300], 1), 0);
+    const hits = (lv: number) => {
+      const rng = seededRng(11);
+      let n = 0;
+      for (let t = 0; t < 500; t++) {
+        const tap = cpuFind(rng, g, 0, new Set(), lv);
+        if (tap && hitCycle(g, tap.x, tap.y, 4, new Set()) === 0) n++;
+      }
+      return n;
+    };
+    expect(hits(0)).toBeLessThan(hits(1));
+    expect(hits(1)).toBeLessThan(hits(2));
+  });
+});

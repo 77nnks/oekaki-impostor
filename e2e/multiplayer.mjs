@@ -26,7 +26,7 @@ export async function run() {
     }
     await A.waitForFunction(() => document.querySelectorAll(".player").length === 3);
     check((await B.$(".start")) === null, "部屋主以外には「はじめる」が出ない");
-    check((await A.$$("select.setting")).length === 4 && (await B.$$("select.setting")).length === 0, "時間と回数は部屋主だけが変えられる");
+    check((await A.$$("select.setting")).length === 4 && (await B.$$("select.setting")).length === 0, "時間と回数は部屋主だけが変えられる(CPUの強さは出ない)");
     check((await B.$$(".setting-value")).length === 4, "ほかの人にも時間と回数が見える");
     check((await B.$$(".mini-guide img")).length === 4, "待合室に遊び方の流れが絵つきで出る");
     await shot(A, "01-lobby");

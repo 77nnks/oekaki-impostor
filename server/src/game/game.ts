@@ -31,6 +31,7 @@ export interface Rules {
   missPenalty: number; // 外したときに引く点
   hitRadiusCells: number; // 指摘がこの升数以内なら当たり
   maxStrokesPerCycle: number;
+  cpuLevel: number; // CPUの強さ(0〜2)
 }
 
 export const DEFAULT_RULES: Rules = {
@@ -45,6 +46,7 @@ export const DEFAULT_RULES: Rules = {
   missPenalty: 10,
   hitRadiusCells: 4,
   maxStrokesPerCycle: 200,
+  cpuLevel: DEFAULT_SETTINGS.cpuLevel,
 };
 
 /** 開発・自動テスト用の速い進行(得点の数え方は同じ) */
@@ -171,7 +173,7 @@ export class Game {
             if (!SETTING_CHOICES[k].includes(v as number)) return;
             s[k] = v as number;
           }
-          this.rules = { ...this.rules, memorizeMs: s.memorizeSec * 1000, drawMs: s.drawSec * 1000, revealMs: s.revealSec * 1000, cycles: s.cycles };
+          this.rules = { ...this.rules, memorizeMs: s.memorizeSec * 1000, drawMs: s.drawSec * 1000, revealMs: s.revealSec * 1000, cycles: s.cycles, cpuLevel: s.cpuLevel };
           this.broadcastRoom();
         }
         return;
@@ -248,7 +250,7 @@ export class Game {
     r.cycleStrokeStart = r.strokes.length;
     this.setStep("draw", this.rules.drawMs, () => this.startReveal());
     const drawer = this.players.find((p) => p.id === r.info.drawerId);
-    if (drawer?.cpu) for (const s of cpuStrokes(this.io.rng, r.info.palette)) this.addStroke(r, s);
+    if (drawer?.cpu) for (const s of cpuStrokes(this.io.rng, r.info.palette, this.rules.cpuLevel)) this.addStroke(r, s);
     else this.sendDrawn(r);
   }
 
@@ -261,7 +263,7 @@ export class Game {
     for (const p of this.players) this.io.send(p.id, strokes);
     for (const p of this.players) {
       if (p.cpu && p.id !== r.info.drawerId) {
-        r.taps.set(p.id, cpuFind(this.io.rng, r.grid, r.info.cycle, r.found));
+        r.taps.set(p.id, cpuFind(this.io.rng, r.grid, r.info.cycle, r.found, this.rules.cpuLevel));
         this.markActed(r, p.id);
       }
     }
@@ -420,7 +422,7 @@ export class Game {
 
   private settings(): GameSettings {
     const r = this.rules;
-    return { memorizeSec: r.memorizeMs / 1000, drawSec: r.drawMs / 1000, revealSec: r.revealMs / 1000, cycles: r.cycles };
+    return { memorizeSec: r.memorizeMs / 1000, drawSec: r.drawMs / 1000, revealSec: r.revealMs / 1000, cycles: r.cycles, cpuLevel: r.cpuLevel };
   }
 
   private roomMsg(): ServerMsg {

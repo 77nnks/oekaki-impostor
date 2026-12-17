@@ -12,7 +12,7 @@
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 
 /** 最新版のアプリを置いている場所(版が古いときに案内する) */
 export const RELEASES_URL = "https://github.com/77nnks/oekaki-impostor/releases/latest";
@@ -51,14 +51,16 @@ export interface GameSettings {
   drawSec: number; // 1回の加筆の時間
   revealSec: number; // 1回の公開の時間
   cycles: number; // 1ラウンドの加筆の回数
+  cpuLevel: number; // CPUの強さ(0 かんたん / 1 ふつう / 2 むずかしい。1人モードだけで使う)
 }
 export const SETTING_CHOICES: { readonly [K in keyof GameSettings]: readonly number[] } = {
   memorizeSec: [10, 15, 20, 30],
   drawSec: [15, 20, 30, 45, 60],
   revealSec: [10, 15, 20, 30],
   cycles: [3, 4, 5, 6],
+  cpuLevel: [0, 1, 2],
 };
-export const DEFAULT_SETTINGS: GameSettings = { memorizeSec: 15, drawSec: 20, revealSec: 15, cycles: 5 };
+export const DEFAULT_SETTINGS: GameSettings = { memorizeSec: 15, drawSec: 20, revealSec: 15, cycles: 5, cpuLevel: 1 };
 
 /** 1ラウンドの中の段階 */
 export type Step = "memorize" | "draw" | "reveal" | "judge" | "roundEnd";

@@ -257,24 +257,32 @@ const SETTING_LABELS: { [K in keyof GameSettings]: [string, string] } = {
   drawSec: ["加筆の時間", "秒"],
   revealSec: ["公開の時間", "秒"],
   cycles: ["加筆の回数", "回"],
+  cpuLevel: ["CPUの強さ", ""],
 };
+const CPU_LEVEL_NAMES = ["かんたん", "ふつう", "むずかしい"];
+
+/** 選択肢の見せ方(CPUの強さだけは名前で出す) */
+function settingText(k: keyof GameSettings, v: number): string {
+  return k === "cpuLevel" ? (CPU_LEVEL_NAMES[v] ?? String(v)) : `${v}${SETTING_LABELS[k][1]}`;
+}
 
 /** 待合室の時間と回数。部屋主だけが変えられ、ほかの人には今の値が見える */
 function settingsHtml(room: Room, isHost: boolean): string {
   const s = room.settings;
-  const keys = Object.keys(SETTING_LABELS) as (keyof GameSettings)[];
+  // CPUの強さは、CPUがいる部屋(1人モード)だけに出す
+  const keys = (Object.keys(SETTING_LABELS) as (keyof GameSettings)[]).filter((k) => k !== "cpuLevel" || state.code === "1人");
   const rows = keys
     .map((k) => {
-      const [label, unit] = SETTING_LABELS[k];
+      const [label] = SETTING_LABELS[k];
       const choices = SETTING_CHOICES[k].includes(s[k]) ? SETTING_CHOICES[k] : [s[k], ...SETTING_CHOICES[k]];
       const value = isHost
-        ? `<select class="setting" data-k="${k}">${choices.map((v) => `<option value="${v}"${v === s[k] ? " selected" : ""}>${v}${unit}</option>`).join("")}</select>`
-        : `<b class="setting-value">${s[k]}${unit}</b>`;
+        ? `<select class="setting" data-k="${k}">${choices.map((v) => `<option value="${v}"${v === s[k] ? " selected" : ""}>${settingText(k, v)}</option>`).join("")}</select>`
+        : `<b class="setting-value">${settingText(k, s[k])}</b>`;
       return `<label class="setting-row"><span>${label}</span>${value}</label>`;
     })
     .join("");
   const roundSec = s.memorizeSec + s.cycles * (s.drawSec + s.revealSec + 4) + 10;
-  return `<div class="settings"><h4>時間と回数${isHost ? "" : "(部屋主が決めます)"}</h4>${rows}
+  return `<div class="settings"><h4>${state.code === "1人" ? "時間・回数・CPUの強さ" : "時間と回数"}${isHost ? "" : "(部屋主が決めます)"}</h4>${rows}
     <p class="sub">1ラウンド 約${Math.round(roundSec / 60 * 2) / 2}分 × 人数分</p></div>`;
 }
 
