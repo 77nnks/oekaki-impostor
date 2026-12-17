@@ -1,10 +1,10 @@
-// 対戦中の画面(PC 用): 覚える・描く・公開(指摘)・判定。
+// 対戦中の画面(PC 用): 覚える・描く・公開(指摘)・判定・答え合わせ。
 // 段階が変わったときだけ画面を作り直し、それ以外(点数・残り秒・塗った量)は部分だけ書き換える
 // (描いている途中の線や、選んだ色を消さないため)。
-import type { Brush, BrushSize, ClientMsg, JudgeResult, PlayerInfo, ServerMsg, Stroke } from "../../shared/src/protocol";
+import type { Brush, BrushSize, ClientMsg, JudgeResult, PlayerInfo, RoundAnswer, ServerMsg, Stroke } from "../../shared/src/protocol";
 import { BRUSHES } from "../../shared/src/protocol";
 import { ART_HEIGHT, ART_WIDTH } from "../../shared/src/art";
-import { drawStroke, loadArt } from "./paint";
+import { drawHalo, drawStroke, loadArt } from "./paint";
 
 type Room = Extract<ServerMsg, { t: "room" }>;
 type Playing = Extract<Room["phase"], { kind: "playing" }>;
@@ -23,6 +23,7 @@ export const play = {
   /** 線をまとめて受け取った直後(再接続など)。次の drawn で「この回の線」の境目を合わせる */
   syncCycleStart: false,
   judge: null as JudgeResult | null,
+  answer: null as RoundAnswer | null,
   pendingTap: null as { x: number; y: number } | null,
   acted: false,
   color: 0,
@@ -35,6 +36,7 @@ export function resetPlay() {
   play.round = -1;
   play.strokes = [];
   play.judge = null;
+  play.answer = null;
   play.cyclePoints = 0;
 }
 
@@ -49,6 +51,7 @@ export function enterStep(ph: Playing) {
     play.round = ph.round;
     play.strokes = [];
     play.judge = null;
+    play.answer = null;
   }
   if (ph.step === "draw") {
     play.cycleStart = play.strokes.length;
@@ -85,6 +88,9 @@ export function onPlayMsg(msg: ServerMsg): boolean {
     case "judge":
       play.judge = msg.result;
       return true;
+    case "answer":
+      play.answer = msg.answer;
+      return true;
   }
   return false;
 }
@@ -101,7 +107,7 @@ function chips(room: Room, myId: string | null): string {
 
 function cyclesBar(ph: Playing): string {
   return Array.from({ length: ph.cycles }, (_, i) => {
-    const cls = i < ph.cycle || (i === ph.cycle && ph.step === "judge") ? "done" : i === ph.cycle && ph.step !== "memorize" ? "now" : "";
+    const cls = i < ph.cycle || (i === ph.cycle && (ph.step === "judge" || ph.step === "roundEnd")) ? "done" : i === ph.cycle && ph.step !== "memorize" ? "now" : "";
     const label = i < ph.cycle ? `公開${i + 1} 済み` : i === ph.cycle && ph.step === "draw" ? `加筆中 → 公開${i + 1}` : `公開${i + 1}`;
     return `<div class="cyc ${cls}">${label}</div>`;
   }).join("");
@@ -112,11 +118,11 @@ export function playHtml(room: Room, myId: string | null, secs: number): string 
   const drawer = room.players.find((p) => p.id === ph.drawerId);
   const amDrawer = ph.drawerId === myId;
   const role = amDrawer ? `<span class="role draw">あなたは描く番</span>` : `<span class="role find">あなたは見つける番</span>`;
-  const dark = !amDrawer && ph.step !== "memorize";
+  const dark = !amDrawer && ph.step !== "memorize" && ph.step !== "roundEnd";
   const head = `<header class="play-head">
       <span class="logo">お絵描きインポスター</span>
-      <span class="badge">ラウンド ${ph.round + 1} / ${ph.rounds}${ph.step === "memorize" ? "" : ` ・ 公開 ${ph.cycle + 1} / ${ph.cycles}`}</span>
-      ${role}
+      <span class="badge">ラウンド ${ph.round + 1} / ${ph.rounds}${ph.step === "memorize" || ph.step === "roundEnd" ? "" : ` ・ 公開 ${ph.cycle + 1} / ${ph.cycles}`}</span>
+      ${ph.step === "roundEnd" ? `<span class="role end">答え合わせ</span>` : role}
       <span class="grow"></span>
       ${chips(room, myId)}
     </header>`;
@@ -127,6 +133,7 @@ export function playHtml(room: Room, myId: string | null, secs: number): string 
       ${!amDrawer && ph.step === "draw" ? `<div class="curtain"><p>${esc(drawer?.name ?? "")}さんが描き足しています…</p><p class="sub">覚えた絵を思い出しておきましょう</p></div>` : ""}
       ${timer}
       ${ph.step === "judge" ? judgeOverlay(room, myId, amDrawer) : ""}
+      ${ph.step === "roundEnd" ? `<div class="answer-label">${esc(drawer?.name ?? "")}さんの加筆をすべて表示</div>` : ""}
     </div>`;
   return `<div class="room playing step-${ph.step} ${amDrawer ? "drawer" : "finder"}${dark ? " dark" : ""}">
     ${head}
@@ -145,16 +152,19 @@ function timerLabel(ph: Playing, amDrawer: boolean): string {
       return amDrawer ? "秒 公開中" : "秒で絵が隠れます";
     case "judge":
       return "秒で次へ";
+    case "roundEnd":
+      return ph.round + 1 < ph.rounds ? "秒で次のラウンド" : "秒で結果発表";
   }
 }
 
 function side(room: Room, ph: Playing, amDrawer: boolean, drawer: PlayerInfo | undefined): string {
+  if (ph.step === "roundEnd") return answerSide(room, ph);
   if (ph.step === "memorize") {
     return amDrawer
       ? `<div class="card"><h3>これから描き足す絵です</h3><p>ほかの人がこの絵を覚えています。加筆が始まったら、パレットの色でこっそり描き足しましょう。たくさん塗るほど点になりますが、見つかりやすくなります。</p></div>`
       : `<div class="card"><h3>この絵を覚えてください</h3><p>${esc(drawer?.name ?? "")}さんがこの絵にこっそり描き足します。あとで少しだけ見せるので、変わった所を見つけてください。</p></div>`;
   }
-  if (amDrawer) return drawerSide(ph);
+  if (amDrawer) return drawerSide(room, ph);
   if (ph.step === "reveal") {
     return `<div class="card"><h3>指摘は1回だけ</h3><p>変わった所をタップして「ここを指摘する」。<br>当たり: 描いた人のその回の点を没収、あなたは点が入ります<br>はずれ: 減点</p></div>
       ${
@@ -162,13 +172,14 @@ function side(room: Room, ph: Playing, amDrawer: boolean, drawer: PlayerInfo | u
           ? `<p class="acted">${play.pendingTap ? "指摘しました" : "今回は見送りました"}。結果を待っています</p>`
           : `<button class="tap-confirm primary big"${play.pendingTap ? "" : " disabled"}>ここを指摘する</button>
              <button class="tap-pass big">今回は見送る</button>`
-      }`;
+      }
+      ${actedCard(room, ph)}`;
   }
   if (ph.step === "draw") return `<div class="card"><h3>待っています</h3><p>まもなく描き足した絵が公開されます。</p></div>`;
   return "";
 }
 
-function drawerSide(ph: Playing): string {
+function drawerSide(room: Room, ph: Playing): string {
   const colors = ph.palette
     .map((c, i) => `<button class="color${i === play.color ? " on" : ""}" data-i="${i}" style="background:${c}" aria-label="色${i + 1}"></button>`)
     .join("");
@@ -183,7 +194,40 @@ function drawerSide(ph: Playing): string {
     </div>
     <div class="card gain"><div class="sub">この回に塗った分</div><div class="big-pts">+<b class="drawn-points">${play.cyclePoints}</b>点</div>
       <div class="sub">見つかると、この回の分だけ没収</div></div>
-    ${ph.step === "reveal" ? `<p class="acted">公開中: みんなが探しています…</p>` : ""}`;
+    ${ph.step === "reveal" ? `<p class="acted">公開中: みんなが探しています…</p>${actedCard(room, ph)}` : ""}`;
+}
+
+/** 公開中に、見つける人それぞれが指摘を済ませたか(どこを指したかは出さない) */
+function actedCard(room: Room, ph: Playing): string {
+  return `<div class="card acted-card"><div class="sub">見つける人</div><ul class="acted-list">${actedRows(room, ph)}</ul>
+    <div class="sub">どこを指したかは公開が終わるまで見えません</div></div>`;
+}
+
+function actedRows(room: Room, ph: Playing): string {
+  return room.players
+    .filter((p) => p.id !== ph.drawerId)
+    .map((p) => `<li><span>${esc(p.name)}</span><span class="${ph.acted.includes(p.id) ? "done" : "wait"}">${ph.acted.includes(p.id) ? "済み" : p.connected ? "考え中…" : "切断中"}</span></li>`)
+    .join("");
+}
+
+/** 答え合わせ: 回ごとの結果と、このラウンドの点 */
+function answerSide(room: Room, ph: Playing): string {
+  const a = play.answer;
+  if (!a) return "";
+  const chips = a.cycles
+    .map((c, i) => `<span class="cyc-chip ${c.found ? "found" : c.points ? "safe" : "none"}">公開${i + 1} ${c.found ? "見破られ ±0" : c.points ? `ばれず +${c.points}` : "加筆なし"}</span>`)
+    .join("");
+  const rows = [...room.players]
+    .sort((x, y) => y.score - x.score)
+    .map((p) => {
+      const d = a.deltas.find((x) => x.playerId === p.id)?.delta ?? 0;
+      return `<tr class="${p.id === a.drawerId ? "drawer-row" : ""}"><td>${esc(p.name)}${p.id === a.drawerId ? " ✎" : ""}</td><td>${d >= 0 ? "+" : ""}${d}</td><td><b>${p.score}</b></td></tr>`;
+    })
+    .join("");
+  const next = ph.round + 1 < ph.rounds ? room.players[(ph.round + 1) % room.players.length] : null;
+  return `<div class="cyc-chips">${chips}</div>
+    <table class="answer-table"><thead><tr><th>名前</th><th>今回</th><th>合計</th></tr></thead><tbody>${rows}</tbody></table>
+    <div class="card next-card">${next ? "次のラウンドに進みます。全員が1回ずつ描いたら試合終了です。" : "これで全員が描きました。まもなく結果発表です。"}</div>`;
 }
 
 function judgeOverlay(room: Room, myId: string | null, amDrawer: boolean): string {
@@ -221,6 +265,9 @@ export function updatePlay(root: HTMLElement, room: Room, secs: number) {
   if (s) s.textContent = String(secs);
   const d = root.querySelector(".drawn-points");
   if (d) d.textContent = String(play.cyclePoints);
+  const ph = room.phase;
+  const list = root.querySelector(".acted-list");
+  if (list && ph.kind === "playing") list.innerHTML = actedRows(room, ph);
 }
 
 /** 画面を作った後に、絵を描き、操作をつなぐ */
@@ -233,13 +280,17 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
   const ig = ink.getContext("2d")!;
   // 見つける人は、加筆中は絵を見られない(覚えた絵で勝負する)
   const showArt = amDrawer || ph.step !== "draw";
-  const showStrokes = amDrawer || ph.step === "reveal" || ph.step === "judge";
+  const showStrokes = amDrawer || ph.step === "reveal" || ph.step === "judge" || ph.step === "roundEnd";
   const paintAll = () => {
     ag.clearRect(0, 0, ART_WIDTH, ART_HEIGHT);
     if (!showArt) return;
     void loadArt(ph.artId, ph.palette).then((img) => {
       ag.drawImage(img, 0, 0, ART_WIDTH, ART_HEIGHT);
-      if (showStrokes) for (const s of play.strokes) drawStroke(ag, s);
+      if (ph.step === "roundEnd" && play.answer) {
+        // 答え合わせ: 加筆を縁取りして見せる(見破られた回は赤、ばれなかった回は緑)
+        for (const { stroke, cycle } of play.answer.strokes) drawHalo(ag, stroke, play.answer.cycles[cycle]?.found ? "#b0304f" : "#2a7f74");
+        for (const { stroke } of play.answer.strokes) drawStroke(ag, stroke);
+      } else if (showStrokes) for (const s of play.strokes) drawStroke(ag, s);
       drawMarks();
     });
   };
