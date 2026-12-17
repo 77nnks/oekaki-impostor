@@ -1,6 +1,6 @@
 // CPU の動き。描く番ではパレットの色で少しずつ描き足し、見つける番では
 // 加筆の多さに応じた確率で指摘する(多く塗るほど見つかりやすい)。
-import { BRUSHES, type Stroke } from "../../../shared/src/protocol";
+import { PAINT_BRUSHES, type Stroke } from "../../../shared/src/protocol";
 import { ART_HEIGHT, ART_WIDTH } from "../../../shared/src/art";
 import { cellCenter, type Grid } from "./paint";
 import { pick, randInt, type Rng } from "./rng";
@@ -20,7 +20,7 @@ export function cpuStrokes(rng: Rng, palette: readonly string[]): Stroke[] {
       y = Math.round(Math.min(ART_HEIGHT - 1, Math.max(1, y + Math.sin(angle) * 18)));
       points.push(x, y);
     }
-    out.push({ color: pick(rng, palette), brush: pick(rng, BRUSHES), size: rng() < 0.7 ? 0 : 1, points });
+    out.push({ color: pick(rng, palette), brush: pick(rng, PAINT_BRUSHES), size: rng() < 0.7 ? 0 : 1, points });
   }
   return out;
 }
