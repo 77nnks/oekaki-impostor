@@ -293,9 +293,8 @@ function bindRoom() {
   ui.querySelector(".start")?.addEventListener("click", () => state.conn?.send({ t: "start" }));
   ui.querySelectorAll<HTMLSelectElement>(".setting").forEach((sel) =>
     sel.addEventListener("change", () => {
-      const room = state.room;
-      if (!room) return;
-      state.conn?.send({ t: "settings", settings: { ...room.settings, [sel.dataset.k as keyof GameSettings]: Number(sel.value) } });
+      // 変えた項目だけを送る(返事の前に続けて変えても、先の変更を古い値で上書きしないように)
+      state.conn?.send({ t: "settings", settings: { [sel.dataset.k as keyof GameSettings]: Number(sel.value) } });
     }),
   );
   ui.querySelector(".rematch")?.addEventListener("click", () => state.conn?.send({ t: "rematch" }));

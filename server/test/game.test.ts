@@ -71,7 +71,10 @@ describe("部屋の進行", () => {
     expect(settings(b)?.drawSec).toBe(20);
     g.handle(a, { t: "settings", settings: { ...want, drawSec: 7 } });
     expect(settings(b)?.drawSec).toBe(20);
-    g.handle(a, { t: "settings", settings: want });
+    // 変えた項目だけを送っても、続けて送った分がすべて残る
+    g.handle(a, { t: "settings", settings: { memorizeSec: 30 } });
+    g.handle(a, { t: "settings", settings: { drawSec: 45, revealSec: 20 } });
+    g.handle(a, { t: "settings", settings: { cycles: 3 } });
     expect(settings(b)).toEqual(want);
     g.handle(a, { t: "start" });
     const ph = () => {

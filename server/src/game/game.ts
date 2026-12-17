@@ -58,13 +58,6 @@ export const FAST_RULES: Rules = {
   cycles: 2,
 };
 
-/** 部屋主が選んだ時間と回数が、選べる値の中にあるか */
-export function validSettings(s: unknown): s is GameSettings {
-  if (!s || typeof s !== "object") return false;
-  const o = s as Record<string, unknown>;
-  return (Object.keys(SETTING_CHOICES) as (keyof GameSettings)[]).every((k) => SETTING_CHOICES[k].includes(o[k] as number));
-}
-
 export const MAX_PLAYERS = 4;
 export const MIN_PLAYERS = 2;
 
@@ -168,8 +161,16 @@ export class Game {
         if (this.phase.kind === "lobby" && this.host()?.id === p.id && this.players.length >= this.minPlayers) this.start();
         return;
       case "settings":
-        if (this.phase.kind === "lobby" && this.host()?.id === p.id && validSettings(msg.settings)) {
-          const s = msg.settings;
+        if (this.phase.kind !== "lobby" || this.host()?.id !== p.id || !msg.settings || typeof msg.settings !== "object") return;
+        {
+          const s = { ...this.settings() };
+          // 送られた項目だけを、選べる値の中にあるか確かめて使う
+          for (const k of Object.keys(SETTING_CHOICES) as (keyof GameSettings)[]) {
+            const v = (msg.settings as Record<string, unknown>)[k];
+            if (v === undefined) continue;
+            if (!SETTING_CHOICES[k].includes(v as number)) return;
+            s[k] = v as number;
+          }
           this.rules = { ...this.rules, memorizeMs: s.memorizeSec * 1000, drawMs: s.drawSec * 1000, revealMs: s.revealSec * 1000, cycles: s.cycles };
           this.broadcastRoom();
         }
@@ -417,6 +418,11 @@ export class Game {
 
   // --- 送信 ---
 
+  private settings(): GameSettings {
+    const r = this.rules;
+    return { memorizeSec: r.memorizeMs / 1000, drawSec: r.drawMs / 1000, revealSec: r.revealMs / 1000, cycles: r.cycles };
+  }
+
   private roomMsg(): ServerMsg {
     const host = this.host();
     const players: PlayerInfo[] = this.players.map((p) => ({
@@ -426,9 +432,7 @@ export class Game {
       isHost: p === host,
       score: p.score,
     }));
-    const r = this.rules;
-    const settings: GameSettings = { memorizeSec: r.memorizeMs / 1000, drawSec: r.drawMs / 1000, revealSec: r.revealMs / 1000, cycles: r.cycles };
-    return { t: "room", players, phase: this.phase, serverTime: this.io.now(), settings };
+    return { t: "room", players, phase: this.phase, serverTime: this.io.now(), settings: this.settings() };
   }
 
   private broadcastRoom() {

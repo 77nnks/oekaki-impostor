@@ -147,7 +147,8 @@ export type ClientMsg =
   | { t: "hello"; name: string; playerId?: string; protocol?: number }
   | { t: "start" } // 部屋主が始める(待合室のみ)
   | { t: "rematch" } // 結果から待合室に戻る(部屋主のみ)
-  | { t: "settings"; settings: GameSettings } // 時間と回数を変える(部屋主・待合室のみ)
+  /** 時間と回数を変える(部屋主・待合室のみ)。変えた項目だけを送り、ほかは今の値のまま */
+  | { t: "settings"; settings: Partial<GameSettings> }
   | { t: "stroke"; stroke: Stroke } // 描く人が加筆中に1本描いた
   | { t: "undo" } // 描く人がこの回の最後の1本を取り消す
   | { t: "tap"; x: number; y: number } // 見つける人が公開中に指摘(1回だけ)
