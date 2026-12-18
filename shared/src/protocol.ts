@@ -12,7 +12,7 @@
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 7;
 
 /** 最新版のアプリを置いている場所(版が古いときに案内する) */
 export const RELEASES_URL = "https://github.com/77nnks/oekaki-impostor/releases/latest";
@@ -126,6 +126,11 @@ export interface FinaleResult {
   scores: FinalScore[]; // 順位順
 }
 
+/** 公開・判定・答え合わせの間に送れる定型スタンプ(自由入力のチャットは無し) */
+export const STAMPS = ["えっ!", "うまい!", "あやしい…", "なるほど", "くやしい!", "おみごと!"] as const;
+/** 同じ人が続けてスタンプを送れる間隔 */
+export const STAMP_INTERVAL_MS = 1500;
+
 export type ServerMsg =
   | { t: "welcome"; playerId: string; roomCode: string }
   | {
@@ -143,6 +148,8 @@ export type ServerMsg =
   | { t: "drawn"; cyclePoints: number; totalStrokes: number }
   | { t: "judge"; result: JudgeResult }
   | { t: "answer"; answer: RoundAnswer }
+  /** だれかがスタンプを送った(stamp は STAMPS の番号) */
+  | { t: "stamp"; from: string; stamp: number }
   | { t: "error"; message: string; update?: "app" | "server" }; // update: 版が合わない(app=アプリが古い、server=中継サーバーが古い)
 
 export type ClientMsg =
@@ -154,4 +161,5 @@ export type ClientMsg =
   | { t: "stroke"; stroke: Stroke } // 描く人が加筆中に1本描いた
   | { t: "undo" } // 描く人がこの回の最後の1本を取り消す
   | { t: "tap"; x: number; y: number } // 見つける人が公開中に指摘(1回だけ)
-  | { t: "pass" }; // 見つける人が今回は指摘しない
+  | { t: "pass" } // 見つける人が今回は指摘しない
+  | { t: "stamp"; stamp: number }; // 定型スタンプ(公開・判定・答え合わせの間だけ)

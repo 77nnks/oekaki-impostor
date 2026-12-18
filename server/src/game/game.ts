@@ -4,7 +4,7 @@
 // 1ラウンド: 覚える → [加筆 → 公開 → 判定] × cycles → 答え合わせ
 // 加筆の場所(升目)と線は、公開まで見つける人に送らない。
 import type { ClientMsg, FinaleResult, JudgeResult, Phase, PlayerInfo, RoundAnswer, RoundInfo, ServerMsg, Stroke } from "../../../shared/src/protocol";
-import { DEFAULT_SETTINGS, SETTING_CHOICES, type GameSettings } from "../../../shared/src/protocol";
+import { DEFAULT_SETTINGS, SETTING_CHOICES, STAMPS, STAMP_INTERVAL_MS, type GameSettings } from "../../../shared/src/protocol";
 import { pickArt } from "../../../shared/src/art";
 import { cpuFind, cpuStrokes } from "./cpu";
 import { countByCycle, hitCycle, newGrid, paintStroke, validStroke, type Grid } from "./paint";
@@ -96,6 +96,8 @@ export class Game {
   private finale: FinaleResult | null = null;
   private round: RoundState | null = null;
   private lastJudge: JudgeResult | null = null;
+  /** スタンプを最後に送った時刻(連打よけ) */
+  private lastStamp = new Map<string, number>();
   private lastAnswer: RoundAnswer | null = null;
   private order: string[] = []; // 描く人の順番
   private usedArt = new Set<string>();
@@ -194,6 +196,16 @@ export class Game {
         else return;
         this.markActed(r, p.id);
         return;
+      case "stamp": {
+        // 公開・判定・答え合わせの間だけ。連打は間隔をあけさせる
+        if (!r || (r.info.step !== "reveal" && r.info.step !== "judge" && r.info.step !== "roundEnd")) return;
+        if (!Number.isInteger(msg.stamp) || msg.stamp < 0 || msg.stamp >= STAMPS.length) return;
+        const now = this.io.now();
+        if (now - (this.lastStamp.get(p.id) ?? -Infinity) < STAMP_INTERVAL_MS) return;
+        this.lastStamp.set(p.id, now);
+        for (const q of this.players) if (!q.cpu) this.io.send(q.id, { t: "stamp", from: p.id, stamp: msg.stamp });
+        return;
+      }
     }
   }
 

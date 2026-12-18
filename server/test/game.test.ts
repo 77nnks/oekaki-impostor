@@ -369,3 +369,28 @@ describe("答え合わせと結果の内訳", () => {
     expect(sa.score).toBe(sa.drawPoints + sa.findPoints);
   });
 });
+
+describe("スタンプ", () => {
+  it("公開・判定・答え合わせの間だけ全員に届き、連打と範囲外の番号は受け付けない", () => {
+    const { f, g, a, b } = twoPlayers();
+    const stamps = (pid: string) => (f.last(pid, "stamp") ? 1 : 0);
+    g.handle(b, { t: "stamp", stamp: 1 }); // 覚える時間は不可
+    expect(stamps(a)).toBe(0);
+    f.advance(DEFAULT_RULES.memorizeMs);
+    g.handle(b, { t: "stamp", stamp: 1 }); // 加筆中も不可(描く人への合図にならないように)
+    expect(stamps(a)).toBe(0);
+    f.advance(DEFAULT_RULES.drawMs);
+    g.handle(b, { t: "stamp", stamp: 1 });
+    const m = f.last(a, "stamp");
+    expect(m?.t === "stamp" && m.from === b && m.stamp === 1).toBe(true);
+    expect(f.last(b, "stamp")).toBeTruthy(); // 送った本人にも届く
+    g.handle(b, { t: "stamp", stamp: 2 }); // すぐの連打は捨てる
+    expect((f.last(a, "stamp") as { stamp: number }).stamp).toBe(1);
+    f.advance(1_500);
+    g.handle(b, { t: "stamp", stamp: 99 });
+    g.handle(b, { t: "stamp", stamp: 1.5 });
+    expect((f.last(a, "stamp") as { stamp: number }).stamp).toBe(1);
+    g.handle(b, { t: "stamp", stamp: 2 });
+    expect((f.last(a, "stamp") as { stamp: number }).stamp).toBe(2);
+  });
+});
