@@ -1,4 +1,4 @@
-# 中継サーバー(Cloudflare Workers)を公開する。main に server/ か shared/ の変更が入ると release.yml から自動で呼ばれる。
+# 中継サーバー(Cloudflare Workers)とブラウザ版のページを公開する。main に server/・shared/・client/ の変更が入ると release.yml から自動で呼ばれる。
 # Actionsタブの「Run workflow」から手動でも実行できる。
 # 事前にリポジトリの Secrets に CLOUDFLARE_API_TOKEN と CLOUDFLARE_ACCOUNT_ID を登録しておく。
 name: Deploy server
@@ -22,6 +22,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: ブラウザ版のビルド(中継サーバーが一緒に配る)
+        env:
+          VITE_APP_BUILD: Web版
+        run: npm run build -w client
       - name: 中継サーバーを公開
         working-directory: server
         env:

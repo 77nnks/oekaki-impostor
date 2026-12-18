@@ -1,6 +1,6 @@
 # main に変更が入ったら、確認(CI)を通したうえで自動で公開する。
 # 前回公開できたところ(タグ last-release)からの差分で判断するので、途中の回が飛ばされても変更は漏れない。
-# - server/ か shared/ が変わった → 中継サーバーをデプロイ
+# - server/ か shared/ か client/ が変わった → 中継サーバー(ブラウザ版のページを含む)をデプロイ
 # - client/ か shared/ か docs/ が変わった → Windows版zipを作って Releases に載せる
 name: Release
 
@@ -38,7 +38,7 @@ jobs:
           echo "比べる元: $BEFORE"
           FILES=$(git diff --name-only "$BEFORE" "${{ github.sha }}")
           echo "$FILES"
-          echo "server=$(echo "$FILES" | grep -qE '^(server|shared)/|^package(-lock)?\.json$' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "server=$(echo "$FILES" | grep -qE '^(server|shared|client)/|^package(-lock)?\.json$' && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "client=$(echo "$FILES" | grep -qE '^(client|shared|docs)/|^package(-lock)?\.json$' && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
   deploy:

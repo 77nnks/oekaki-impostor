@@ -1,4 +1,4 @@
-// 対戦中の画面(PC 用): 覚える・描く・公開(指摘)・判定・答え合わせ。
+// 対戦中の画面(PC・スマホ共通。スマホでは style.css の .mobile で並びだけ変える): 覚える・描く・公開(指摘)・判定・答え合わせ。
 // 段階が変わったときだけ画面を作り直し、それ以外(点数・残り秒・塗った量)は部分だけ書き換える
 // (描いている途中の線や、選んだ色を消さないため)。
 import type { Brush, BrushSize, ClientMsg, JudgeResult, PlayerInfo, RoundAnswer, ServerMsg, Stroke } from "../../shared/src/protocol";
@@ -15,7 +15,6 @@ type Playing = Extract<Room["phase"], { kind: "playing" }>;
 
 const BRUSH_NAMES: Record<Brush, string> = { pen: "ペン", marker: "マーカー", watercolor: "水彩(にじむ)", pencil: "鉛筆(かすれ)", spray: "スプレー", eraser: "消しゴム" };
 const SIZE_NAMES = ["細", "中", "太"];
-const CANVAS_W = 900; // 画面上の絵の幅(絵そのものは 1536×1024)
 
 export const play = {
   round: -1,
@@ -228,8 +227,8 @@ export function playHtml(room: Room, myId: string | null, secs: number): string 
     </header>`;
   const timer = `<div class="timer-box"><b class="secs">${secs}</b><span>${timerLabel(ph, amDrawer)}</span></div>`;
   const stage = `<div class="stage">
-      <canvas class="art" width="${ART_WIDTH}" height="${ART_HEIGHT}" style="width:${CANVAS_W}px"></canvas>
-      <canvas class="ink" width="${ART_WIDTH}" height="${ART_HEIGHT}" style="width:${CANVAS_W}px"></canvas>
+      <canvas class="art" width="${ART_WIDTH}" height="${ART_HEIGHT}"></canvas>
+      <canvas class="ink" width="${ART_WIDTH}" height="${ART_HEIGHT}"></canvas>
       ${!amDrawer && ph.step === "draw" ? `<div class="curtain"><img src="${STEP_IMAGES.memorize}" alt="" draggable="false"><p>${esc(drawer?.name ?? "")}さんが描き足しています…</p><p class="sub">覚えた絵を思い出しておきましょう</p></div>` : ""}
       ${timer}
       ${stepBanner(ph, amDrawer, drawer)}

@@ -52,7 +52,7 @@ input { font: inherit; padding: 0.4em 0.6em; border-radius: 8px; border: 2px sol
 .chip.off { opacity: 0.5; }
 .play-body { display: flex; gap: 22px; align-items: flex-start; }
 .stage { position: relative; padding: 8px; background: #fff; border-radius: 20px; box-shadow: 0 8px 28px rgba(43, 42, 51, 0.14); line-height: 0; }
-.stage canvas { display: block; border-radius: 12px; }
+.stage canvas { display: block; border-radius: 12px; width: 900px; }
 .stage canvas.ink { position: absolute; top: 8px; left: 8px; }
 .stage canvas.drawable { cursor: crosshair; touch-action: none; }
 .stage canvas.tappable { cursor: pointer; }
@@ -239,3 +239,75 @@ button.link { border: none; background: none; color: #2a7f74; text-decoration: u
   80% { opacity: 1; }
   100% { transform: translateY(-160px); opacity: 0; }
 }
+.share-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+
+/* ===== スマホ用の並び(layout.ts が <html> に .mobile を付ける) =====
+   絵を画面の幅いっぱいに置き、道具や説明は絵の下に並べる。指で押しやすいようにボタンを大きめにする */
+.mobile body { -webkit-text-size-adjust: 100%; }
+.mobile #app { align-items: flex-start; }
+.mobile button { min-height: 44px; }
+.mobile button.big { min-width: 0; width: min(100%, 22em); }
+.mobile .title { padding: 12px 12px 24px; width: 100%; box-sizing: border-box; }
+.mobile .title h1 { font-size: 1.8rem; }
+.mobile .hero { width: 100%; }
+.mobile .hero h1 { font-size: clamp(1.4rem, 7vw, 2.2rem); }
+.mobile .tagline { font-size: 1rem; }
+.mobile .quick-rules li { font-size: 0.8rem; }
+.mobile .title-menu { width: 100%; }
+.mobile .name-row input { width: 10em; }
+.mobile .room { padding: 12px; box-sizing: border-box; width: 100%; }
+.mobile .big-code { font-size: 2.4rem; }
+.mobile .mini-guide { padding: 8px 10px; }
+.mobile .mini-guide ol { gap: 2px; }
+.mobile .mini-guide li img { width: 56px; height: 56px; }
+.mobile .scores { min-width: 0; width: 100%; }
+
+/* 遊び方 */
+.mobile .howto-overlay { padding: 8px; }
+.mobile .howto { padding: 16px 14px; max-height: calc(100vh - 16px); }
+.mobile .howto-steps { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.mobile .howto-points { grid-template-columns: 1fr; }
+
+/* 対戦中 */
+.mobile .room.playing { padding: 8px 8px 16px; gap: 8px; }
+.mobile .play-head { gap: 6px; }
+.mobile .play-head .logo { display: none; }
+.mobile .play-head .badge, .mobile .role, .mobile .chip { font-size: 0.78rem; padding: 3px 9px; }
+.mobile .play-head .grow { display: none; }
+.mobile .help { width: 36px; height: 36px; min-height: 0; }
+.mobile .play-body { flex-direction: column; gap: 10px; align-items: stretch; }
+.mobile .stage { padding: 4px; border-radius: 14px; align-self: center; }
+.mobile .stage canvas { width: calc(100vw - 24px); max-width: calc((100vh - 120px) * 1.5); border-radius: 10px; }
+.mobile .stage canvas.ink { top: 4px; left: 4px; }
+.mobile .curtain { inset: 4px; border-radius: 10px; font-size: 1rem; }
+.mobile .curtain img { width: 64px; height: 64px; margin-bottom: 4px; }
+.mobile .curtain p { margin: 0; text-align: center; padding: 0 8px; }
+.mobile .timer-box { top: 8px; left: 8px; padding: 2px 8px; gap: 4px; border-radius: 10px; }
+.mobile .timer-box .secs { font-size: 1.3rem; }
+.mobile .timer-box span { font-size: 0.72rem; }
+.mobile .answer-label { top: 8px; right: 8px; padding: 3px 8px; font-size: 0.72rem; }
+.mobile .judge-card { bottom: 8px; padding: 8px 16px; border-radius: 12px; max-width: 85%; }
+.mobile .judge-card h2 { font-size: 1.3rem; }
+.mobile .judge-card ul { font-size: 0.8rem; }
+.mobile .step-banner { bottom: 8px; padding: 4px 12px 4px 4px; gap: 8px; border-radius: 12px; }
+.mobile .step-banner img { width: 40px; height: 40px; border-radius: 8px; }
+.mobile .step-banner b { font-size: 1rem; }
+.mobile .step-banner span { font-size: 0.72rem; }
+.mobile .side { min-width: 0; gap: 8px; }
+.mobile .card { padding: 10px 12px; }
+.mobile .guide-card img { width: 48px; height: 48px; }
+.mobile .card p { font-size: 0.85rem; }
+.mobile .keys-hint { display: none; }
+/* 描く道具: パレットは横1列ずつ6色、筆は3列 */
+.mobile .colors { grid-template-columns: repeat(6, 1fr); }
+.mobile .color { height: 40px; }
+.mobile .brushes { grid-template-columns: repeat(3, 1fr); }
+.mobile .brush { font-size: 0.78rem; padding: 0.3em; }
+.mobile .sizes { justify-content: space-between; }
+.mobile .size { flex: 1; }
+.mobile .cycles { gap: 4px; }
+.mobile .cyc-label { display: none; }
+.mobile .cyc { font-size: 0.7rem; padding: 4px 0; }
+.mobile .stamp-bar .stamp { min-height: 36px; font-size: 0.85rem; padding: 0.2em 0.7em; }
+.mobile .answer-table { font-size: 0.85rem; }
+.mobile .finale-art { width: min(320px, 80vw); }

@@ -22,3 +22,10 @@ class_name = "Room"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
+
+# ブラウザ版(スマホでも遊べる Web ページ)。クライアントのビルド結果をそのまま配る。
+# 部屋・絵・ヘルスチェックは先に Worker が受ける
+[assets]
+directory = "../client/dist"
+not_found_handling = "none"
+run_worker_first = ["/rooms", "/rooms/*", "/art/*", "/health"]

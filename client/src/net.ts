@@ -7,8 +7,12 @@ export const APP_BUILD = (import.meta.env.VITE_APP_BUILD as string | undefined) 
 const SERVER_KEY = "oi.serverUrl";
 // 開発中は手元の wrangler dev、配布版は公開済みの中継サーバーにつなぐ
 const PUBLIC_SERVER = "https://oekaki-impostor.wanco-online.workers.dev";
+/** Windows版(Tauri)で動いているか。そうでなければブラウザ版 */
+export const IS_APP = "__TAURI_INTERNALS__" in window;
+/** ブラウザ版は中継サーバーから配られるので、開いたページと同じ場所につなぐ */
+const WEB_SERVER = !IS_APP && /^https?:$/.test(location.protocol) ? location.origin : PUBLIC_SERVER;
 const DEFAULT_SERVER =
-  (import.meta.env.VITE_SERVER_URL as string | undefined) || (import.meta.env.DEV ? "http://localhost:8787" : PUBLIC_SERVER);
+  (import.meta.env.VITE_SERVER_URL as string | undefined) || (import.meta.env.DEV ? "http://localhost:8787" : WEB_SERVER);
 
 export function getServerUrl(): string {
   return localStorage.getItem(SERVER_KEY) || DEFAULT_SERVER;
@@ -111,4 +115,10 @@ export class Connection {
     this.closedByUser = true;
     this.ws?.close();
   }
+}
+
+/** 友達に送る招待リンク。ブラウザ版のページ(中継サーバーが配っている)を部屋コードつきで開く */
+export function inviteUrl(code: string): string {
+  const base = IS_APP || !/^https?:$/.test(location.protocol) ? getServerUrl() : location.origin;
+  return `${base}/?room=${encodeURIComponent(code)}`;
 }

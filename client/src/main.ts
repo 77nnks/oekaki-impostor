@@ -1,10 +1,11 @@
 // 画面の切り替えと各画面。操作はすべて DOM に置く(ブラウザ自動プレイで押せるように)。
 // タイトル → 部屋(待合室・対戦中・結果)。対戦中の画面は play.ts。
-// PC 用の画面。スマホ版を作るときは、ゲームの中身と通信(shared/・server/src/game/・net.ts)を共通のまま、画面だけ別に作る。
+// PC とスマホで共通。スマホ用の並びは layout.ts が <html> に付ける .mobile で切り替える(ゲームの中身と通信は共通)。
 import "./style.css";
 import type { ClientMsg, FinaleResult, GameSettings, ServerMsg } from "../../shared/src/protocol";
 import { SETTING_CHOICES } from "../../shared/src/protocol";
-import { APP_BUILD, Connection, createRoom, forgetLastRoom, getServerUrl, lastRoom, prepareRejoin, setServerUrl } from "./net";
+import { APP_BUILD, IS_APP, Connection, createRoom, forgetLastRoom, getServerUrl, inviteUrl, lastRoom, prepareRejoin, setServerUrl } from "./net";
+import { setupLayout } from "./layout";
 import { startSolo } from "../../server/src/game/solo";
 import { DEFAULT_RULES, FAST_RULES } from "../../server/src/game/game";
 import { bindPlay, enterStep, onPlayMsg, playHtml, playKey, resetPlay, setSoloMode, showStamp, updatePlay } from "./play";
@@ -33,7 +34,14 @@ const state = {
   error: "",
   /** 遊び方の説明を重ねて出しているか */
   howto: false,
+  /** 招待リンク(?room=コード)で開いたときの部屋コード */
+  invite: inviteCode(),
 };
+
+function inviteCode(): string {
+  const code = (new URLSearchParams(location.search).get("room") ?? "").toUpperCase();
+  return /^[A-Z]{4}$/.test(code) ? code : "";
+}
 
 /** 遊び方を開く・閉じる(一度閉じるまで、タイトルのボタンを目立たせる) */
 const HOWTO_SEEN_KEY = "oi.howtoSeen";
@@ -89,7 +97,8 @@ function titleHtml(): string {
     <ul class="quick-rules"><li><b>描く人</b>は絵の色でこっそり加筆。塗った分だけ点に</li><li><b>見つける人</b>は変わった所を1か所だけ指摘</li><li>見破られたら、その線を描いた回の点は没収!</li></ul>${err}
     <div class="title-menu">
       <label class="name-row">名前 <input class="name" maxlength="12" value="${saved}" placeholder="えかき"></label>
-      <button class="to-solo primary big">1人で遊ぶ<small>CPUと対戦</small></button>
+      ${state.invite ? `<button class="join-invite primary big">部屋 ${esc(state.invite)} に参加する<small>招待リンクから開きました</small></button>` : ""}
+      <button class="to-solo${state.invite ? "" : " primary"} big">1人で遊ぶ<small>CPUと対戦</small></button>
       <button class="to-online big">みんなで遊ぶ<small>2〜4人</small></button>
       ${lr ? `<button class="rejoin">ゲームに戻る(部屋 ${esc(lr.code)})</button>` : ""}
       <button class="open-howto howto-btn">? 遊び方</button>
@@ -103,6 +112,14 @@ function bindTitle() {
   ui.querySelector(".to-solo")?.addEventListener("click", () => {
     localStorage.setItem(NAME_KEY, myName());
     enterSolo(myName());
+  });
+  ui.querySelector(".join-invite")?.addEventListener("click", () => {
+    localStorage.setItem(NAME_KEY, myName());
+    const code = state.invite;
+    state.invite = "";
+    // 戻ったときにまた招待の画面にならないよう、アドレスからコードを外す
+    history.replaceState(null, "", location.pathname);
+    enterRoom(code, myName());
   });
   ui.querySelector(".to-online")?.addEventListener("click", () => {
     localStorage.setItem(NAME_KEY, myName());
@@ -241,7 +258,8 @@ function onMessage(msg: ServerMsg) {
       return;
     }
     case "error":
-      state.error = msg.message;
+      // ブラウザ版は古いページを開いたままのときだけ版が合わない。読み込み直せば最新になる
+      state.error = msg.update === "app" && !IS_APP ? "ページが古くなっています。ページを再読み込みしてから、もう一度入ってください。" : msg.message;
       leaveRoom();
       return;
   }
@@ -314,7 +332,7 @@ function roomHtml(): string {
   if (ph.kind === "lobby") {
     const canStart = me?.isHost && room.players.length >= 2;
     return `<div class="room lobby">
-      ${solo ? `<p class="solo-lobby">1人モード: CPUと対戦します。</p>` : `<p>部屋コード</p><p class="big-code">${esc(state.code)}</p><button class="copy-code">コードをコピー</button><p class="lead">コードを友達に伝えてください(2〜4人)。</p>`}
+      ${solo ? `<p class="solo-lobby">1人モード: CPUと対戦します。</p>` : `<p>部屋コード</p><p class="big-code">${esc(state.code)}</p><div class="share-row"><button class="copy-code">コードをコピー</button><button class="share-link">招待リンクを送る</button></div><p class="lead">コードか招待リンクを友達に送ってください(2〜4人)。リンクならスマホのブラウザからそのまま入れます。</p>`}
       ${playersHtml(room)}
       ${miniGuideHtml()}
       ${settingsHtml(room, !!me?.isHost)}
@@ -353,6 +371,16 @@ function bindRoom() {
     }),
   );
   ui.querySelector(".rematch")?.addEventListener("click", () => state.conn?.send({ t: "rematch" }));
+  ui.querySelector(".share-link")?.addEventListener("click", (ev) => {
+    const btn = ev.currentTarget as HTMLButtonElement;
+    const url = inviteUrl(state.code);
+    // スマホは共有の画面(LINE など)を出す。出せないときはリンクをコピー
+    if (navigator.share) {
+      void navigator.share({ title: "お絵描きインポスター", text: `部屋 ${state.code} で遊ぼう`, url }).catch(() => {});
+      return;
+    }
+    void navigator.clipboard?.writeText(url).then(() => (btn.textContent = "リンクをコピーしました"));
+  });
   ui.querySelector(".copy-code")?.addEventListener("click", (ev) => {
     void navigator.clipboard?.writeText(state.code).then(() => ((ev.target as HTMLElement).textContent = "コピーしました"));
   });
@@ -405,5 +433,6 @@ function renderSoft() {
 // 残り秒数だけを書き換える(入力中の欄を消さないよう、画面全体は描き直さない)
 setInterval(renderSoft, 250);
 
+setupLayout();
 render();
 void checkForUpdate();
