@@ -65,7 +65,7 @@ export async function run() {
     await shot(p, "05-judge-finder");
     await p.waitForSelector('.step-roundEnd [data-view="answer"][aria-pressed="true"]', { timeout: 30000 });
     check(true, "再生が終わると縁取りを表示する");
-    await p.click(".skip-answer");
+    // 1ラウンド目はスキップを確認したので、最後は時間切れで結果に進むことを確認。
     await p.waitForSelector(".finale");
     check((await p.$$(".score-row")).length === 2, "結果に2人が並ぶ");
     check((await p.$$(".score-row .breakdown")).length === 2, "結果に点の内訳が出る");
