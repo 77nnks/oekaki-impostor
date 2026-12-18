@@ -45,6 +45,8 @@ jobs:
       - run: npm ci
       - name: ブラウザの用意
         run: npx playwright install --with-deps chromium
+      - name: ブラウザ版のビルド(中継サーバーが配る)
+        run: npm run build -w client
       - name: 中継サーバーとクライアントを起動
         run: |
           (cd server && nohup npx wrangler dev --port 8787 --var FAST_RULES:1 > ../wrangler.log 2>&1 &)
@@ -59,6 +61,8 @@ jobs:
         run: |
           curl -fsS --max-time 10 http://localhost:8787/health |
             jq -e '.ok == true and .name == "oekaki-impostor" and (.version | type == "string" and length > 0) and (.protocol | type == "number")'
+          # ブラウザ版のページも同じ場所から配られているか
+          curl -fsS --max-time 10 http://localhost:8787/ | grep -q "<title>お絵描きインポスター</title>"
       - name: 通信だけの通し確認(smoke)
         run: |
           node server/scripts/smoke.mjs http://localhost:8787 2

@@ -38,7 +38,7 @@ e2e/                     Playwright のブラウザ自動プレイ(タイトル�
 - イラストはアプリに同梱せず、Cloudflare R2 に置いて必要な分だけ読み込み、端末に保存して使い回す
 - 絵は中継サーバーの `GET /art/<id>.webp` で配る(R2 から読み、Cloudflare のキャッシュに1年置く。同じ id の絵は差し替えない)
 - パレット(1枚ごとに12色ほど)は、イラストをストックするときにスクリプトで事前に抽出して一緒に置く。ゲーム中に外部APIは使わない
-- スマホ版を足すときは、ゲームの中身・通信・線のデータ(shared/・server/src/game/・client/src/net.ts)を共通のまま、画面だけ別に作る
+- スマホ用の画面は `client/src/layout.ts` が幅・高さを見て `<html>` に `.mobile` を付け、`style.css` の `.mobile …` で並びだけを変える。ゲームの中身・通信・線のデータ(shared/・server/src/game/・client/src/net.ts)は PC と共通。確かめるときは `?layout=mobile` で固定できる
 
 無料プランの目安: 部屋が開いている時間の合計で1日およそ28時間分(4人で10分の試合なら1日170試合ほど)。超えるとその日はエラーで止まる(勝手に課金はされない)。足りなくなったら Workers の有料プラン(月5ドル)にする。
 
@@ -67,7 +67,7 @@ node e2e/run.mjs                                  # ブラウザ自動プレイ(
 
 ## 配布の仕組み
 
-前作と同じです(`.github/workflows/release.yml`)。main に入ると差分を見て、server/・shared/ の変更なら中継サーバーを Cloudflare にデプロイ、client/・shared/・docs/ の変更なら Windows 版を Releases に載せます。
+前作と同じです(`.github/workflows/release.yml`)。main に入ると差分を見て、server/・shared/・client/ の変更なら中継サーバーを Cloudflare にデプロイ(ブラウザ版のページ `client/dist` も Workers の静的配信 `[assets]` で一緒に載る)、client/・shared/・docs/ の変更なら Windows 版を Releases に載せます。
 
 必要なもの:
 
@@ -80,11 +80,11 @@ node e2e/run.mjs                                  # ブラウザ自動プレイ(
 - 自動更新と配布リンクは Releases の公開URLを使うため、友達に配る前にリポジトリを公開にする(非公開のままだとダウンロードできない)
 - アイコン(`client/src-tauri/icons/`)は前作のものを仮に置いている
 
-中継サーバーの公開先は `https://oekaki-impostor.wanco-online.workers.dev` を想定(`client/src/net.ts`)。
+中継サーバーの公開先は `https://oekaki-impostor.wanco-online.workers.dev`(`client/src/net.ts`)。同じURLでブラウザ版のページも開ける。ブラウザ版は開いたページと同じ場所につなぎ、招待リンクは `/?room=コード`。
 
 ## 次にやること
 
 1. イラストのストック: 手順とスクリプトは用意済み(`docs/art-prompts.md`)。R2 のバケット作成と、最初の20〜30枚
 2. 1人モード: キャンバス加筆、面積計算、10秒公開、タップ判定、CPU(描く側・見つける側)
 3. 2〜4人のオンライン対戦
-4. スマホ版(ブラウザ版+スマホ用の画面)
+4. スマホ版(ブラウザ版+スマホ用の画面)… 済み

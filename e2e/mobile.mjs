@@ -1,0 +1,85 @@
+// スマホ用の画面: スマホの大きさで開き、招待リンクから部屋に入る・1人モードで描く・見つけるまでを確かめる。
+import { devices } from "playwright";
+import { openBrowser, newPlayer, shooter, check, drawLine, tapAt, URL } from "./lib.mjs";
+
+const PHONE = devices["Pixel 7"];
+
+async function newPhone(browser, errs, label) {
+  const ctx = await browser.newContext({ ...PHONE });
+  const p = await ctx.newPage();
+  p.on("pageerror", (e) => errs.push(`[${label}] ${e.message}`));
+  p.on("console", (m) => {
+    if (m.type() === "error" && !/WebSocket|Failed to load resource/.test(m.text())) errs.push(`[${label}] ${m.text()}`);
+  });
+  return p;
+}
+
+/** 横にはみ出していないか(スマホで横スクロールが出ると遊びにくい) */
+const noOverflow = (p) => p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+
+export async function run() {
+  const browser = await openBrowser();
+  const errs = [];
+  const shot = shooter("mobile");
+  try {
+    // --- 招待リンク: PC で部屋を作り、スマホでリンクを開いて入る ---
+    const host = await newPlayer(browser, errs, "host");
+    await host.goto(URL);
+    await host.fill(".name", "へや主");
+    await host.click(".to-online");
+    await host.click(".create");
+    await host.waitForSelector(".lobby .big-code");
+    const code = (await host.textContent(".big-code")).trim();
+    check((await host.$(".share-link")) !== null, "待合室に招待リンクのボタンが出る");
+
+    const phone = await newPhone(browser, errs, "phone");
+    await phone.goto(`${URL}?room=${code}`);
+    check(await phone.evaluate(() => document.documentElement.classList.contains("mobile")), "スマホの大きさではスマホ用の並びになる");
+    check(await noOverflow(phone), "タイトルが横にはみ出さない");
+    await phone.waitForSelector(".join-invite");
+    check((await phone.textContent(".join-invite")).includes(code), "招待リンクで開くと部屋コードつきの参加ボタンが出る");
+    await shot(phone, "01-invite");
+    await phone.fill(".name", "スマホ");
+    await phone.click(".join-invite");
+    await phone.waitForSelector(".lobby");
+    await host.waitForFunction(() => document.querySelectorAll(".lobby .player").length === 2);
+    check(true, "招待リンクから部屋に入れる");
+    check(!(await phone.evaluate(() => location.search.includes("room="))), "入ったあとはアドレスから部屋コードが消える");
+    check(await noOverflow(phone), "待合室が横にはみ出さない");
+    await shot(phone, "02-lobby");
+    await phone.context().close();
+    await host.context().close();
+
+    // --- 1人モード: スマホで描く・見つける ---
+    const p = await newPhone(browser, errs, "solo");
+    await p.goto(`${URL}?fast=1`);
+    await p.fill(".name", "スマホ");
+    await p.click(".to-solo");
+    await p.click(".start");
+    await p.waitForSelector(".playing.drawer.step-draw");
+    const width = await p.evaluate(() => window.innerWidth);
+    const canvas = await p.locator("canvas.ink").boundingBox();
+    check(canvas.x >= 0 && canvas.x + canvas.width <= width + 1 && canvas.width > width * 0.85, "絵が画面の幅いっぱいに収まる");
+    const tools = await p.locator(".tools").boundingBox();
+    check(tools.y >= canvas.y + canvas.height - 1, "描く道具は絵の下に並ぶ");
+    check(await noOverflow(p), "対戦中の画面が横にはみ出さない");
+    await drawLine(p);
+    await p.waitForFunction(() => Number(document.querySelector(".drawn-points")?.textContent) > 0);
+    check(true, "スマホの画面でも描ける");
+    await shot(p, "03-draw");
+    // 2ラウンド目: 見つける番
+    await p.waitForSelector(".playing.finder.step-reveal", { timeout: 30000 });
+    await shot(p, "04-reveal");
+    await tapAt(p);
+    await p.waitForSelector(".playing.finder.step-reveal .acted, .playing.finder.step-judge");
+    check(true, "スマホの画面でも指摘できる");
+    await p.waitForSelector(".finale", { timeout: 40000 });
+    check(await noOverflow(p), "結果が横にはみ出さない");
+    await shot(p, "05-finale");
+
+    if (errs.length) throw new Error(`画面のエラー:\n${errs.join("\n")}`);
+    check(true, "画面のエラーなし");
+  } finally {
+    await browser.close();
+  }
+}
