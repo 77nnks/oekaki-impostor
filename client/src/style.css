@@ -211,6 +211,7 @@ button.link { border: none; background: none; color: #2a7f74; text-decoration: u
 /* 観戦 */
 .role.watch { background: #5b6b78; color: #fff; }
 .chip.watch { opacity: 0.85; }
+.watch-slot { display: contents; }
 .watchers, .watch-note { color: var(--muted); font-size: 0.9rem; }
 
 /* スタンプ */

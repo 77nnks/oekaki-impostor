@@ -157,10 +157,13 @@ function chips(room: Room, myId: string | null): string {
   const players = room.players
     .map((p) => `<span class="chip${p.id === myId ? " me" : ""}${p.connected ? "" : " off"}">${esc(p.name)}${p.id === myId ? "(あなた)" : ""} <b class="pts" data-id="${esc(p.id)}">${p.score}</b>点</span>`)
     .join("");
-  const watchers = room.watchers.length
+  return players + `<span class="watch-slot">${watchChip(room)}</span>`;
+}
+
+function watchChip(room: Room): string {
+  return room.watchers.length
     ? `<span class="chip watch" title="${esc(room.watchers.map((w) => w.name).join("、"))}">👀 観戦 ${room.watchers.length}人</span>`
     : "";
-  return players + watchers;
 }
 
 /** 自分が観戦中か(始まった部屋に入った人) */
@@ -371,6 +374,12 @@ function judgeOverlay(room: Room, myId: string | null, amDrawer: boolean): strin
 
 /** 部分だけの書き換え(段階が同じ間) */
 export function updatePlay(root: HTMLElement, room: Room, secs: number) {
+  // 観戦の人数は段階の途中でも変わるので、ここで書き換える(絵は作り直さない)
+  const slot = root.querySelector(".watch-slot");
+  if (slot) {
+    const html = watchChip(room);
+    if (slot.innerHTML !== html) slot.innerHTML = html;
+  }
   for (const p of room.players) {
     const el = root.querySelector(`.pts[data-id="${CSS.escape(p.id)}"]`);
     if (el) el.textContent = String(p.score);
