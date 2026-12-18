@@ -47,6 +47,7 @@ export function howtoHtml(): string {
     <div class="howto">
       <button class="close-howto" aria-label="閉じる">×</button>
       <h2>遊び方</h2>
+      <nav class="guide-tabs"><button aria-pressed="true">試合の流れ</button><button aria-pressed="false">得点・道具</button></nav>
       <p class="lead">AIが描いた絵に、<b>ばれないように</b>こっそり描き足すゲームです。描く人と見つける人を順番に交代します。</p>
       <div class="howto-steps">${cards}</div>
       <div class="howto-points">
@@ -62,7 +63,12 @@ export function howtoHtml(): string {
 
 /** 開く・閉じるボタンをつなぐ */
 export function bindHowto(root: HTMLElement, open: (v: boolean) => void) {
-  root.querySelectorAll(".open-howto").forEach((b) => b.addEventListener("click", () => open(true)));
+  const guide = root.querySelector<HTMLElement>(".howto")!;
+  const tabs = guide.querySelectorAll<HTMLButtonElement>(".guide-tabs button");
+  tabs.forEach((btn,i) => btn.onclick = () => {
+    guide.classList.toggle("show-points", i === 1);
+    tabs.forEach(b => b.setAttribute("aria-pressed",String(b === btn)));
+  });
   root.querySelectorAll(".close-howto").forEach((b) => b.addEventListener("click", () => open(false)));
   root.querySelector(".howto-overlay")?.addEventListener("click", (ev) => {
     if (ev.target === ev.currentTarget) open(false);

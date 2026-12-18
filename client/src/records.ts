@@ -1,3 +1,4 @@
+import { paginate } from "./pages";
 import type { Totals } from "../../shared/src/avatar";
 import type { FinalScore } from "../../shared/src/protocol";
 import { panel } from "./panel";
@@ -85,7 +86,9 @@ export function openRecords(mode: Mode = "solo") {
     <small>この端末に保存した戦績です。練習・観戦は含みません。</small>`);
   const section = dialog.querySelector("section")!;
   const buttons = dialog.querySelectorAll<HTMLButtonElement>("[data-mode]");
+  let disconnect: (() => void) | undefined;
   function show(tab: Mode) {
+    disconnect?.();
     buttons.forEach((btn) => btn.setAttribute("aria-pressed", String(btn.dataset.mode === tab)));
     let data: Records;
     try {
@@ -103,12 +106,23 @@ export function openRecords(mode: Mode = "solo") {
       <div><dt>見破り</dt><dd>${data.hits}</dd></div>
     </dl>
     ${!data.games ? "<p>最初の試合を最後まで遊ぶと、ここに戦績が残ります。</p>" : ""}
-    <h3>集めた称号　${earned} / ${awards.length}</h3>
+    <nav class="record-tabs"><button aria-pressed="true">称号　${earned} / ${awards.length}</button><button aria-pressed="false" ${data.games ? "" : "disabled"}>最近の試合</button></nav>
     <ul>${awards.map(([name, hint]) => `<li><b class="${data.awards.includes(name) ? "earned" : ""}">${data.awards.includes(name) ? "✓" : "○"} ${name}</b><span>${hint}</span></li>`).join("")}</ul>
-    ${data.games ? `<table><caption>最近の試合（最新10件）</caption>
+    ${data.games ? `<div class="history" hidden><table aria-label="最近の試合">
       <thead><tr><th>日付</th><th>順位</th><th>得点</th><th>見破り</th></tr></thead>
       <tbody>${data.recent.map((m) => `<tr><td>${new Date(m.at).toLocaleDateString("ja-JP")}</td><td>${m.rank}位 / ${m.players}人</td><td>${m.score}点</td><td>${m.hits}回</td></tr>`).join("")}</tbody>
-    </table>` : ""}`;
+    </table></div>` : ""}`;
+    const history = section.querySelector<HTMLElement>(".history");
+    const badges = section.querySelector("ul")!;
+    if (history) {
+      const tabs = section.querySelectorAll<HTMLButtonElement>(".record-tabs button");
+      tabs.forEach((btn,i) => btn.onclick = () => {
+        tabs.forEach(b => b.setAttribute("aria-pressed",String(b === btn)));
+        history.hidden = i === 0;
+        badges.hidden = i !== 0;
+      });
+      disconnect = paginate(history.querySelector("tbody")!, history, () => innerHeight <= 500 ? 3 : 5);
+    }
   }
   buttons.forEach((btn) => btn.onclick = () => show(btn.dataset.mode as Mode));
   show(mode);

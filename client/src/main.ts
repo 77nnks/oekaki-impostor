@@ -11,7 +11,7 @@ import { startSolo } from "../../server/src/game/solo";
 import { DEFAULT_RULES, FAST_RULES } from "../../server/src/game/game";
 import { bindPlay, enterStep, onPlayMsg, playHtml, playKey, resetPlay, setSoloMode, showStamp, updatePlay } from "./play";
 import { checkForUpdate } from "./updater";
-import { isMuted, setMuted, sfx } from "./sound";
+import { isMuted, setScene, setupAudio, sfx } from "./sound";
 import { bindHowto, howtoHtml, miniGuideHtml } from "./guide";
 import { panel } from "./panel";
 import { openPractice } from "./practice";
@@ -21,6 +21,9 @@ import { myAvatar } from "./wardrobe";
 import { portrait, titleOf } from "./portrait";
 import { icon, logo, sparkles } from "./artwork";
 import "./storybook.css";
+import { bookTabs } from "./pages";
+import "./fit.css";
+import { menuButton, setupMenu } from "./settings";
 
 /** 中継サーバーへの接続と、1人モード(手元で動かす)の共通の形 */
 interface Conn {
@@ -132,20 +135,13 @@ function titleHtml(): string {
     </div>`;
   return `<div class="title${online ? " online" : ""}">
     <div class="studio-scene">${logo()}${sparkles()}</div>
-    <button class="title-sound" aria-label="効果音" aria-pressed="${!isMuted()}">${icon(isMuted() ? "silent" : "sound")}</button>
+    ${menuButton}<button class="title-sound" aria-label="すべての音" aria-pressed="${!isMuted()}">${icon(isMuted() ? "silent" : "sound")}</button>
     <div class="title-menu paper">${online ? join : menu}</div>
     <div class="title-foot">${esc(APP_BUILD)}</div>
   </div>`;
 }
 
 function bindTitle() {
-  const audio = ui.querySelector<HTMLButtonElement>(".title-sound")!;
-  audio.onclick = () => {
-    setMuted(!isMuted());
-    audio.setAttribute("aria-pressed", String(!isMuted()));
-    audio.innerHTML = icon(isMuted() ? "silent" : "sound");
-    if (!isMuted()) sfx.click();
-  };
   ui.querySelector(".name")?.addEventListener("change", () => localStorage.setItem(NAME_KEY, myName()));
   const playSolo = () => {
     localStorage.setItem(NAME_KEY, myName());
@@ -283,6 +279,7 @@ function showConnStatus(st: "connecting" | "open" | "closed" | "lost") {
 function leaveRoom(opts: { keepRejoin?: boolean } = {}) {
   document.querySelector<HTMLDialogElement>(".panel[open]")?.close();
   resetPlay();
+  document.querySelector(".stamp-layer")?.remove();
   state.howto = false;
   state.played = false;
   state.recordNotice = "";
@@ -312,6 +309,10 @@ function onMessage(msg: ServerMsg) {
       state.playerId = msg.playerId;
       return;
     case "room":
+      if (state.room?.phase.kind !== msg.phase.kind) {
+        document.querySelector<HTMLDialogElement>(".preferences[open]")?.close();
+        document.querySelector(".stamp-layer")?.remove();
+      }
       if (msg.phase.kind === "lobby") {
         document.querySelector<HTMLDialogElement>(".records[open]")?.close();
         clearGallery();
@@ -566,10 +567,13 @@ function bindRoom() {
 }
 
 let shownKey = "";
+let clearBook: (() => void) | undefined;
 
 /** 画面を描く。対戦中で段階が変わっていなければ、部分だけ書き換える(描きかけの線を消さないため) */
 function render(force = false) {
   if (state.screen === "title") {
+    clearBook?.();
+    clearBook = undefined;
     shownKey = "";
     ui.innerHTML = titleHtml();
     bindTitle();
@@ -581,8 +585,12 @@ function render(force = false) {
   if (!force && key === shownKey && ph?.kind === "playing") return renderSoft();
   if (ph?.kind === "playing" && key !== shownKey) enterStep(ph);
   if (ph?.kind !== "playing") resetPlay();
+  const keepPage = shownKey === key && !!ui.querySelector(".second-page");
   shownKey = key;
   ui.innerHTML = roomHtml();
+  const book = ui.querySelector<HTMLElement>(".room.lobby, .room.finale");
+  clearBook?.();
+  clearBook = book ? bookTabs(book, keepPage) : undefined;
   bindRoom();
   if (ph?.kind === "playing" && state.room) {
     bindPlay(ui, state.room, state.playerId, (m) => state.conn?.send(m), () => render(true));
@@ -592,6 +600,11 @@ function render(force = false) {
 
 /** 画面を作り直した後: 遊び方のボタンをつなぎ、開いていれば重ね直す */
 function afterRender() {
+  const phase = state.room?.phase.kind;
+  setScene(phase === "playing" ? "clue" : phase === "lobby" ? "cloud" : "palette");
+  if (state.screen === "room" && phase !== "playing") {
+    ui.querySelector(".room")?.insertAdjacentHTML("beforeend", menuButton);
+  }
   bindAtelier(ui, (avatar) => {
     if (state.screen === "title") {
       // 名前欄や招待ボタンを作り直さない。
@@ -627,5 +640,7 @@ document.addEventListener("click", (ev) => {
   }
 }, true);
 setupLayout();
+setupAudio();
+setupMenu(() => setHowto(true), () => setHowto(false));
 render();
 void checkForUpdate();

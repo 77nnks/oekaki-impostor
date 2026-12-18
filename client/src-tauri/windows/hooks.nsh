@@ -53,7 +53,14 @@
   km_moved:
 !macroend
 
+!macro NSIS_HOOK_POSTINSTALL
+  FileOpen $R8 "$INSTDIR\.oekaki-installed" w
+  FileWrite $R8 "installed"
+  FileClose $R8
+!macroend
+
 !macro NSIS_HOOK_POSTUNINSTALL
+  Delete "$INSTDIR\.oekaki-installed"
   Delete "$INSTDIR\${MAINBINARYNAME}.exe.old"
   Delete "$INSTDIR\${MAINBINARYNAME}.exe.old2"
   RMDir "$INSTDIR"

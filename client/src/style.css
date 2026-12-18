@@ -32,7 +32,6 @@ input { font: inherit; padding: 0.4em 0.6em; border-radius: 8px; border: 2px sol
 .scores { list-style: none; padding: 0; min-width: 20em; }
 .score-row { padding: 0.4em; border-bottom: 1px solid #eee; }
 .score-row.me { font-weight: bold; }
-.update-bar { position: fixed; top: 0; left: 0; right: 0; display: flex; gap: 1em; align-items: center; justify-content: center; padding: 0.6em; background: #fff3c4; border-bottom: 2px solid #e6c34a; z-index: 10; }
 
 /* --- 対戦中 --- */
 .room.playing { width: 100vw; min-height: 100vh; box-sizing: border-box; padding: 18px 32px; gap: 12px; align-items: stretch; text-align: left; background: #fff8ee; }

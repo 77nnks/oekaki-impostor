@@ -14,8 +14,9 @@ async function newPhone(browser, errs, label) {
   return p;
 }
 
-/** 横にはみ出していないか(スマホで横スクロールが出ると遊びにくい) */
-const noOverflow = (p) => p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+/** ページ全体がスクロールなしで収まるか */
+const noOverflow = (p) => p.evaluate(() =>
+  document.documentElement.scrollWidth <= innerWidth + 1 && document.documentElement.scrollHeight <= innerHeight + 1);
 
 export async function run() {
   const browser = await openBrowser();
@@ -35,7 +36,7 @@ export async function run() {
     const phone = await newPhone(browser, errs, "phone");
     await phone.goto(`${URL}?room=${code}`);
     check(await phone.evaluate(() => document.documentElement.classList.contains("mobile")), "スマホの大きさではスマホ用の並びになる");
-    check(await noOverflow(phone), "タイトルが横にはみ出さない");
+    check(await noOverflow(phone), "タイトルが画面内に収まる");
     await phone.waitForSelector(".join-invite");
     check((await phone.textContent(".join-invite")).includes(code), "招待リンクで開くと部屋コードつきの参加ボタンが出る");
     await phone.waitForFunction(() => document.querySelector(".masthead").getAnimations().length === 0);
@@ -46,7 +47,7 @@ export async function run() {
     await host.waitForFunction(() => document.querySelectorAll(".lobby .player").length === 2);
     check(true, "招待リンクから部屋に入れる");
     check(!(await phone.evaluate(() => location.search.includes("room="))), "入ったあとはアドレスから部屋コードが消える");
-    check(await noOverflow(phone), "待合室が横にはみ出さない");
+    check(await noOverflow(phone), "待合室が画面内に収まる");
     await shot(phone, "02-lobby");
     await phone.context().close();
     await host.context().close();
@@ -57,12 +58,13 @@ export async function run() {
     await p.tap(".open-practice");
     await p.tap(".practice canvas");
     check(await p.isEnabled(".practice .next"), "練習の絵にタッチで加筆できる");
-    check(await p.locator(".practice").evaluate((el) => el.scrollWidth <= el.clientWidth), "練習が横にはみ出さない");
+    check(await p.locator(".practice").evaluate((el) => el.scrollWidth <= el.clientWidth), "練習が画面内に収まる");
     await shot(p, "practice");
     await p.tap(".practice .dismiss");
     await p.fill(".name", "スマホ");
     await p.click(".to-solo");
     // 端末の描画速度によっては2秒ではタッチ操作が間に合わないため、公開は通常の最短設定で確認する。
+    await p.tap(".turn-page");
     await p.selectOption('[data-k="revealSec"]', "10");
     await p.waitForSelector('[data-k="revealSec"] option[value="10"][selected]', { state: "attached" });
     await p.click(".start");
@@ -75,13 +77,13 @@ export async function run() {
     check(leave.y + leave.height <= members.y, "操作ボタンと得点が別の段に並ぶ");
     const tools = await p.locator(".tools").boundingBox();
     check(tools.y >= canvas.y + canvas.height - 1, "描く道具は絵の下に並ぶ");
-    check(await noOverflow(p), "対戦中の画面が横にはみ出さない");
+    check(await noOverflow(p), "対戦中の操作が画面内に収まる");
     await drawLine(p);
     await p.waitForFunction(() => Number(document.querySelector(".drawn-points")?.textContent) > 0);
     check(true, "スマホの画面でも描ける");
     await shot(p, "03-draw");
     await p.waitForSelector(".skip-answer", { timeout: 20000 });
-    check(await noOverflow(p), "答え合わせと比較ボタンが横にはみ出さない");
+    check(await noOverflow(p), "答え合わせと比較ボタンが画面内に収まる");
     await p.tap('[data-view="original"]');
     await p.waitForSelector('[data-view="original"][aria-pressed="true"]');
     await shot(p, "03b-answer");
@@ -96,11 +98,12 @@ export async function run() {
     await p.waitForSelector(".playing.finder.step-reveal");
     await shot(p, "04-reveal");
     await p.waitForSelector(".finale", { timeout: 40000 });
-    check(await noOverflow(p), "結果が横にはみ出さない");
+    check(await noOverflow(p), "結果が画面内に収まる");
     await shot(p, "05-finale");
+    await p.tap(".turn-page");
     await p.tap(".open-gallery");
     await p.waitForSelector(".save-png:enabled");
-    check(await noOverflow(p), "スマホでアルバムが横にはみ出さない");
+    check(await noOverflow(p), "スマホでアルバムが画面内に収まる");
     await shot(p, "06-gallery");
     await p.tap(".close-gallery");
     await p.tap(".open-records");

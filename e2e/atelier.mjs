@@ -50,6 +50,9 @@ export async function run() {
     await p.click(".open-atelier");
     check((await p.textContent(".balance")).includes("400"), "ポイントと装備を再読み込み後も保持");
     await p.click('[data-slot="hat"]');
+    await p.click('.atelier .pager button:first-child');
+    check(await p.isVisible('[data-item="beret"]'), "一覧を前のページに戻せる");
+    await p.click('.atelier .pager button:last-child');
     check(await p.isVisible('[data-item="bow"].owned'), "交換した装備を保持");
     await shot(p,"03-mobile");
     for (const width of [320, 375, 768, 1024]) {

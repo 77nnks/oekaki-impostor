@@ -6,6 +6,7 @@ const paint = '<path d="M19 24Q39 1 44 4T26 31Z" fill="#ec7654"/><path d="m19 21
 const lens = '<path d="M25 29 39 44Q45 46 45 39L30 25Z" fill="#e48356"/><circle cx="19.5" cy="19.5" r="16" fill="#ffc750"/><circle cx="19.5" cy="19.5" r="11" fill="#b5e6ea"/><path d="M13 19q1-5 6-6" stroke="white" stroke-width="3.4"/>';
 const speaker = '<path d="M5 17h9L26 7v34L14 31H5Z" fill="#ffcf68"/>';
 const icons = {
+  gear: '<path d="M20 4h8l1 5 5 2 5-2 5 7-4 4 1 6 4 3-3 8-6-1-5 4-1 5H18l-1-5-5-4-6 1-3-8 4-3 1-6-4-4 5-7 5 2 5-2Z" fill="#58bfad"/><circle cx="24" cy="24" r="8" fill="#fff4ca"/>',
   book, pencil, star, paint, lens,
   palette: '<path d="M6 35C-7 11 27-6 41 12c6 8 1 14-5 14s-10 3-7 8C35 46 14 47 6 35Z" fill="#ffe09d"/><g stroke-width="1.6"><circle cx="14" cy="16" r="4" fill="#f27054"/><circle cx="25" cy="12" r="4" fill="#ffbe34"/><circle cx="35" cy="17" r="4" fill="#349da4"/><circle cx="10" cy="27" r="4" fill="#8bb869"/><ellipse cx="19" cy="35" rx="4" ry="3.2" fill="#fff8e8"/></g>',
   trophy: '<path d="M11 11H3q0 14 14 14m20-14h8q0 14-14 14" fill="none" stroke-width="4"/><path d="M10 7h28q-1 19-11 22v7h7v6H14v-6h7v-7Q11 26 10 7Z" fill="#ffc857"/><path d="M9 6h30v5H9Zm4 31h22v6H13Z" fill="#ffdf86"/><g transform="translate(13 9) scale(.45)">'+star+'</g>',
