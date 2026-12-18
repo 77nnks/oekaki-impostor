@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ServerMsg, Stroke } from "../../shared/src/protocol";
-import { DEFAULT_RULES, FAST_RULES, Game, MAX_PLAYERS, type GameIO } from "../src/game/game";
+import { DEFAULT_RULES, FAST_RULES, Game, MAX_PLAYERS, MAX_WATCHERS, type GameIO } from "../src/game/game";
 import { startSolo } from "../src/game/solo";
 import { seededRng } from "../src/game/rng";
 
@@ -100,11 +100,12 @@ describe("部屋の進行", () => {
     expect(g.phaseKind).toBe("lobby");
   });
 
-  it(`${MAX_PLAYERS}人を超えると断る。始まった部屋には新しく入れない`, () => {
+  it(`${MAX_PLAYERS}人を超えると断る。始まった部屋には観戦として入る`, () => {
     const g = new Game("ABCD", fakeIO().io);
     const ids = Array.from({ length: MAX_PLAYERS }, (_, i) => g.join(`p${i}`) as string);
     expect(g.join("あふれ")).toHaveProperty("error");
     g.handle(ids[0], { t: "start" });
+    for (let i = 0; i < MAX_WATCHERS; i++) expect(typeof g.join(`見${i}`)).toBe("string");
     expect(g.join("おそい")).toHaveProperty("error");
   });
 
@@ -392,5 +393,44 @@ describe("スタンプ", () => {
     expect((f.last(a, "stamp") as { stamp: number }).stamp).toBe(1);
     g.handle(b, { t: "stamp", stamp: 2 });
     expect((f.last(a, "stamp") as { stamp: number }).stamp).toBe(2);
+  });
+});
+
+describe("観戦", () => {
+  it("始まった部屋に入ると観戦になり、公開の線・判定・結果は届くが指摘はできない。待合室に戻ると参加者になる", () => {
+    const { f, g, a, b } = twoPlayers(FAST_RULES);
+    const w = g.join("見物") as string;
+    const room = () => {
+      const m = f.last(w, "room");
+      return m?.t === "room" ? m : null;
+    };
+    expect(room()?.watchers.map((x) => x.name)).toEqual(["見物"]);
+    expect(room()?.players.map((x) => x.id)).toEqual([a, b]);
+    f.advance(FAST_RULES.memorizeMs);
+    g.handle(a, { t: "stroke", stroke: line(10, 10, 300, 10) });
+    expect(f.last(w, "strokes")).toBeUndefined(); // 加筆中は見せない
+    f.advance(FAST_RULES.drawMs);
+    expect(f.last(w, "strokes")).toBeTruthy();
+    g.handle(w, { t: "tap", x: 100, y: 10 });
+    g.handle(w, { t: "stamp", stamp: 0 });
+    expect(f.last(b, "stamp")).toBeTruthy(); // スタンプは送れる
+    f.advance(FAST_RULES.revealMs);
+    const j = f.last(w, "judge");
+    expect(j?.t === "judge" && j.result.finds.some((x) => x.playerId === w)).toBe(false);
+    f.advance(60_000);
+    expect(g.phaseKind).toBe("finale");
+    expect(f.last(w, "finale")).toBeTruthy();
+    g.handle(a, { t: "rematch" });
+    expect(room()?.players.map((x) => x.name)).toEqual(["描く人", "見る人", "見物"]);
+    expect(room()?.watchers).toEqual([]);
+  });
+
+  it("観戦中に抜けると一覧から消え、同じIDなら観戦に戻れる", () => {
+    const { f, g, a } = twoPlayers(FAST_RULES);
+    const w = g.join("見物") as string;
+    expect(g.join("見物", w)).toBe(w);
+    g.leave(w);
+    const m = f.last(a, "room");
+    expect(m?.t === "room" && m.watchers.length).toBe(0);
   });
 });

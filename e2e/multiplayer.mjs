@@ -10,6 +10,7 @@ export async function run() {
     const A = await newPlayer(browser, errs, "A");
     const B = await newPlayer(browser, errs, "B");
     const C = await newPlayer(browser, errs, "C");
+    const D = await newPlayer(browser, errs, "D");
     for (const p of [A, B, C]) await p.goto(URL);
     await A.fill(".name", "えかきA");
     await A.click(".to-online");
@@ -60,16 +61,29 @@ export async function run() {
     check((await C.textContent(".cyc-chip.found")).includes("見破られ"), "答え合わせで見破られた回が分かる");
     check((await C.$(".replay")) !== null, "答え合わせに描いた順の再生ボタンが出る");
     await shot(C, "04-answer");
+    // 始まった部屋に D が観戦として入る
+    await D.goto(URL);
+    await D.fill(".name", "みるだけD");
+    await D.click(".to-online");
+    await D.fill(".code", code);
+    await D.click(".join");
+    await D.waitForSelector(".playing .role.watch");
+    check((await D.$(".tap-confirm")) === null, "始まった部屋には観戦として入り、指摘はできない");
+    await A.waitForSelector(".chip.watch");
+    check(true, "ほかの人に観戦中の人数が見える");
+    await shot(D, "04b-watch");
     // 2ラウンド目: B が描く
     await B.waitForSelector(".playing.drawer", { timeout: 20000 });
     await A.waitForSelector(".playing.finder");
     check(true, "次のラウンドで描く人が入れ替わる");
-    for (const p of [A, B, C]) await p.waitForSelector(".finale", { timeout: 60000 });
-    check((await A.$$(".score-row")).length === 3, "結果に3人が並ぶ");
+    for (const p of [A, B, C, D]) await p.waitForSelector(".finale", { timeout: 60000 });
+    check((await A.$$(".score-row")).length === 3, "結果に3人が並ぶ(観戦の人は入らない)");
     await shot(A, "05-finale");
     await A.click(".rematch");
-    for (const p of [A, B, C]) await p.waitForSelector(".lobby");
+    for (const p of [A, B, C, D]) await p.waitForSelector(".lobby");
     check(true, "部屋主が待合室に戻せる");
+    await A.waitForFunction(() => document.querySelectorAll(".player").length === 4);
+    check((await D.$(".player.me")) !== null, "観戦していた人は待合室で参加者になる");
     check(errs.length === 0, `画面のエラーなし ${errs.join(" / ")}`);
   } finally {
     await browser.close();

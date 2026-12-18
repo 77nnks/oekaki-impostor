@@ -61,6 +61,8 @@ export const FAST_RULES: Rules = {
 };
 
 export const MAX_PLAYERS = 4;
+/** 観戦できる人数 */
+export const MAX_WATCHERS = 4;
 export const MIN_PLAYERS = 2;
 
 interface Player {
@@ -100,6 +102,8 @@ export class Game {
   private lastStamp = new Map<string, number>();
   private lastAnswer: RoundAnswer | null = null;
   private order: string[] = []; // 描く人の順番
+  /** 観戦中の人(始まった部屋に入った人。待合室に戻ると空きがあれば参加者になる) */
+  private watchers: { id: string; name: string }[] = [];
   private usedArt = new Set<string>();
 
   constructor(
@@ -119,9 +123,22 @@ export class Game {
       this.broadcastRoom();
       return known.id;
     }
+    const clean = name.trim().slice(0, 12) || "えかき";
+    const watcher = playerId ? this.watchers.find((w) => w.id === playerId) : undefined;
+    if (watcher) {
+      this.broadcastRoom();
+      return watcher.id;
+    }
+    if (this.phase.kind !== "lobby" && !cpu) {
+      // 始まった部屋には観戦として入り、次の試合から参加する
+      if (this.watchers.length >= MAX_WATCHERS) return { error: "この部屋は観戦の人数もいっぱいです" };
+      const w = { id: this.io.newId(), name: clean };
+      this.watchers.push(w);
+      this.broadcastRoom();
+      return w.id;
+    }
     if (this.phase.kind !== "lobby") return { error: "この部屋はもう始まっています" };
     if (this.players.length >= MAX_PLAYERS) return { error: `この部屋は満員です(${MAX_PLAYERS}人まで)` };
-    const clean = name.trim().slice(0, 12) || "えかき";
     const p: Player = { id: this.io.newId(), name: clean, connected: true, score: 0, cpu, drawPoints: 0, findPoints: 0, hits: 0 };
     this.players.push(p);
     this.broadcastRoom();
@@ -129,16 +146,36 @@ export class Game {
   }
 
   leave(playerId: string) {
+    if (this.watchers.some((w) => w.id === playerId)) {
+      this.watchers = this.watchers.filter((w) => w.id !== playerId);
+      this.broadcastRoom();
+      return;
+    }
     const p = this.players.find((x) => x.id === playerId);
     if (!p) return;
-    if (this.phase.kind === "lobby") this.players = this.players.filter((x) => x !== p);
-    else p.connected = false;
+    if (this.phase.kind === "lobby") {
+      this.players = this.players.filter((x) => x !== p);
+      this.promoteWatchers();
+    } else p.connected = false;
     this.broadcastRoom();
+  }
+
+  /** 待合室で空きがあれば、観戦中の人を参加者にする(来た順) */
+  private promoteWatchers() {
+    while (this.watchers.length && this.players.length < MAX_PLAYERS) {
+      const w = this.watchers.shift()!;
+      this.players.push({ id: w.id, name: w.name, connected: true, score: 0, cpu: false, drawPoints: 0, findPoints: 0, hits: 0 });
+    }
+  }
+
+  /** 画面を持つ人(CPUを除く参加者と、観戦中の人)の ID */
+  private audience(): string[] {
+    return [...this.players.filter((p) => !p.cpu).map((p) => p.id), ...this.watchers.map((w) => w.id)];
   }
 
   /** 再接続した人に、今の状態を送り直す */
   resendState(playerId: string) {
-    const p = this.players.find((x) => x.id === playerId);
+    const p = this.players.find((x) => x.id === playerId) ?? this.watchers.find((w) => w.id === playerId);
     if (!p) return;
     this.io.send(p.id, { t: "welcome", playerId: p.id, roomCode: this.code });
     this.io.send(p.id, this.roomMsg());
@@ -157,9 +194,13 @@ export class Game {
   }
 
   handle(playerId: string, msg: ClientMsg) {
+    const r = this.round;
+    if (msg.t === "stamp" && this.watchers.some((w) => w.id === playerId)) {
+      this.stamp(playerId, msg.stamp); // 観戦中の人もスタンプは送れる
+      return;
+    }
     const p = this.players.find((x) => x.id === playerId);
     if (!p) return;
-    const r = this.round;
     switch (msg.t) {
       case "start":
         if (this.phase.kind === "lobby" && this.host()?.id === p.id && this.players.length >= this.minPlayers) this.start();
@@ -196,17 +237,21 @@ export class Game {
         else return;
         this.markActed(r, p.id);
         return;
-      case "stamp": {
-        // 公開・判定・答え合わせの間だけ。連打は間隔をあけさせる
-        if (!r || (r.info.step !== "reveal" && r.info.step !== "judge" && r.info.step !== "roundEnd")) return;
-        if (!Number.isInteger(msg.stamp) || msg.stamp < 0 || msg.stamp >= STAMPS.length) return;
-        const now = this.io.now();
-        if (now - (this.lastStamp.get(p.id) ?? -Infinity) < STAMP_INTERVAL_MS) return;
-        this.lastStamp.set(p.id, now);
-        for (const q of this.players) if (!q.cpu) this.io.send(q.id, { t: "stamp", from: p.id, stamp: msg.stamp });
+      case "stamp":
+        this.stamp(p.id, msg.stamp);
         return;
-      }
     }
+  }
+
+  /** スタンプ: 公開・判定・答え合わせの間だけ。連打は間隔をあけさせる */
+  private stamp(from: string, stamp: number) {
+    const r = this.round;
+    if (!r || (r.info.step !== "reveal" && r.info.step !== "judge" && r.info.step !== "roundEnd")) return;
+    if (!Number.isInteger(stamp) || stamp < 0 || stamp >= STAMPS.length) return;
+    const now = this.io.now();
+    if (now - (this.lastStamp.get(from) ?? -Infinity) < STAMP_INTERVAL_MS) return;
+    this.lastStamp.set(from, now);
+    for (const id of this.audience()) this.io.send(id, { t: "stamp", from, stamp });
   }
 
   // --- 進行 ---
@@ -272,7 +317,7 @@ export class Game {
     r.info.acted = [];
     this.setStep("reveal", this.rules.revealMs, () => this.judge());
     const strokes = this.strokesMsg(r);
-    for (const p of this.players) this.io.send(p.id, strokes);
+    for (const id of this.audience()) this.io.send(id, strokes);
     for (const p of this.players) {
       if (p.cpu && p.id !== r.info.drawerId) {
         r.taps.set(p.id, cpuFind(this.io.rng, r.grid, r.info.cycle, r.found, this.rules.cpuLevel));
@@ -319,7 +364,7 @@ export class Game {
       forfeitedCycles: newlyFound.sort((a, b) => a - b),
     };
     this.setStep("judge", this.rules.judgeMs, () => this.afterJudge());
-    for (const p of this.players) this.io.send(p.id, { t: "judge", result: this.lastJudge });
+    for (const id of this.audience()) this.io.send(id, { t: "judge", result: this.lastJudge });
   }
 
   private afterJudge() {
@@ -344,7 +389,7 @@ export class Game {
       if (r.info.round + 1 < r.info.rounds) this.startRound(r.info.round + 1);
       else this.finish();
     });
-    for (const p of this.players) this.io.send(p.id, { t: "answer", answer: this.lastAnswer });
+    for (const id of this.audience()) this.io.send(id, { t: "answer", answer: this.lastAnswer });
   }
 
   private markActed(r: RoundState, playerId: string) {
@@ -410,7 +455,7 @@ export class Game {
       .map((p) => ({ playerId: p.id, name: p.name, score: p.score, drawPoints: p.drawPoints, findPoints: p.findPoints, hits: p.hits }));
     this.finale = { scores };
     this.broadcastRoom();
-    for (const p of this.players) this.io.send(p.id, { t: "finale", result: this.finale });
+    for (const id of this.audience()) this.io.send(id, { t: "finale", result: this.finale });
   }
 
   private backToLobby() {
@@ -419,6 +464,7 @@ export class Game {
     this.phase = { kind: "lobby" };
     this.finale = null;
     this.players = this.players.filter((p) => p.connected);
+    this.promoteWatchers();
     this.broadcastRoom();
   }
 
@@ -446,12 +492,12 @@ export class Game {
       isHost: p === host,
       score: p.score,
     }));
-    return { t: "room", players, phase: this.phase, serverTime: this.io.now(), settings: this.settings() };
+    return { t: "room", players, watchers: this.watchers.map((w) => ({ id: w.id, name: w.name })), phase: this.phase, serverTime: this.io.now(), settings: this.settings() };
   }
 
   private broadcastRoom() {
     const msg = this.roomMsg();
-    for (const p of this.players) if (!p.cpu) this.io.send(p.id, msg);
+    for (const id of this.audience()) this.io.send(id, msg);
   }
 
   /** テスト用 */

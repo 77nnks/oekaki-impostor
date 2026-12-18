@@ -211,6 +211,11 @@ button.link { border: none; background: none; color: #2a7f74; text-decoration: u
 .keys-hint { margin: 2px 0 6px; font-size: 0.75rem; color: var(--muted); }
 .stage canvas.drawable { cursor: none; }
 
+/* 観戦 */
+.role.watch { background: #5b6b78; color: #fff; }
+.chip.watch { opacity: 0.85; }
+.watchers, .watch-note { color: var(--muted); font-size: 0.9rem; }
+
 /* スタンプ */
 .stamp-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 .stamp-bar .stamp { font-size: 0.9rem; padding: 0.3em 0.8em; border-radius: 999px; border-color: #c9d3da; }
