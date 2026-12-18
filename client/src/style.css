@@ -210,6 +210,9 @@ button.link { border: none; background: none; color: #2a7f74; text-decoration: u
 @keyframes hurry { 50% { transform: scale(1.08); } }
 .keys-hint { margin: 2px 0 6px; font-size: 0.75rem; color: var(--muted); }
 .stage canvas.drawable { cursor: none; }
+.memo-card { margin-top: 10px; }
+.memo-card h3 { display: flex; justify-content: space-between; align-items: baseline; }
+.memo-num { font-size: 0.85rem; color: #b7850f; }
 
 /* 観戦 */
 .role.watch { background: #5b6b78; color: #fff; }
