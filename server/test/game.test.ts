@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { ART } from "../../shared/src/art";
+import { awardsFor, emptyStats } from "../src/game/awards";
 import type { ServerMsg, Stroke } from "../../shared/src/protocol";
 import { DEFAULT_RULES, FAST_RULES, Game, MAX_PLAYERS, MAX_WATCHERS, type GameIO } from "../src/game/game";
 import { startSolo } from "../src/game/solo";
@@ -65,8 +67,8 @@ describe("部屋の進行", () => {
       const m = f.last(pid, "room");
       return m?.t === "room" ? m.settings : null;
     };
-    expect(settings(b)).toEqual({ memorizeSec: 15, drawSec: 20, revealSec: 15, cycles: 5, cpuLevel: 1 });
-    const want = { memorizeSec: 30, drawSec: 45, revealSec: 20, cycles: 3, cpuLevel: 1 };
+    expect(settings(b)).toEqual({ memorizeSec: 15, drawSec: 20, revealSec: 15, cycles: 5, quick: 0, cpuLevel: 1 });
+    const want = { memorizeSec: 30, drawSec: 45, revealSec: 20, cycles: 3, quick: 0, cpuLevel: 1 };
     g.handle(b, { t: "settings", settings: want });
     expect(settings(b)?.drawSec).toBe(20);
     g.handle(a, { t: "settings", settings: { ...want, drawSec: 7 } });
@@ -262,7 +264,7 @@ describe("1人モードのCPU", () => {
     f.advance(0);
     solo.send({ t: "start" });
     // 1ラウンド目は人が描く。2ラウンド目の最初の公開まで進める
-    f.advance(ROUND_MS(DEFAULT_RULES) + DEFAULT_RULES.memorizeMs + DEFAULT_RULES.drawMs + 1);
+    f.advance(ROUND_MS({ ...DEFAULT_RULES, revealMs: 2000 }) + DEFAULT_RULES.memorizeMs + 3000);
     const st = [...got].reverse().find((m) => m.t === "strokes");
     expect(st?.t === "strokes" && st.round === 1 && st.strokes.length).toBeGreaterThan(0);
     solo.stop();
@@ -285,7 +287,7 @@ describe("1人モードのCPU", () => {
     solo.send({ t: "stroke", stroke: { ...line(100, 100, 900, 100, palette[0]), size: 2 } });
     const firstPoints = drawn();
     expect(firstPoints).toBeGreaterThan(0);
-    f.advance(DEFAULT_RULES.drawMs + DEFAULT_RULES.revealMs + DEFAULT_RULES.judgeMs);
+    f.advance(DEFAULT_RULES.drawMs + 2000 + DEFAULT_RULES.judgeMs);
     // 2回目: 描いてから半分消す。前の回の線の上を消しても前の回は減らない
     solo.send({ t: "stroke", stroke: { ...line(100, 400, 900, 400, palette[0]), size: 2 } });
     const full = drawn();
@@ -314,7 +316,7 @@ describe("1人モードのCPU", () => {
     const first = [...got].reverse().find((m) => m.t === "strokes");
     if (first?.t !== "strokes") throw new Error("線が届いていません");
     first.strokes.push(line(1, 1, 2, 2, palette[0])); // 手元で書き換える
-    f.advance(DEFAULT_RULES.revealMs + DEFAULT_RULES.judgeMs + DEFAULT_RULES.drawMs);
+    f.advance(2000 + DEFAULT_RULES.judgeMs + DEFAULT_RULES.drawMs);
     const second = [...got].reverse().find((m) => m.t === "strokes");
     expect(second?.t === "strokes" && second.strokes.length).toBe(1);
     solo.stop();
@@ -347,6 +349,11 @@ describe("答え合わせと結果の内訳", () => {
     if (ans?.t !== "answer") throw new Error("答え合わせが届いていません");
     expect(ans.answer.strokes.map((s) => s.cycle)).toEqual([0]);
     expect(ans.answer.cycles[0].found).toBe(true);
+    expect(ans.answer.judges).toHaveLength(DEFAULT_RULES.cycles);
+    expect(ans.answer.judges[0].finds[0].tap).toEqual({ x: 400, y: 200 });
+    const watcher = g.join("途中観戦") as string;
+    g.resendState(watcher);
+    expect(f.last(watcher, "answer")).toEqual(ans);
     expect(ans.answer.deltas.find((d) => d.playerId === b)?.delta).toBe(DEFAULT_RULES.findPoints);
     f.advance(DEFAULT_RULES.roundEndMs);
     expect(g.drawerId).toBe(b);
@@ -368,6 +375,13 @@ describe("答え合わせと結果の内訳", () => {
     expect(sb.findPoints).toBe(-FAST_RULES.missPenalty);
     expect(sb.hits).toBe(0);
     expect(sa.score).toBe(sa.drawPoints + sa.findPoints);
+    expect(sa.awards).toEqual(["完全犯罪", "大胆な画家", "ステルスマスター", "一攫千金"]);
+    expect(sb.awards).toEqual([]);
+    g.handle(a, { t: "rematch" });
+    g.handle(a, { t: "start" });
+    f.advance(ROUND_MS(FAST_RULES) * 2);
+    const again = f.last(a, "finale");
+    expect(again?.t === "finale" && again.result.scores.every((s) => !s.awards.length)).toBe(true);
   });
 });
 
@@ -457,5 +471,105 @@ describe("観戦", () => {
     expect(room()?.watchers.map((x) => x.id)).toEqual([w]);
     g.leave(ids[3]); // 1人抜けると
     expect(room()?.players.map((x) => x.id)).toContain(w);
+  });
+});
+
+describe("進行設定と再戦", () => {
+  it("時間制では描き終わりや全員の回答で早送りしない", () => {
+    const { f, g, a, b } = twoPlayers();
+    const room = f.last(a, "room");
+    expect(room?.t === "room" && room.matchSeconds).toBe(440);
+    f.advance(DEFAULT_RULES.memorizeMs);
+    g.handle(a, { t: "finishDraw", round: 0, cycle: 0 });
+    expect(g.step).toBe("draw");
+    f.advance(DEFAULT_RULES.drawMs);
+    g.handle(b, { t: "pass" });
+    expect(g.step).toBe("reveal");
+  });
+
+  it("描き手だけが公開でき、観戦者を除く全員の回答で一度だけ判定する", () => {
+    const f = fakeIO();
+    const g = new Game("ABCD", f.io);
+    const a = g.join("あ") as string;
+    const b = g.join("い") as string;
+    const c = g.join("う") as string;
+    g.handle(a, { t: "settings", settings: { quick: 1 } });
+    g.handle(a, { t: "start" });
+    const d = g.join("観戦") as string;
+    f.advance(DEFAULT_RULES.memorizeMs);
+    const done = { t: "finishDraw", round: 0, cycle: 0 } as const;
+    g.handle(b, done);
+    g.handle(d, done);
+    expect(g.step).toBe("draw");
+    g.handle(a, done);
+    expect(g.step).toBe("reveal");
+    g.handle(b, { t: "tap", x: 5, y: 5 });
+    g.handle(b, { t: "pass" });
+    g.handle(d, { t: "pass" });
+    expect(g.step).toBe("reveal");
+    g.handle(c, { t: "pass" });
+    expect(g.step).toBe("judge");
+    expect(g.scoreOf(b)).toBe(-10);
+    f.advance(DEFAULT_RULES.judgeMs);
+    g.handle(a, done); // 前の回の遅延メッセージ
+    f.advance(DEFAULT_RULES.revealMs);
+    expect(g.step).toBe("draw");
+    expect(g.scoreOf(b)).toBe(-10);
+  });
+
+  it("1人モードで答え合わせを飛ばしても、前のタイマーが次のラウンドに干渉しない", () => {
+    const f = fakeIO();
+    const g = new Game("SOLO", f.io, { ...DEFAULT_RULES, cycles: 1, quick: 1 });
+    const a = g.join("ひとり") as string;
+    g.join("CPU", undefined, true);
+    g.handle(a, { t: "start" });
+    const room = f.last(a, "room");
+    expect(room?.t === "room" && room.matchSeconds).toBe(98);
+    f.advance(15000 + 20000 + 2000 + 4000);
+    expect(g.step).toBe("roundEnd");
+    g.handle(a, { t: "skipAnswer", round: 0 });
+    f.advance(15000 + 2999);
+    expect(g.step).toBe("draw");
+    f.advance(1);
+    expect(g.step).toBe("reveal");
+    g.handle(a, { t: "pass" });
+    f.advance(4000);
+    g.handle(a, { t: "skipAnswer", round: 0 });
+    expect(g.step).toBe("roundEnd");
+    g.handle(a, { t: "skipAnswer", round: 1 });
+    expect(g.phaseKind).toBe("finale");
+    f.advance(10000);
+    expect(g.phaseKind).toBe("finale");
+  });
+
+  it("再戦しても全種類を使い切るまで同じ絵は出ず、周回の境目も試合内では重複しない", () => {
+    const f = fakeIO();
+    const g = new Game("ABCD", { ...f.io, rng: () => 0 }, FAST_RULES);
+    const a = g.join("あ") as string;
+    for (const name of ["い", "う", "え"]) g.join(name);
+    const ids: string[] = [];
+    while (ids.length < ART.length * 2) {
+      g.handle(a, { t: "start" });
+      for (let i = 0; i < 4; i++) {
+        const msg = f.last(a, "room");
+        if (msg?.t !== "room" || msg.phase.kind !== "playing") throw new Error("ラウンドが開始していません");
+        ids.push(msg.phase.artId);
+        f.advance(ROUND_MS(FAST_RULES));
+      }
+      expect(new Set(ids.slice(-4)).size).toBe(4);
+      g.handle(a, { t: "rematch" });
+    }
+    expect(new Set(ids.slice(0, ART.length)).size).toBe(ART.length);
+    expect(new Set(ids.slice(ART.length, ART.length * 2)).size).toBe(ART.length);
+  });
+
+  it("名探偵は同数全員、百発百中は3回以上指摘して全問正解した人だけ", () => {
+    const a = { ...emptyStats(), hits: 3, attempts: 3 };
+    const b = { ...a, attempts: 4 };
+    const c = { ...a, hits: 2, attempts: 2 };
+    const all = [a, b, c];
+    expect(awardsFor(a, all)).toEqual(["名探偵", "百発百中"]);
+    expect(awardsFor(b, all)).toEqual(["名探偵"]);
+    expect(awardsFor(c, all)).toEqual([]);
   });
 });

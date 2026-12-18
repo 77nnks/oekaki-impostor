@@ -40,12 +40,12 @@ export function check(cond, msg) {
 }
 
 /** 描く番: 絵の上をなぞって線を1本描く(位置は絵の幅・高さに対する割合) */
-export async function drawLine(p, from = [0.3, 0.4], to = [0.6, 0.5]) {
+export async function drawLine(p, from = [0.3, 0.4], to = [0.6, 0.5], steps = 12) {
   const box = await p.locator("canvas.ink").boundingBox();
   await p.mouse.move(box.x + box.width * from[0], box.y + box.height * from[1]);
   await p.mouse.down();
-  for (let i = 1; i <= 12; i++) {
-    const t = i / 12;
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
     await p.mouse.move(box.x + box.width * (from[0] + (to[0] - from[0]) * t), box.y + box.height * (from[1] + (to[1] - from[1]) * t));
   }
   await p.mouse.up();

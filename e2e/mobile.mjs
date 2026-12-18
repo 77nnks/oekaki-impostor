@@ -1,6 +1,6 @@
 // スマホ用の画面: スマホの大きさで開き、招待リンクから部屋に入る・1人モードで描く・見つけるまでを確かめる。
 import { devices } from "playwright";
-import { openBrowser, newPlayer, shooter, check, drawLine, tapAt, URL } from "./lib.mjs";
+import { openBrowser, newPlayer, shooter, check, drawLine, URL } from "./lib.mjs";
 
 const PHONE = devices["Pixel 7"];
 
@@ -55,6 +55,9 @@ export async function run() {
     await p.goto(`${URL}?fast=1`);
     await p.fill(".name", "スマホ");
     await p.click(".to-solo");
+    // 端末の描画速度によっては2秒ではタッチ操作が間に合わないため、公開は通常の最短設定で確認する。
+    await p.selectOption('[data-k="revealSec"]', "10");
+    await p.waitForSelector('[data-k="revealSec"] option[value="10"][selected]', { state: "attached" });
     await p.click(".start");
     await p.waitForSelector(".playing.drawer.step-draw");
     const width = await p.evaluate(() => window.innerWidth);
@@ -67,15 +70,29 @@ export async function run() {
     await p.waitForFunction(() => Number(document.querySelector(".drawn-points")?.textContent) > 0);
     check(true, "スマホの画面でも描ける");
     await shot(p, "03-draw");
+    await p.waitForSelector(".skip-answer", { timeout: 20000 });
+    check(await noOverflow(p), "答え合わせと比較ボタンが横にはみ出さない");
+    await p.tap('[data-view="original"]');
+    await p.waitForSelector('[data-view="original"][aria-pressed="true"]');
+    await shot(p, "03b-answer");
+    await p.tap(".skip-answer");
     // 2ラウンド目: 見つける番
     await p.waitForSelector(".playing.finder.step-reveal", { timeout: 30000 });
-    await shot(p, "04-reveal");
-    await tapAt(p);
-    await p.waitForSelector(".playing.finder.step-reveal .acted, .playing.finder.step-judge");
+    // 最初はタッチ操作で指摘し、画面の保存は次の公開で行う。
+    await p.tap("canvas.ink.tappable");
+    await p.tap(".tap-confirm:enabled");
+    await p.waitForSelector(".playing.finder.step-judge .judge-title");
     check(true, "スマホの画面でも指摘できる");
+    await p.waitForSelector(".playing.finder.step-reveal");
+    await shot(p, "04-reveal");
     await p.waitForSelector(".finale", { timeout: 40000 });
     check(await noOverflow(p), "結果が横にはみ出さない");
     await shot(p, "05-finale");
+    await p.tap(".open-gallery");
+    await p.waitForSelector(".save-png:enabled");
+    check(await noOverflow(p), "スマホでアルバムが横にはみ出さない");
+    await shot(p, "06-gallery");
+    await p.tap(".close-gallery");
 
     if (errs.length) throw new Error(`画面のエラー:\n${errs.join("\n")}`);
     check(true, "画面のエラーなし");

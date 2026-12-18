@@ -3,8 +3,9 @@
 // PC とスマホで共通。スマホ用の並びは layout.ts が <html> に付ける .mobile で切り替える(ゲームの中身と通信は共通)。
 import "./style.css";
 import type { ClientMsg, FinaleResult, GameSettings, ServerMsg } from "../../shared/src/protocol";
-import { SETTING_CHOICES } from "../../shared/src/protocol";
+import { DEFAULT_SETTINGS, SETTING_CHOICES } from "../../shared/src/protocol";
 import { APP_BUILD, IS_APP, Connection, createRoom, forgetLastRoom, getServerUrl, inviteUrl, lastRoom, prepareRejoin, setServerUrl } from "./net";
+import { clearGallery, galleryButton, openGallery, rememberAnswer } from "./gallery";
 import { setupLayout } from "./layout";
 import { startSolo } from "../../server/src/game/solo";
 import { DEFAULT_RULES, FAST_RULES } from "../../server/src/game/game";
@@ -195,8 +196,8 @@ function enterSolo(name: string) {
     },
     rng: Math.random,
     newId: () => `local-${++n}`,
-    // ?fast=1 で速い進行(自動テスト用)
-    rules: new URLSearchParams(location.search).has("fast") ? FAST_RULES : DEFAULT_RULES,
+    // ?fast=1 でも、再生と比較を確認する答え合わせだけは通常の時間を使う
+    rules: new URLSearchParams(location.search).has("fast") ? { ...FAST_RULES, roundEndMs: DEFAULT_RULES.roundEndMs } : DEFAULT_RULES,
   });
   state.conn = { send: solo.send, close: solo.stop };
   render();
@@ -215,6 +216,7 @@ function showConnStatus(st: "connecting" | "open" | "closed" | "lost") {
 }
 
 function leaveRoom(opts: { keepRejoin?: boolean } = {}) {
+  clearGallery();
   showConnStatus("open");
   state.conn?.close();
   state.conn = null;
@@ -238,6 +240,7 @@ function onMessage(msg: ServerMsg) {
       state.playerId = msg.playerId;
       return;
     case "room":
+      if (msg.phase.kind === "lobby") clearGallery();
       state.room = msg;
       state.clockOffset = msg.serverTime - Date.now();
       if (msg.phase.kind !== "finale") state.finale = null;
@@ -250,6 +253,7 @@ function onMessage(msg: ServerMsg) {
     case "drawn":
     case "judge":
     case "answer":
+      if (msg.t === "answer") rememberAnswer(state.room?.phase, msg.answer);
       if (onPlayMsg(msg)) return render(true);
       return renderSoft();
     case "stamp": {
@@ -286,14 +290,25 @@ const SETTING_LABELS: { [K in keyof GameSettings]: [string, string] } = {
   drawSec: ["加筆の時間", "秒"],
   revealSec: ["公開の時間", "秒"],
   cycles: ["加筆の回数", "回"],
+  quick: ["進行", ""],
   cpuLevel: ["CPUの強さ", ""],
 };
 const CPU_LEVEL_NAMES = ["かんたん", "ふつう", "むずかしい"];
 
 /** 選択肢の見せ方(CPUの強さだけは名前で出す) */
 function settingText(k: keyof GameSettings, v: number): string {
+  if (k === "quick") return v ? "完了したら進む" : "時間まで待つ";
   return k === "cpuLevel" ? (CPU_LEVEL_NAMES[v] ?? String(v)) : `${v}${SETTING_LABELS[k][1]}`;
 }
+
+// プリセットは時間と回数だけを変更し、進行方法とCPUの強さを保つ。
+const { memorizeSec, drawSec, revealSec, cycles } = DEFAULT_SETTINGS;
+const presets = [
+  { label: "サクッと", values: { memorizeSec: 10, drawSec: 15, revealSec: 10, cycles: 3 } },
+  { label: "スタンダード", values: { memorizeSec, drawSec, revealSec, cycles } },
+  { label: "はじめて", values: { memorizeSec: 30, drawSec: 30, revealSec: 30, cycles: 3 } },
+  { label: "じっくり", values: { memorizeSec: 30, drawSec: 45, revealSec: 30, cycles: 5 } },
+];
 
 /** 待合室の時間と回数。部屋主だけが変えられ、ほかの人には今の値が見える */
 function settingsHtml(room: Room, isHost: boolean): string {
@@ -310,10 +325,27 @@ function settingsHtml(room: Room, isHost: boolean): string {
       return `<label class="setting-row"><span>${label}</span>${value}</label>`;
     })
     .join("");
-  const roundSec = s.memorizeSec + s.cycles * (s.drawSec + s.revealSec + 4) + 10;
-  return `<div class="settings"><h4>${state.code === "1人" ? "時間・回数・CPUの強さ" : "時間と回数"}${isHost ? "" : "(部屋主が決めます)"}</h4>${rows}
-    <p class="sub">1ラウンド 約${Math.round(roundSec / 60 * 2) / 2}分 × 人数分</p></div>`;
+  const active = presets.findIndex(({ values }) => (Object.keys(values) as (keyof typeof values)[]).every((k) => values[k] === s[k]));
+  const buttons = presets.map(({ label }, i) =>
+    `<button data-preset="${i}" aria-pressed="${i === active}">${label}</button>`).join("");
+  const duration = room.players.length < 2 ? "2人以上で開始できます" :
+    `${room.players.length}人で1試合 ・ ${s.quick ? "最長" : "約"}${Math.floor(room.matchSeconds / 60)}分${room.matchSeconds % 60}秒`;
+  return `<div class="settings">
+    <h4>ルール ・ ${presets[active]?.label ?? "カスタム"}</h4>
+    ${isHost ? `<div class="presets">${buttons}</div>` : ""}
+    ${rows}
+    ${s.quick ? '<p class="sub">描き終わったら公開でき、全員の指摘・見送りで判定に進みます。</p>' : ""}
+    <p class="duration">${duration}</p></div>`;
 }
+
+const awardHints: Record<string, string> = {
+  完全犯罪: "描いて得点し、一度も見破られなかった",
+  名探偵: "指摘の成功回数が最多",
+  大胆な画家: "塗った面積が最大",
+  百発百中: "3回以上指摘して全問正解",
+  ステルスマスター: "描いて残った点が最多",
+  一攫千金: "見破られなかった1回の加筆で最高得点",
+};
 
 /** いちばん点が高かった人(同点なら並べる) */
 function winnerHtml(): string {
@@ -334,8 +366,8 @@ function roomHtml(): string {
     return `<div class="room lobby">
       ${solo ? `<p class="solo-lobby">1人モード: CPUと対戦します。</p>` : `<p>部屋コード</p><p class="big-code">${esc(state.code)}</p><div class="share-row"><button class="copy-code">コードをコピー</button><button class="share-link">招待リンクを送る</button></div><p class="lead">コードか招待リンクを友達に送ってください(2〜4人)。リンクならスマホのブラウザからそのまま入れます。</p>`}
       ${playersHtml(room)}
-      ${miniGuideHtml()}
-      ${settingsHtml(room, !!me?.isHost)}
+      <div class="lobby-options">${miniGuideHtml()}
+      ${settingsHtml(room, !!me?.isHost)}</div>
       ${me?.isHost ? `<button class="start primary big"${canStart ? "" : " disabled"}>はじめる</button>` : `<p class="wait-host">部屋主が始めるのを待っています</p>`}
       <button class="leave back">タイトルへ</button>
     </div>`;
@@ -344,11 +376,13 @@ function roomHtml(): string {
     setSoloMode(state.code === "1人");
     return playHtml(room, state.playerId, secondsLeft(ph.endsAt));
   }
-  const rows = (state.finale?.scores ?? [])
+  const scores = state.finale?.scores ?? [];
+  const rows = scores
     .map(
-      (s, i) =>
-        `<li class="score-row${s.playerId === state.playerId ? " me" : ""}"><span class="rank">${i + 1}位</span> <span class="who">${esc(s.name)}</span> <b>${s.score}点</b>
-          <span class="breakdown">描いて ${s.drawPoints >= 0 ? "+" : ""}${s.drawPoints} ・ 見つけて ${s.findPoints >= 0 ? "+" : ""}${s.findPoints}(見破り${s.hits}回)</span></li>`,
+      (s) =>
+        `<li class="score-row${s.playerId === state.playerId ? " me" : ""}"><span class="rank">${scores.findIndex((other) => other.score === s.score) + 1}位</span> <span class="who">${esc(s.name)}</span> <b>${s.score}点</b>
+          <span class="breakdown">描いて ${s.drawPoints >= 0 ? "+" : ""}${s.drawPoints} ・ 見つけて ${s.findPoints >= 0 ? "+" : ""}${s.findPoints}(見破り${s.hits}回)</span>
+          ${s.awards.map((title) => `<span class="award" title="${esc(awardHints[title] ?? title)}">${esc(title)}</span>`).join("")}</li>`,
     )
     .join("");
   return `<div class="room finale">
@@ -356,6 +390,7 @@ function roomHtml(): string {
     <h2>結果発表</h2>
     ${winnerHtml()}
     <ol class="scores">${rows}</ol>
+    ${galleryButton()}
     ${me ? "" : `<p class="watch-note">観戦ありがとうございました。部屋主が待合室に戻すと、次の試合から参加できます。</p>`}
     ${me?.isHost ? `<button class="rematch primary">もう一度(待合室へ)</button>` : ""}
     <button class="leave back">タイトルへ</button>
@@ -364,12 +399,17 @@ function roomHtml(): string {
 
 function bindRoom() {
   ui.querySelector(".start")?.addEventListener("click", () => state.conn?.send({ t: "start" }));
+  ui.querySelectorAll<HTMLButtonElement>("[data-preset]").forEach((button) =>
+    button.addEventListener("click", () =>
+      state.conn?.send({ t: "settings", settings: presets[Number(button.dataset.preset)].values })),
+  );
   ui.querySelectorAll<HTMLSelectElement>(".setting").forEach((sel) =>
     sel.addEventListener("change", () => {
       // 変えた項目だけを送る(返事の前に続けて変えても、先の変更を古い値で上書きしないように)
       state.conn?.send({ t: "settings", settings: { [sel.dataset.k as keyof GameSettings]: Number(sel.value) } });
     }),
   );
+  ui.querySelector(".open-gallery")?.addEventListener("click", openGallery);
   ui.querySelector(".rematch")?.addEventListener("click", () => state.conn?.send({ t: "rematch" }));
   ui.querySelector(".share-link")?.addEventListener("click", (ev) => {
     const btn = ev.currentTarget as HTMLButtonElement;

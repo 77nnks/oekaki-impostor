@@ -1,0 +1,134 @@
+// 結果画面のアルバム。答え合わせを受信した回だけ、待合室に戻るまで手元に残す。
+import { ART_HEIGHT, ART_WIDTH, findArt } from "../../shared/src/art";
+import type { Phase, RoundAnswer } from "../../shared/src/protocol";
+import { drawAnswerLayer, loadArt } from "./paint";
+
+type Entry = { artId: string; palette: string[]; answer: RoundAnswer };
+const entries = new Map<number, Entry>();
+let dialog: HTMLDialogElement | undefined;
+
+export function rememberAnswer(phase: Phase | undefined, answer: RoundAnswer) {
+  if (phase?.kind !== "playing" || phase.step !== "roundEnd" || phase.round !== answer.round) return;
+  entries.set(answer.round, { artId: phase.artId, palette: phase.palette, answer });
+}
+
+export function clearGallery() {
+  dialog?.close();
+  entries.clear();
+}
+
+export function galleryButton() {
+  return entries.size ? `<button class="open-gallery">絵を見返す・保存する（${entries.size}枚）</button>` : "";
+}
+
+const modes = { original: "元の絵", finished: "完成", answer: "答え", pair: "2枚を並べる" };
+type Mode = keyof typeof modes;
+
+async function makePng(entry: Entry, mode: Mode) {
+  const { artId, palette, answer } = entry;
+  const image = await loadArt(artId, palette);
+  const canvas = document.createElement("canvas");
+  canvas.width = mode === "pair" ? ART_WIDTH * 2 : ART_WIDTH;
+  canvas.height = ART_HEIGHT;
+  const g = canvas.getContext("2d")!;
+  if (mode === "pair") g.translate(ART_WIDTH, 0);
+  g.drawImage(image, 0, 0, ART_WIDTH, ART_HEIGHT);
+  if (mode !== "original") drawAnswerLayer(g, answer, mode === "answer");
+  if (mode === "pair") {
+    // 境目を越えた太い筆が元絵にかからないよう、左側を最後に描く。
+    g.resetTransform();
+    g.drawImage(image, 0, 0, ART_WIDTH, ART_HEIGHT);
+  }
+  // 出力には絵と加筆だけを使い、名前・指摘位置・部屋コードは入れない。
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob) throw new Error("PNGを作成できません");
+  return new File([blob], `oekaki-${answer.round + 1}-${artId}-${mode}.png`, { type: blob.type });
+}
+
+export function openGallery() {
+  if (!entries.size || dialog?.open) return;
+  const panel = document.createElement("dialog");
+  dialog = panel;
+  panel.className = "gallery";
+  panel.setAttribute("aria-labelledby", "gallery-title");
+  panel.innerHTML = `
+    <header><h2 id="gallery-title">この試合のアルバム</h2><button class="close-gallery" aria-label="閉じる">×</button></header>
+    <select aria-label="ラウンドを選ぶ"></select>
+    <div class="gallery-preview"><img alt=""></div>
+    <div class="gallery-modes" role="group" aria-label="保存する絵">
+      ${Object.entries(modes).map(([key, label]) => `<button data-mode="${key}">${label}</button>`).join("")}
+    </div>
+    <p role="status"></p>
+    <div class="gallery-actions"><button class="save-png primary" disabled>PNGで保存</button><button class="share-png" hidden>画像を共有</button></div>`;
+  document.body.append(panel);
+  const select = panel.querySelector("select")!;
+  for (const [round, entry] of entries) {
+    const theme = findArt(entry.artId)?.theme ?? "お題";
+    select.add(new Option(`ラウンド ${round + 1}　${theme}`, String(round)));
+  }
+  const preview = panel.querySelector("img")!;
+  const status = panel.querySelector("p")!;
+  const save = panel.querySelector<HTMLButtonElement>(".save-png")!;
+  const share = panel.querySelector<HTMLButtonElement>(".share-png")!;
+  const buttons = panel.querySelectorAll<HTMLButtonElement>("[data-mode]");
+  let mode: Mode = "finished";
+  let file: File | undefined;
+  let url = "";
+  let revision = 0;
+
+  const update = async () => {
+    const current = ++revision;
+    const entry = entries.get(Number(select.value))!;
+    buttons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
+    share.hidden = true;
+    save.disabled = true;
+    file = undefined;
+    preview.removeAttribute("src");
+    preview.alt = "";
+    if (url) URL.revokeObjectURL(url);
+    url = "";
+    status.textContent = "画像を準備中…";
+    try {
+      const png = await makePng(entry, mode);
+      if (revision !== current || !panel.open) return;
+      file = png;
+      url = URL.createObjectURL(png);
+      preview.src = url;
+      preview.alt = select.selectedOptions[0].text + " " + modes[mode];
+      save.disabled = false;
+      share.hidden = !navigator.canShare?.({ files: [png] });
+      status.textContent = mode === "pair" ? "左が元の絵、右が完成した絵です。" : "名前や部屋コードは画像に入りません。";
+    } catch {
+      if (revision === current) status.textContent = "画像を作れませんでした。もう一度選んでください。";
+    }
+  };
+  select.onchange = update;
+  buttons.forEach((b) => b.onclick = () => {
+    mode = b.dataset.mode as Mode;
+    void update();
+  });
+  save.onclick = () => {
+    if (!file) return;
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = file.name;
+    link.click();
+    status.textContent = "保存できない場合は、絵を長押しまたは右クリックしてください。";
+  };
+  share.onclick = async () => {
+    if (!file) return;
+    try {
+      await navigator.share({ files: [file] });
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === "AbortError")) status.textContent = "共有できませんでした。PNGで保存できます。";
+    }
+  };
+  panel.querySelector<HTMLButtonElement>(".close-gallery")!.onclick = () => panel.close();
+  panel.onclose = () => {
+    if (url) URL.revokeObjectURL(url);
+    panel.remove();
+    if (dialog === panel) dialog = undefined;
+  };
+  panel.showModal();
+  void update();
+}

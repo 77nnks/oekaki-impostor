@@ -92,6 +92,14 @@
 | クリスマスの部屋 | a cozy living room on Christmas eve with a tree, presents, stockings |
 | 月面基地 | a cute moon base with domes, a rover, solar panels, earth in the sky |
 
+## 新しいお題（動物のいる仕事場）
+
+| テーマ名 | プロンプトの続き |
+|---|---|
+| カエルの郵便局 | a frog postmaster wrapping parcels beside a lily pond, cubbies of letters, red post box, snail courier |
+| ペンギンのコインランドリー | a seaside laundromat with three penguins, colorful towels, round washing machines and a distant lighthouse |
+| 星見の天文台 | an observatory with a brass telescope, owl, orrery, star charts, constellations and crescent moon |
+
 ## 取り込みの手順
 
 1. ChatGPT で絵を作り、PNG で保存する(1枚ずつ。まとめて1枚に並べない)。
