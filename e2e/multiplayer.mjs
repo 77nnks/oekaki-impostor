@@ -46,6 +46,9 @@ export async function run() {
     await C.waitForSelector(".playing.finder.step-reveal .acted-list");
     await C.waitForFunction(() => document.querySelector(".acted-list .done") !== null);
     check(true, "ほかの見つける人が指摘したことが伝わる");
+    await C.click(".stamp[data-i='1']");
+    await A.waitForSelector(".stamp-pop");
+    check((await A.textContent(".stamp-pop")).includes("えかきC"), "スタンプが送った人の名前つきでみんなに出る");
     await shot(C, "02-reveal");
     await C.click(".tap-pass");
     const title = await titleB;

@@ -210,3 +210,23 @@ button.link { border: none; background: none; color: #2a7f74; text-decoration: u
 .memo-card { margin-top: 10px; }
 .memo-card h3 { display: flex; justify-content: space-between; align-items: baseline; }
 .memo-num { font-size: 0.85rem; color: #b7850f; }
+
+/* スタンプ */
+.stamp-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.stamp-bar .stamp { font-size: 0.9rem; padding: 0.3em 0.8em; border-radius: 999px; border-color: #c9d3da; }
+.stamp-bar .stamp:hover:not(:disabled) { border-color: var(--accent); }
+.stamp-layer { position: fixed; inset: 0; pointer-events: none; z-index: 50; overflow: hidden; }
+.stamp-pop {
+  position: absolute; bottom: 30vh; display: flex; flex-direction: column; align-items: center;
+  background: #fff; border: 3px solid var(--ink); border-radius: 18px; padding: 6px 14px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.15); animation: stamp-float 2.6s ease-out forwards;
+}
+.stamp-pop b { font-size: 1.5rem; }
+.stamp-pop span { font-size: 0.75rem; color: var(--muted); }
+@keyframes stamp-float {
+  0% { transform: translateY(20px) scale(0.6); opacity: 0; }
+  12% { transform: translateY(0) scale(1.08); opacity: 1; }
+  20% { transform: scale(1); }
+  80% { opacity: 1; }
+  100% { transform: translateY(-160px); opacity: 0; }
+}

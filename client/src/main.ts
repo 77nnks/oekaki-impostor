@@ -7,7 +7,7 @@ import { SETTING_CHOICES } from "../../shared/src/protocol";
 import { APP_BUILD, Connection, createRoom, forgetLastRoom, getServerUrl, lastRoom, prepareRejoin, setServerUrl } from "./net";
 import { startSolo } from "../../server/src/game/solo";
 import { DEFAULT_RULES, FAST_RULES } from "../../server/src/game/game";
-import { bindPlay, enterStep, onPlayMsg, playHtml, playKey, resetPlay, updatePlay } from "./play";
+import { bindPlay, enterStep, onPlayMsg, playHtml, playKey, resetPlay, setSoloMode, showStamp, updatePlay } from "./play";
 import { checkForUpdate } from "./updater";
 import { sfx } from "./sound";
 import { HERO_IMAGE, bindHowto, howtoHtml, miniGuideHtml } from "./guide";
@@ -235,6 +235,11 @@ function onMessage(msg: ServerMsg) {
     case "answer":
       if (onPlayMsg(msg)) return render(true);
       return renderSoft();
+    case "stamp": {
+      const who = state.room?.players.find((p) => p.id === msg.from);
+      showStamp(who ? (who.id === state.playerId ? `${who.name}(あなた)` : who.name) : "", msg.stamp);
+      return;
+    }
     case "error":
       state.error = msg.message;
       leaveRoom();
@@ -313,7 +318,10 @@ function roomHtml(): string {
       <button class="leave back">タイトルへ</button>
     </div>`;
   }
-  if (ph.kind === "playing") return playHtml(room, state.playerId, secondsLeft(ph.endsAt));
+  if (ph.kind === "playing") {
+    setSoloMode(state.code === "1人");
+    return playHtml(room, state.playerId, secondsLeft(ph.endsAt));
+  }
   const rows = (state.finale?.scores ?? [])
     .map(
       (s, i) =>

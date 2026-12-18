@@ -2,7 +2,7 @@
 // 段階が変わったときだけ画面を作り直し、それ以外(点数・残り秒・塗った量)は部分だけ書き換える
 // (描いている途中の線や、選んだ色を消さないため)。
 import type { Brush, BrushSize, ClientMsg, JudgeResult, PlayerInfo, RoundAnswer, ServerMsg, Stroke } from "../../shared/src/protocol";
-import { BRUSHES } from "../../shared/src/protocol";
+import { BRUSHES, STAMPS, STAMP_INTERVAL_MS } from "../../shared/src/protocol";
 import { ART_HEIGHT, ART_WIDTH } from "../../shared/src/art";
 import { drawEraserTrail, drawStroke, drawStrokes, loadArt } from "./paint";
 import { STEP_IMAGES } from "./guide";
@@ -41,7 +41,39 @@ export const play = {
   /** 見つける人のメモ: 覚える時間に付けた印(自分にだけ見える。ラウンドごとに消す) */
   memos: [] as { x: number; y: number }[],
   memoRound: -1,
+  /** 1人モード(CPU相手なのでスタンプは出さない) */
+  solo: false,
+  /** 最後にスタンプを送った時刻(連打よけ。サーバーでも同じ間隔で止める) */
+  lastStampAt: 0,
 };
+
+export function setSoloMode(solo: boolean) {
+  play.solo = solo;
+}
+
+/** スタンプを、送った人の名前つきで画面の上にふわっと出す(画面の作り直しに巻き込まれないよう body に置く) */
+export function showStamp(name: string, stamp: number) {
+  const text = STAMPS[stamp];
+  if (!text) return;
+  let layer = document.querySelector<HTMLElement>(".stamp-layer");
+  if (!layer) {
+    layer = document.createElement("div");
+    layer.className = "stamp-layer";
+    document.body.append(layer);
+  }
+  const el = document.createElement("div");
+  el.className = "stamp-pop";
+  el.style.left = `${12 + Math.random() * 60}%`;
+  el.innerHTML = `<b>${esc(text)}</b><span>${esc(name)}</span>`;
+  layer.append(el);
+  sfx.click();
+  setTimeout(() => el.remove(), 2600);
+}
+
+function stampBar(ph: Playing): string {
+  if (play.solo || (ph.step !== "reveal" && ph.step !== "judge" && ph.step !== "roundEnd")) return "";
+  return `<div class="stamp-bar"><span class="cyc-label">スタンプ</span>${STAMPS.map((s, i) => `<button class="stamp" data-i="${i}">${esc(s)}</button>`).join("")}</div>`;
+}
 
 /** メモの印は1ラウンドに3つまで */
 export const MAX_MEMOS = 3;
@@ -182,6 +214,7 @@ export function playHtml(room: Room, myId: string | null, secs: number): string 
     ${head}
     <div class="play-body">${stage}<aside class="side">${side(room, ph, amDrawer, drawer)}</aside></div>
     <footer class="cycles"><span class="cyc-label">このラウンド</span>${cyclesBar(ph)}</footer>
+    ${stampBar(ph)}
   </div>`;
 }
 
@@ -369,6 +402,16 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
     if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLSelectElement) return;
     fn(ev);
   }, { signal: keys!.signal });
+  root.querySelectorAll<HTMLButtonElement>(".stamp").forEach((b) =>
+    b.addEventListener("click", () => {
+      const now = Date.now();
+      if (now - play.lastStampAt < STAMP_INTERVAL_MS) return;
+      play.lastStampAt = now;
+      send({ t: "stamp", stamp: Number(b.dataset.i) });
+      root.querySelectorAll<HTMLButtonElement>(".stamp").forEach((x) => (x.disabled = true));
+      setTimeout(() => root.querySelectorAll<HTMLButtonElement>(".stamp").forEach((x) => (x.disabled = false)), STAMP_INTERVAL_MS);
+    }),
+  );
   root.querySelector(".mute")?.addEventListener("click", (ev) => {
     setMuted(!isMuted());
     const b = ev.currentTarget as HTMLElement;

@@ -34,6 +34,7 @@ export async function run() {
     await shot(p, "03-judge-drawer");
     await p.waitForSelector(".playing.step-roundEnd .answer-table", { timeout: 20000 });
     check((await p.$$(".cyc-chip")).length === 2, "答え合わせに回ごとの結果が出る");
+    check((await p.$(".stamp-bar")) === null, "1人モードではスタンプを出さない");
     await shot(p, "03b-answer");
     // 2ラウンド目: 自分が見つける番
     await p.waitForSelector(".playing.finder.step-memorize", { timeout: 20000 });
