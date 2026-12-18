@@ -1,0 +1,344 @@
+/* 表示幅と高さに合わせて紙面を組み替える。拡大表示では最後の操作までスクロール可能にしておく。 */
+#app { min-height: 100dvh; max-width: var(--screen-width,100%); margin-inline: auto; container-type: inline-size; }
+:fullscreen #app { max-width: none; }
+.title { min-height: 100dvh; }
+.title .studio-scene { z-index: -1; }
+@media (orientation: portrait) {
+  .title .studio-scene { flex-shrink: 1; min-height: 24dvh; }
+  .title { height: 100dvh; overflow: visible; padding-bottom: 28px; }
+  .title .title-menu { flex: none; }
+  .title .glints { width: 100%; }
+}
+@media (orientation: portrait) and (max-height: 750px) {
+  .title .studio-scene { height: min(88vw, 47dvh); }
+}
+@media (min-width: 701px) and (orientation: landscape) and (max-height: 740px) {
+  .title:has(.join-invite, .rejoin) .title-menu { font-size: min(2.05dvh, 16px); gap: .9em; margin-block: 72px 32px; }
+}
+@media (min-width: 841px) {
+  .room.lobby, .room.finale { padding-block: 14px 23px; }
+  .room.lobby .paper, .room.finale .encore { gap: 10px; padding: 17px 22px; }
+  .lobby .setting-row { padding-block: .28em; }
+  .lobby .settings .sub, .lobby .duration { margin-block: 6px; }
+  .theater { max-height: 39dvh; }
+  .theater .stand .portrait { max-height: 14dvh; }
+  .room.finale .score-row { padding-block: 5px; }
+}
+@media (max-height: 760px) {
+  .lobby .setting-row { padding-block: .16em; }
+  .lobby .presets { margin-block: 6px; gap: 5px; }
+  .lobby .presets button { padding-block: 5px; }
+  .lobby .settings h4 { margin-block: 0 5px; }
+  .gathering .player .portrait { width: 54px; }
+  .gathering .mini-guide li img { max-width: 48px; }
+  .room .paper { gap: 8px; }
+  .theater { max-height: 35dvh; }
+  .theater h2 { top: 9%; font-size: min(5.4cqw,4dvh); }
+  .theater .stand .portrait { max-height: 11dvh; }
+  .theater .podium { padding-bottom: 2%; }
+  .finale .score-row { font-size: .9rem; }
+}
+.book-tabs, .room .turn-page { display: none; }
+.guide-tabs, .record-tabs, .book-tabs { justify-content: center; gap: 6px; }
+.guide-tabs, .record-tabs { display: flex; margin: 8px 0; }
+:is(.guide-tabs,.record-tabs,.book-tabs) button {
+  flex: 1; max-width: 210px; min-height: 36px; border: 2px solid #b17c50; color: #613724; font-size: .9rem;
+  background: #fff7e0; border-radius: 14px; padding: 4px 6px; box-shadow: 0 2px #9a633a;
+}
+:is(.guide-tabs,.record-tabs,.book-tabs) button[aria-pressed=true] { color: white; background: #216c61; border-color: #134f48; box-shadow: 0 2px #134f48; }
+@media (max-width: 840px), (max-height: 590px) {
+  .room.lobby, .room.finale {
+    grid-template-columns: minmax(0,1fr); padding: 7px 10px 18px; align-content: start; gap: 10px;
+    width: min(100%, 550px); margin: auto;
+  }
+  .book-tabs { display: flex; margin-inline: 0 42px; }
+  .room .turn-page { display: block; padding-block: 7px; width: 100%; }
+  .room:not(.second-page) :is(.setup,.encore), .room.second-page :is(.gathering,.results) { display:none; }
+  .room .paper { padding: 16px; gap: 10px; }
+  .room .settings h4 { margin-block: 0 6px; }
+  .lobby .settings p { margin-block: 4px; }
+  .mobile .lobby .settings button { min-height: 36px; }
+  .room .turn-page { margin-block: 3px 8px; }
+  .room .leave.back, .room .mini-guide button { min-height: 30px; }
+  .lobby .setting-row select { padding-block: 4px; font-size: 16px; }
+  .room .theater { min-height: 160px; }
+  .room .scores { margin: 0; }
+  .room .winner { margin-block: 0; }
+}
+@media (max-height: 690px) {
+  .room .paper { gap: 6px; padding: 12px; }
+  .room .settings .sub, .gathering .mini-guide ol { display:none; }
+  .room .gathering .mini-guide { padding-top: 3px; }
+  .room .settings h4, .gathering h2 { font-size: 1rem; }
+  .room .settings .duration, .room .settings .setting-row { font-size: .8rem; }
+  .room .settings .setting-row select { padding-block: 2px; }
+  .room .player .portrait { width: 42px; }
+  .room .score-row, .room .score-row .breakdown, .room .score-row .award { font-size: .71rem; padding-block: 2px; }
+  .room .theater { max-height: 28dvh; }
+}
+@media (max-width: 840px) and (min-height: 761px) {
+  .room .paper { padding: 20px 15px; gap: 14px; }
+}
+@media (max-width: 620px) {
+  .room .gift-list { display: grid; grid-template-columns: repeat(2,1fr); gap: 5px; }
+  .room .gift-list button { padding: 3px; min-height: 36px; font-size: .74rem; }
+}
+@media (max-height: 590px) and (min-width: 550px) {
+  .room.lobby,.room.finale { width: min(94vw,820px); }
+  .room .paper { display: grid; grid-template-columns: 1fr 1fr; align-content: center; align-items: center; }
+  .room .paper .settings { display: grid; grid-template-columns: 1fr 1fr; column-gap: 14px; grid-column: span 2; }
+  .room .paper .settings :is(h4,.presets,.duration) { grid-column: span 2; margin: 0; }
+  .room .paper .settings .presets { grid-template-columns: repeat(4,1fr); }
+  .room .theater, .room .reward { grid-row: span 4; }
+  .room .players { grid-row: span 2; }
+}
+
+/* 遊び方・着せ替え・戦績 */
+.howto:not(.show-points) :is(.howto-points,.hint), .howto.show-points :is(.howto-steps,.lead) { display: none; }
+.howto h2 { margin: 0; }
+.howto .howto-step img { max-height: 25dvh; width: auto; max-width: 100%; margin: auto; }
+.howto .howto-steps { margin-block: 8px; }
+@media (max-width: 760px) {
+  .howto .howto-step img { width: min(100%,13dvh); }
+  .howto .lead, .howto .pt p, .howto .hint { font-size: .8rem; }
+  .howto .howto-step p { font-size: .78rem; }
+  .howto .howto-step { padding: 6px; }
+  .howto .howto-points { gap: 5px; }
+  .howto .pt { padding: 6px; }
+}
+@media (max-height: 740px) {
+  .howto .howto-step img { max-height: 10dvh; }
+  .howto .lead { display: none; }
+  .howto { line-height: 1.35; }
+}
+.atelier .collection-count, .pager:not([hidden]) { display:flex; align-items: center; gap: 8px; justify-content: space-between; }
+.pager { justify-content: center; font-weight: bold; }
+.pager button { padding: 0 10px; font-size: 1.25rem; min-height: 30px; line-height: 1; border: 1px solid #98623d; background: #fffaf0; }
+.item-grid button[hidden], .scores [hidden], .gift-list button[hidden] { display: none; }
+.panel .about-points { background: none; border: 0; font-size: .76rem; text-decoration: underline; min-height: 24px; padding: 2px; }
+.atelier .canvas-scene { height: min(19dvh, 31vw); }
+.atelier .item-grid .item-icon { height: clamp(35px,7.5dvh,62px); }
+.atelier .item-grid .portrait { width: clamp(35px,7.5dvh,62px); }
+.atelier .item-help { min-height: 0; }
+.records .history .pager { justify-content:center; }
+.records dl { margin-block: 10px; padding-block: 8px; }
+@media (max-width: 620px), (max-height: 745px) {
+  .panel.atelier, .panel.records { padding: 10px 12px; }
+  .atelier .canvas-scene { height: 15dvh; }
+  .atelier .wardrobe { margin-top: 6px; padding: 4px; }
+  .atelier .collection-count { margin: 4px; }
+  .atelier .item-grid button { line-height: 1.25; }
+  .panel.atelier .actions { margin-bottom: 4px; }
+  .records li { padding: 4px 0; font-size: .78rem; gap: 0; }
+  .records li b { min-width: 10em; }
+  .records small { margin-top: 6px; font-size: .72rem; }
+  .records dd { font-size: 1.08rem; }
+  .records p { font-size: .8rem; margin: 4px 0; }
+  .records table { font-size: .78rem; }
+}
+@media (max-height: 610px) {
+  .records li { line-height: 1.22; font-size: .72rem; }
+  .records .actions button, .records nav button { min-height: 30px; }
+  .records dl { margin-block: 6px; }
+  .records td, .records th { padding-block: 3px; }
+}
+@media (max-height: 500px) and (min-width: 550px) {
+  .panel.atelier, .panel.practice, .panel.records { width: min(96vw, 850px); padding: 10px 16px; }
+  .panel.atelier[open], .panel.practice[open], .panel.records[open] { display:grid; grid-template-columns: 40% 1fr; column-gap: 10px; align-items: center; }
+  .panel :is(.mirror, .practice canvas) { grid-row: span 3; }
+  .panel.atelier .canvas-scene { height: 24dvh; }
+  .panel.atelier .wardrobe { grid-column: 2; grid-row: 1 / span 3; }
+  .panel.atelier .mirror { grid-row: 2; }
+  .panel.atelier .item-help { grid-row: 3; }
+  .panel.practice canvas { grid-column: 1; grid-row: 2 / span 4; max-height: 62dvh; width: auto; max-width: 100%; }
+  .panel.records section { display: contents; }
+  .records ul, .records .history { grid-column: 2; grid-row: 1 / span 5; }
+  .mobile .howto .howto-steps { grid-template-columns: repeat(4,1fr); }
+  .mobile .howto .howto-points { grid-template-columns: repeat(3,1fr); }
+  .mobile .howto .howto-step img, .mobile .howto .hint { display:none; }
+  .mobile .howto .howto-step p { font-size:.72rem; }
+  .mobile .howto { padding-block: 8px; }
+  .mobile .howto h2 { display:none; }
+}
+
+/* 対戦中は画面の残り高さと表示幅の小さい方に合わせて、絵と入力層を同じ大きさにする。 */
+.room.playing { width: 100%; min-height: 100dvh; padding-block: 12px; gap: 9px; padding-inline: max(20px, (100cqw - 1360px)/2); }
+.play-body { justify-content: center; align-items: flex-start; }
+.playing .side { max-width: 440px; }
+.playing .stage canvas { width: min(990px, 100cqw - 356px, (100dvh - 137px)*1.5); }
+.playing:has(.stamp-bar) .stage canvas { max-width: calc((100dvh - 192px)*1.5); }
+.playing .stage { flex-shrink: 0; }
+.playing .stamp-bar { margin-top: 1px; justify-content: center; }
+.playing .members .chip { overflow-wrap: anywhere; }
+@media (max-height: 780px), (max-width: 1100px) {
+  .drawer .side .tools { gap: 5px; padding: 9px; }
+  .tools .colors { grid-template-columns: repeat(6,1fr); }
+  .drawer .tools .keys-hint { font-size: .68rem; }
+  .playing .side .gain { line-height: 1.2; }
+  .playing .side .gain .sub:last-child { font-size: .69rem; }
+  .playing .side .finish-draw { padding: .35em; }
+  .playing .stamp-bar .stamp { font-size: .8rem; }
+  .playing .stamp-bar .cyc-label { display:none; }
+}
+@media (max-height: 710px) {
+  .playing .side .keys-hint, .playing .side .gain .sub:last-child { display:none; }
+  .playing .side .tools { gap: 4px; }
+  .playing .side .card { padding: 6px 8px; }
+  .playing .side .card p { font-size: .78rem; }
+}
+.mobile .room.playing { padding: 6px 8px 10px; gap: 6px; }
+.mobile .playing .side { max-width: none; }
+.mobile .playing .stage canvas { width: calc(100cqw - 24px); }
+.mobile .playing .play-body { align-items: stretch; }
+.mobile .playing .stage { align-self: center; }
+.mobile .step-draw.drawer .side { display: grid; grid-template-columns: auto 1fr; align-items: stretch; }
+.mobile .drawer .side .tools { grid-column: 1/-1; }
+.mobile .playing .side .gain { grid-template-columns: 1fr; justify-items: center; padding: 3px 10px; }
+.mobile .playing .gain .sub:last-child { display:none; }
+.mobile .playing .gain .sub { font-size: .68rem; }
+.mobile .playing .big-pts { font-size: 1.03rem; }
+.mobile .playing .side .finish-draw { font-size: .9rem; }
+.mobile .playing .tools h4 { margin: 0; }
+.mobile .playing .tools .colors { gap: 6px; }
+.mobile .playing .tools .color { height: 36px; }
+.mobile .playing .stamp-bar { display: grid; grid-template-columns: repeat(3,1fr); gap: 4px; }
+.mobile .playing .stamp-bar .stamp { font-size: .76rem; padding: 0; }
+.mobile .playing .tap-confirm, .mobile .playing .tap-pass { width: 100%; font-size: 1rem; padding-block: 6px; }
+.mobile .playing .acted-card .sub:last-child, .mobile .playing .acted-card .sub:first-child { display:none; }
+.mobile .acted-list { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0; justify-content: space-around; }
+.mobile .acted-list li { gap: 3px; font-size: .78rem; }
+.mobile .playing .guide-card p { font-size: .79rem; }
+@media (max-height: 890px) {
+  .mobile .playing .tools h4, .mobile .playing .cycles { display:none; }
+  .mobile .playing .tools { gap: 8px; }
+}
+@media (max-height: 755px) {
+  .mobile .playing .side .tools { padding: 7px; gap: 5px; }
+  .mobile .playing .tools .color, .mobile .playing .tools .size, .mobile .playing .tools .row button, .mobile .playing .tools .brush { min-height: 31px; height: 31px; padding: 0; }
+  .mobile .playing .brushes, .mobile .playing .sizes { gap: 4px; }
+  .mobile .playing .side .tools .brush .art-icon { display: none; }
+  .mobile .playing .guide-card img, .mobile .playing .guide-card h3 { display:none; }
+  .mobile .playing .guide-card p { font-size: .75rem; line-height: 1.3; }
+  .mobile .playing .card, .mobile .playing .acted { padding: 4px; margin: 0; }
+  .mobile .playing .side .skip-answer, .mobile .playing .side .tap-pass, .mobile .playing .side .tap-confirm { min-height: 34px; }
+  .mobile .playing .stage canvas { max-width: max(155px, (100dvh - 418px)*1.5); }
+  .mobile .playing .side { gap: 5px; }
+  .mobile .playing .stamp-bar .stamp { min-height: 30px; }
+}
+@media (max-height: 620px) and (orientation: portrait) {
+  .mobile .howto .howto-step img { display:none; }
+  .mobile .howto .hint { display:none; }
+  .mobile .howto .pt p { font-size: .74rem; }
+  .mobile .room .settings .setting-row { padding-block: 0; }
+  .mobile .room .setup { gap: 4px; }
+  .panel.atelier .canvas-scene { height: 13dvh; }
+  .records header { margin-bottom: 4px; }
+}
+@media (max-height: 500px) and (min-width: 550px) {
+  .mobile .room.playing { padding-block: 4px; }
+  .mobile .playing .play-head { display: flex; flex-wrap: nowrap; }
+  .mobile .playing .play-head .members { order: 0; flex: 1; }
+  .mobile .playing .play-head .chip { font-size: .68rem; }
+  .mobile .playing .play-body { flex-direction: row; gap: 9px; }
+  .mobile .playing .stage canvas { width: min(53cqw, (100dvh - 84px)*1.5); max-width: none; }
+  .mobile .playing:has(.stamp-bar) .stage canvas { max-width: calc((100dvh - 128px)*1.5); }
+  .mobile .playing .stamp-bar { grid-template-columns: repeat(6,1fr); }
+  .mobile .playing .side { align-content:center; justify-content:center; }
+  .mobile .playing .side .tools { gap: 4px; padding: 6px; }
+  .mobile .playing .side .card, .mobile .playing .acted-card li { font-size:.7rem; }
+  .mobile .playing .side .card p { font-size:.72rem; }
+  .mobile .playing .step-banner { width: 80%; }
+}
+
+.mobile .step-banner { width: max-content; max-width: 84%; }
+@media (max-width: 375px), (max-height: 600px) {
+  .mobile .step-banner span, .mobile .step-banner img { display: none; }
+  .mobile .step-banner { padding: 5px 10px; }
+  .mobile .step-banner b { font-size: .8rem; }
+}
+@media (max-height: 790px) {
+  .playing .side .next-card { display: none; }
+  .playing .answer-table { padding: 4px; }
+  .playing .answer-table td { padding: 1px 0; }
+  .playing .cyc-chips { gap: 4px; }
+  .playing .cyc-chip, .playing .replay-controls button { font-size: .72rem; padding: 3px 6px; min-height: 30px; }
+}
+
+.gallery .gallery-preview { height: min(53vw, 54dvh, max(150px, 100dvh - 375px)); }
+@media (max-height: 500px) and (min-width: 550px) {
+  .gallery[open] { display: grid; grid-template-columns: 55% 1fr; column-gap: 12px; align-items: center; }
+  .gallery .gallery-preview { grid-area: 2 / 1 / span 3; height: 62dvh; }
+  .gallery .gallery-actions .save-png { min-width: 0; }
+  .gallery .gallery-modes { margin: 0; }
+  .gallery select { margin: 0; }
+  .room .encore { padding-block: 9px; }
+  .room .encore :is(.open-atelier, .open-gallery, .open-records, .leave, .rematch) { min-height: 34px; padding-block: 3px; }
+  .room .encore .rematch small { display:none; }
+}
+@media (max-height: 790px) {
+  .encore .reward { padding-bottom: 6px; }
+  .encore .gift-list { margin-block: 4px; }
+  .encore .gift-list .portrait { width: 30px; }
+  .encore .gift-list button { padding: 3px; min-height: 34px; }
+  .encore .gift-list small { font-size: .65rem; }
+  .encore .total-balance { padding-block: 1px; }
+  .room .encore { gap: 7px; }
+}
+@media (max-height: 610px) {
+  .room .encore .open-atelier, .room .encore .open-records, .room .encore .open-gallery { min-height: 36px; padding-block: 2px; }
+  .room .encore .rematch { padding-block: 4px; font-size: 1rem; }
+  .room .results .theater { min-height: 128px; }
+  .room .results:has(.score-row:nth-child(3)) .theater { height: 128px; }
+}
+
+
+.page-group { width: 100%; min-width: 0; }
+.page-group .pager { justify-content:center; font-size:.85rem; gap:12px; margin-block: 5px; }
+.page-group .pager button { min-height: 30px; }
+@media (max-height: 590px) and (min-width: 550px) {
+  .room .paper.results { grid-template-columns: 45% minmax(0,1fr); }
+  .room .paper.results .theater { height: min(50dvh,190px); max-height: 50dvh; grid-row: 1 / span 3; }
+  .room .paper.results .turn-page { grid-column: 1; grid-row: 4; }
+  .room .paper.results .page-group { grid-column: 2; grid-row: 2 / span 3; }
+  .room .paper.results .winner { grid-column: 2; }
+  .room .paper.encore .reward { grid-column: 1; grid-row: 1 / span 5; }
+  .room .paper.encore > button { grid-column: 2; }
+  .room .paper.encore .gift-list { margin: 0; }
+}
+
+@media (max-height: 400px) and (min-width: 550px) {
+  .panel[open] { padding: 8px 12px; max-height: calc(100dvh - 14px); }
+  .panel header, .panel nav { margin: 0 0 5px; }
+  .panel button, .panel .actions button { min-height: 32px; padding-block: 3px; }
+  .panel .actions { margin-top: 5px; }
+  .panel h2 { font-size: 1rem; }
+  .panel .menu-notice { margin: 3px; }
+  .panel.preferences { width: 96vw; }
+  .preferences .volume { min-height: 35px; }
+  .preferences .option { min-height: 32px; }
+  .preferences .now-playing { padding: 3px; }
+  .preferences .master-sound { width: 32px; height: 32px; padding: 4px; }
+  .preferences small { font-size: .69rem; }
+  .panel.atelier .wardrobe { margin-top: 0; }
+  .panel.atelier h2, .panel.atelier .balance, .panel.atelier .dismiss { white-space: nowrap; }
+  .panel.atelier .balance { font-size: .69rem; }
+  .panel.atelier .item-help { font-size: .73rem; }
+  .panel.records nav button, .panel.records .tabs button { font-size: .78rem; padding-inline: 2px; }
+  .mobile .room .setup { padding: 8px 10px; gap: 4px; }
+  .mobile .room .settings .setting-row { padding-block: 0; }
+  .mobile .room .settings button, .mobile .setup > button { padding-block: 2px; min-height: 30px; }
+  .mobile .playing .tools .brush, .mobile .playing .tools .row button { font-size: 11px; line-height: 1.1; }
+}
+@media (max-height: 350px) and (min-width: 550px) {
+  .mobile .playing .side .tools :is(.size,.color,.brush,.row button) { height: 26px; min-height: 26px; }
+  .mobile .playing .stage canvas { width: min(49cqw, (100dvh - 84px)*1.5); }
+  .mobile .playing .side .finish-draw { font-size: .8rem; min-height: 32px; }
+  .mobile .room .settings select { height: 28px; font-size: 13px; }
+  .mobile .room .settings .duration { padding: 2px 0; }
+  .mobile .howto { padding: 6px; }
+  .panel.records small { display: none; }
+  .panel.atelier .canvas-scene { height: 19dvh; }
+  .panel.atelier .actions button { font-size: .78rem; }
+  .panel.atelier .balance { padding-inline: 4px; }
+  .panel.atelier .item-help { margin: 3px 0; }
+}

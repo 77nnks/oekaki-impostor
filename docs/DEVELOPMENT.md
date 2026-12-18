@@ -88,3 +88,9 @@ node e2e/run.mjs                                  # ブラウザ自動プレイ(
 2. 1人モード: キャンバス加筆、面積計算、10秒公開、タップ判定、CPU(描く側・見つける側)
 3. 2〜4人のオンライン対戦
 4. スマホ版(ブラウザ版+スマホ用の画面)… 済み
+
+## 音楽・アイコン・更新の確認
+
+- BGMは `node scripts/render-music.mjs` で3曲のループ用MP3を再生成できます。生成時のみ ffmpeg が必要です。
+- アイコンの原画は `client/public/icon.svg` です。`node_modules/.bin/tauri icon client/public/icon.svg -o /tmp/oi-icon` で変換し、`client/src-tauri/icons` にある同名の6ファイルを更新します。
+- `node e2e/run.mjs updates` はビルド版（既定で http://localhost:8787/、変更は `BUILT_URL`）でTauriの呼び出しを模擬します。先に `npm run build -w client` を実行し、`npm run dev:server` を起動してください。Windowsではインストーラ版の実行ファイルの隣に `.oekaki-installed` が作成され、zip版には含まれないことも確認します。

@@ -1,6 +1,6 @@
-// ブラウザ自動プレイをまとめて実行する。使い方: node e2e/run.mjs [atelier navigation solo multiplayer mobile]
+// ブラウザ自動プレイをまとめて実行する。使い方: node e2e/run.mjs [updates preferences atelier navigation solo multiplayer mobile]
 // 画面の保存先は SHOTDIR(既定 e2e/out)。失敗すると終了コード1。
-const all = ["atelier", "navigation", "solo", "multiplayer", "mobile"];
+const all = ["updates", "preferences", "atelier", "navigation", "solo", "multiplayer", "mobile"];
 const names = process.argv.slice(2).length ? process.argv.slice(2) : all;
 let failed = 0;
 for (const name of names) {

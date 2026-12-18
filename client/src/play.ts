@@ -1,3 +1,4 @@
+import { menuButton } from "./settings";
 import { icon } from "./artwork";
 import type { Avatar } from "../../shared/src/avatar";
 import { portrait, type Mood } from "./portrait";
@@ -10,7 +11,7 @@ import { ART_HEIGHT, ART_WIDTH } from "../../shared/src/art";
 import { drawEraserTrail, drawStroke, drawStrokes, loadArt } from "./paint";
 import { bindReplay, replayControls } from "./replay";
 import { STEP_IMAGES } from "./guide";
-import { isMuted, setMuted, sfx } from "./sound";
+import { isMuted, sound, cheer, sfx } from "./sound";
 import { BRUSH_RADII } from "../../shared/src/protocol";
 
 type Room = Extract<ServerMsg, { t: "room" }>;
@@ -57,25 +58,28 @@ export function setSoloMode(solo: boolean) {
 /** スタンプを、送った人の名前つきで画面の上にふわっと出す(画面の作り直しに巻き込まれないよう body に置く) */
 export function showStamp(name: string, stamp: number, avatar?: Avatar) {
   const text = STAMPS[stamp];
-  if (!text) return;
+  if (!text || !sound.stamps) return;
   let layer = document.querySelector<HTMLElement>(".stamp-layer");
   if (!layer) {
     layer = document.createElement("div");
     layer.className = "stamp-layer";
+    layer.setAttribute("role", "status");
     document.body.append(layer);
   }
   const el = document.createElement("div");
   el.className = "stamp-pop";
-  el.style.left = `${12 + Math.random() * 60}%`;
-  el.innerHTML = `${avatar ? portrait(avatar, "happy") : ""}<b>${esc(text)}</b><span>${esc(name)}</span>`;
+  el.dataset.stamp = String(stamp);
+  const moods: Mood[] = ["shock", "happy", "focus", "proud", "sad", "happy"];
+  el.innerHTML = `${avatar ? portrait(avatar, moods[stamp]) : ""}<b>${esc(text)}</b><span>${esc(name)}</span>`;
+  if (layer.childElementCount >= 3) layer.firstElementChild?.remove();
   layer.append(el);
-  sfx.click();
+  cheer(stamp, text);
   setTimeout(() => el.remove(), 2600);
 }
 
 function stampBar(ph: Playing): string {
   if (play.solo || (ph.step !== "reveal" && ph.step !== "judge" && ph.step !== "roundEnd")) return "";
-  return `<div class="stamp-bar"><span class="cyc-label">スタンプ</span>${STAMPS.map((s, i) => `<button class="stamp" data-i="${i}">${esc(s)}</button>`).join("")}</div>`;
+  return `<div class="stamp-bar"><span class="cyc-label">スタンプ</span>${STAMPS.map((s, i) => `<button class="stamp" data-i="${i}"><span aria-hidden="true">${["!?","★","…","♪","泣","✦"][i]}</span>${esc(s)}</button>`).join("")}</div>`;
 }
 
 /** メモの印は1ラウンドに3つまで */
@@ -236,7 +240,7 @@ export function playHtml(room: Room, myId: string | null, secs: number): string 
       ${ph.step === "roundEnd" ? `<span class="role end">答え合わせ</span>` : role}
       <span class="grow"></span>
       <div class="members">${chips(room, myId)}</div>
-      <button class="mute help" aria-label="${isMuted() ? "音を出す" : "音を消す"}" title="効果音のオン/オフ">${icon(isMuted() ? "silent" : "sound")}</button>
+      ${menuButton}<button class="mute help" aria-label="すべての音" aria-pressed="${!isMuted()}" title="すべての音のオン/オフ">${icon(isMuted() ? "silent" : "sound")}</button>
       <button class="open-howto help" aria-label="遊び方">?</button>
       <button class="leave-game">退出</button>
     </header>`;
@@ -317,6 +321,7 @@ function side(room: Room, ph: Playing, amDrawer: boolean, drawer: PlayerInfo | u
       : `${guideCard(STEP_IMAGES.memorize, "この絵を覚えてください", `${esc(drawer?.name ?? "")}さんがこの絵にこっそり描き足します。あとで少しだけ見せるので、変わった所を見つけてください。`)}
         <div class="card memo-card"><h3>メモ <span class="memo-num"><span class="memo-count">${memosFor(ph).length}</span> / ${MAX_MEMOS}</span></h3><p>描き足されそうな所を押すと、自分にだけ見える<b>印</b>を付けられます。公開のときに印が出るので、見比べに使えます(もう一度押すと消えます)。</p></div>`;
   }
+  if (amDrawer && ph.step === "reveal") return `<p class="acted">みんなが探しています…</p>${actedCard(room, ph)}`;
   if (amDrawer) return drawerSide(room, ph);
   if (ph.step === "reveal") {
     return `${guideCard(STEP_IMAGES.find, "指摘は1回だけ", `変わった所をタップして「ここを指摘する」。<br>当たり: +30点(見つかった線を描いた回の点は没収)<br>前の回の加筆を見つけてもOK<br>はずれ: -10点 / 見送り: ±0${memosFor(ph).length ? "<br>黄色の点線 = 自分のメモ" : ""}`)}
@@ -348,8 +353,7 @@ function drawerSide(room: Room, ph: Playing): string {
     </div>
     <div class="card gain"><div class="sub">この回に塗った分</div><div class="big-pts">+<b class="drawn-points">${play.cyclePoints}</b>点</div>
       <div class="sub">この回の線が見つかると、この分は没収(前の回の線も見つかることがあります)</div></div>
-    ${canDraw && room.settings.quick ? '<button class="finish-draw primary">描き終わった ・ 公開する</button>' : ""}
-    ${ph.step === "reveal" ? `<p class="acted">公開中: みんなが探しています…</p>${actedCard(room, ph)}` : ""}`;
+    ${canDraw && room.settings.quick ? '<button class="finish-draw primary">描き終わった ・ 公開する</button>' : ""}`;
 }
 
 /** 公開中に、見つける人それぞれが指摘を済ませたか(どこを指したかは出さない) */
@@ -438,7 +442,7 @@ export function updatePlay(root: HTMLElement, room: Room, secs: number) {
   const d = root.querySelector(".drawn-points");
   if (d && d.textContent !== String(play.cyclePoints)) {
     d.textContent = String(play.cyclePoints);
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (!document.documentElement.classList.contains("still") && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       d.animate([{ transform: "scale(1.4)" }, { transform: "scale(1)" }], { duration: 260 });
     }
   }
@@ -478,12 +482,6 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
       setTimeout(() => root.querySelectorAll<HTMLButtonElement>(".stamp").forEach((x) => (x.disabled = false)), STAMP_INTERVAL_MS);
     }),
   );
-  root.querySelector(".mute")?.addEventListener("click", (ev) => {
-    setMuted(!isMuted());
-    const b = ev.currentTarget as HTMLElement;
-    b.innerHTML = icon(isMuted() ? "silent" : "sound");
-    b.setAttribute("aria-label", isMuted() ? "音を出す" : "音を消す");
-  });
   // 見つける人は、加筆中は絵を見られない(覚えた絵で勝負する)
   const showArt = amDrawer || ph.step !== "draw";
   const showStrokes = amDrawer || ph.step === "reveal" || ph.step === "judge" || ph.step === "roundEnd";

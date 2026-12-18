@@ -1,3 +1,4 @@
+import { paginate } from "./pages";
 import { icon as artIcon } from "./artwork";
 import { byId, catalog, keys, slots, type Avatar, type Item, type Slot } from "../../shared/src/avatar";
 import { panel } from "./panel";
@@ -69,8 +70,11 @@ function openAtelier(start: Progress, apply: (a: Avatar) => void) {
     </div>
     <div class="item-help" role="status"></div>
     <div class="actions"><button class="revert">元に戻す</button><button class="apply-look primary"></button></div>
-    <details><summary>ポイントの集め方と保存先</summary>
-    1試合完走で100 pt、優勝でさらに30 pt、試合で獲得した称号1つにつき10 pt。1人とオンラインは共通です。練習・観戦は対象外です。試着は無料で、交換に実際のお金はかかりません。記録と装備はこの端末のブラウザ・アプリ内に保存されます。</details>`);
+    <button class="about-points">ポイントの集め方と保存先</button><template>
+    1試合完走で100 pt、優勝でさらに30 pt、試合で獲得した称号1つにつき10 pt。1人とオンラインは共通です。練習・観戦は対象外です。試着は無料で、交換に実際のお金はかかりません。記録と装備はこの端末のブラウザ・アプリ内に保存されます。</template>`);
+  dialog.querySelector(".about-points")!.addEventListener("click", () => {
+    panel("point-info", "絵の具ポイント", dialog.querySelector("template")!.innerHTML);
+  });
   const mirror = dialog.querySelector<HTMLElement>(".mirror")!;
   const collection = dialog.querySelector<HTMLElement>(".collection")!;
   const help = dialog.querySelector<HTMLElement>(".item-help")!;
@@ -83,6 +87,7 @@ function openAtelier(start: Progress, apply: (a: Avatar) => void) {
   let draft = { ...p.avatar };
   let trial: Item | undefined;
   let confirm = false;
+  let disconnect: (() => void) | undefined;
 
   function render(rebuild = false) {
     const look = trial ? { ...draft, [slot]: trial.id } : draft;
@@ -91,7 +96,12 @@ function openAtelier(start: Progress, apply: (a: Avatar) => void) {
       <div class="look-caption">${byId.get(look.body)!.name} <b>${titleOf(look)}</b></div>
       <div class="next-gift">${goal(p)}</div>`;
     dialog.querySelectorAll<HTMLButtonElement>("[data-slot]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.slot === slot)));
-    if (rebuild) collection.innerHTML = choices(p, slot, look);
+    if (rebuild) {
+      disconnect?.();
+      collection.innerHTML = choices(p, slot, look);
+      disconnect = paginate(collection.querySelector(".item-grid")!, collection.querySelector(".collection-count")!,
+        () => innerWidth <= 620 ? (innerHeight < 700 ? 3 : 6) : innerHeight <= 665 ? 6 : 12);
+    }
     collection.querySelectorAll<HTMLButtonElement>("[data-item]").forEach((b) =>
       b.setAttribute("aria-pressed", String(b.dataset.item === look[slot])));
     const item = byId.get(look[slot]);
@@ -113,7 +123,6 @@ function openAtelier(start: Progress, apply: (a: Avatar) => void) {
     trial = undefined;
     confirm = false;
     render(true);
-    collection.scrollTop = 0;
   };
   collection.onclick = (ev) => {
     const button = (ev.target as Element).closest<HTMLButtonElement>("[data-item]");

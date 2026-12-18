@@ -1,43 +1,124 @@
-// 効果音。音のファイルは同梱せず、Web Audio でその場で鳴らす(短い電子音)。
-// 消音の設定は端末に覚えておく。
-const MUTE_KEY = "oi.muted";
-let ctx: AudioContext | null = null;
+import palette from "./assets/music/palette.mp3";
+import clue from "./assets/music/clue.mp3";
+import cloud from "./assets/music/cloud.mp3";
 
-export function isMuted(): boolean {
-  return localStorage.getItem(MUTE_KEY) === "1";
-}
-
-export function setMuted(m: boolean) {
-  localStorage.setItem(MUTE_KEY, m ? "1" : "0");
-}
-
-function audio(): AudioContext | null {
-  if (isMuted()) return null;
-  try {
-    ctx ??= new AudioContext();
-    if (ctx.state === "suspended") void ctx.resume();
-    return ctx;
-  } catch {
-    return null; // 音が出せない環境では何もしない
+export const tracks = {
+  palette: { title: "パレット日和", src: palette },
+  clue: { title: "こっそり行進曲", src: clue },
+  cloud: { title: "雲のスケッチ", src: cloud },
+};
+type Track = keyof typeof tracks;
+const defaults = { music: 35, effects: 70, voice: 65, track: "auto" as Track | "auto", speech: false, stamps: true };
+export const sound = { ...defaults };
+try {
+  const stored = JSON.parse(localStorage.getItem("oi.sound") || "{}");
+  for (const key of ["music", "effects", "voice"] as const) {
+    if (Number.isFinite(stored[key])) sound[key] = Math.min(100, Math.max(0, stored[key]));
   }
+  if (typeof stored.track === "string" && Object.hasOwn(tracks, stored.track)) sound.track = stored.track;
+  sound.speech = stored.speech === true;
+  sound.stamps = stored.stamps !== false;
+} catch { /* 保存内容が壊れていれば初期値で遊ぶ */ }
+
+let muted = localStorage.getItem("oi.muted") === "1";
+let ctx: AudioContext | undefined;
+let scene: Track = "palette";
+const player = new Audio();
+player.loop = true;
+let music: GainNode, effects: GainNode, voice: GainNode;
+export const isMuted = () => muted;
+export const currentTrack = () => sound.track === "auto" ? scene : sound.track;
+
+function sync() {
+  if (muted || !sound.voice || document.hidden) window.speechSynthesis?.cancel();
+  if (!ctx) return;
+  const silent = muted || document.hidden;
+  for (const [node, volume] of [[music, sound.music * .66], [effects, sound.effects], [voice, sound.voice]] as const) {
+    node.gain.setTargetAtTime(silent ? 0 : volume / 100, ctx.currentTime, .018);
+  }
+  if (silent || !sound.music) return player.pause();
+  const src = tracks[currentTrack()].src;
+  if (player.getAttribute("src") !== src) player.src = src;
+  if (player.paused) void player.play().catch(() => {}); // 次の操作で再開
 }
 
-/** 音を1つ鳴らす(周波数は始まりと終わり、秒は長さ) */
-function tone(from: number, to: number, sec: number, at = 0, type: OscillatorType = "sine", vol = 0.12) {
-  const a = audio();
-  if (!a) return;
-  const t = a.currentTime + at;
-  const o = a.createOscillator();
-  const g = a.createGain();
+export function setMuted(value: boolean) {
+  muted = value;
+  localStorage.setItem("oi.muted", value ? "1" : "0");
+  if (!value) unlock();
+  sync();
+}
+export function saveSound() {
+  localStorage.setItem("oi.sound", JSON.stringify(sound));
+  sync();
+}
+export function setScene(next: Track) {
+  if (scene === next) return;
+  scene = next;
+  sync();
+}
+function unlock() {
+  if (muted) return;
+  try {
+    if (!ctx) {
+      const audio = new AudioContext();
+      music = audio.createGain();
+      effects = audio.createGain();
+      voice = audio.createGain();
+      music.gain.value = effects.gain.value = voice.gain.value = 0;
+      for (const bus of [music, effects, voice]) bus.connect(audio.destination);
+      audio.createMediaElementSource(player).connect(music);
+      ctx = audio;
+    }
+    if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+    if (!player.src || player.paused) sync();
+  } catch { /* 音が出せない環境でも続行する */ }
+}
+export function setupAudio() {
+  for (const event of ["pointerdown", "keydown", "click"]) document.addEventListener(event, unlock, true);
+  document.addEventListener("visibilitychange", sync);
+}
+
+function tone(from: number, to: number, sec: number, at = 0, type: OscillatorType = "sine", vol = 0.12, vocal = false) {
+  if (!ctx || muted || document.hidden) return;
+  const t = ctx.currentTime + at;
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
   o.type = type;
   o.frequency.setValueAtTime(from, t);
   o.frequency.exponentialRampToValueAtTime(to, t + sec);
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(vol, t + 0.02);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + sec);
-  o.connect(g).connect(a.destination);
+  g.gain.setValueAtTime(.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + .018);
+  g.gain.exponentialRampToValueAtTime(.0001, t + sec);
+  o.connect(g).connect(vocal ? voice : effects);
   o.start(t);
-  o.stop(t + sec + 0.02);
+  o.stop(t + sec + .02);
+}
+
+// スタンプごとの声の抑揚。日本語音声は端末内で使える場合だけ利用する。
+const chants = [[520,830], [392,523,659], [350,330,293,370], [440,494,440,330], [590,520,390,255], [392,523,659,784]];
+export function cheer(index: number, text: string) {
+  if (!ctx || muted || !sound.voice || document.hidden) return;
+  const speech = window.speechSynthesis;
+  const ja = sound.speech && speech?.getVoices().find(v => v.localService && /^ja\b/i.test(v.lang));
+  if (ja) {
+    speech.cancel();
+    const line = new SpeechSynthesisUtterance(text);
+    line.voice = ja;
+    line.lang = "ja-JP";
+    line.pitch = 1.32;
+    line.rate = 1.2;
+    line.volume = sound.voice / 100;
+    line.onerror = e => { if (!["interrupted","canceled"].includes(e.error)) chirp(index); };
+    speech.speak(line);
+  } else chirp(index);
+}
+function chirp(index: number) {
+  chants[index]?.forEach((f, i) => {
+    const end = f * (i%2 ? 1.13 : .86);
+    tone(f, end, .22, i*.105, "triangle", .15, true);
+    tone(f*2, end*2, .16, i*.105, "sine", .075, true);
+  });
 }
 
 export const sfx = {
