@@ -32,10 +32,21 @@ export async function run() {
     await shot(p, "02-draw");
     await p.waitForSelector(".playing.drawer.step-judge .judge-title");
     await shot(p, "03-judge-drawer");
-    await p.waitForSelector(".playing.step-roundEnd .answer-table", { timeout: 20000 });
-    check((await p.$$(".cyc-chip")).length === 2, "答え合わせに回ごとの結果が出る");
-    check((await p.$(".stamp-bar")) === null, "1人モードではスタンプを出さない");
+    // 答え合わせは速い進行では2秒だけなので、出た瞬間に中身を読み取る
+    const answer = await p.waitForFunction(
+      () => {
+        if (!document.querySelector(".playing.step-roundEnd .answer-table")) return null;
+        return {
+          chips: document.querySelectorAll(".cyc-chip").length,
+          stampBar: document.querySelector(".stamp-bar") !== null,
+        };
+      },
+      null,
+      { timeout: 20000 },
+    ).then((h) => h.jsonValue());
     await shot(p, "03b-answer");
+    check(answer.chips === 2, "答え合わせに回ごとの結果が出る");
+    check(!answer.stampBar, "1人モードではスタンプを出さない");
     // 2ラウンド目: 自分が見つける番
     await p.waitForSelector(".playing.finder.step-memorize", { timeout: 20000 });
     await p.waitForSelector(".playing.finder.step-draw .curtain");
