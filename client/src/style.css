@@ -19,11 +19,11 @@ button small { display: block; font-size: 0.75rem; opacity: 0.8; }
 button.back { border-color: transparent; color: var(--muted); }
 input { font: inherit; padding: 0.4em 0.6em; border-radius: 8px; border: 2px solid #ccc; }
 .title, .room { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 0.8em; }
-.title-menu { display: flex; flex-direction: column; align-items: center; gap: 0.7em; }
+.title-menu { width: min(450px, 100%); display: flex; flex-direction: column; align-items: center; gap: 0.7em; }
 .tagline, .lead { color: var(--muted); margin: 0; }
 .error { color: #c0392b; max-width: 36em; }
 .join-row, .server-box .row { display: flex; gap: 0.5em; }
-.code { width: 7em; text-transform: uppercase; text-align: center; }
+.code { min-width: 0; flex: 1; }
 .big-code { font-size: 3rem; letter-spacing: 0.2em; margin: 0; font-weight: bold; }
 .players { list-style: none; padding: 0; display: flex; gap: 0.6em; flex-wrap: wrap; justify-content: center; }
 .player { padding: 0.3em 0.8em; border-radius: 999px; background: #fff; border: 2px solid #ddd; }
@@ -52,7 +52,7 @@ input { font: inherit; padding: 0.4em 0.6em; border-radius: 8px; border: 2px sol
 .chip.off { opacity: 0.5; }
 .play-body { display: flex; gap: 22px; align-items: flex-start; }
 .stage { position: relative; padding: 8px; background: #fff; border-radius: 20px; box-shadow: 0 8px 28px rgba(43, 42, 51, 0.14); line-height: 0; }
-.stage canvas { display: block; border-radius: 12px; width: 900px; }
+.stage canvas { display: block; border-radius: 12px; width: min(900px, calc(100vw - 362px)); }
 .stage canvas.ink { position: absolute; top: 8px; left: 8px; }
 .stage canvas.drawable { cursor: crosshair; touch-action: none; }
 .stage canvas.tappable { cursor: pointer; }
@@ -143,8 +143,7 @@ input { font: inherit; padding: 0.4em 0.6em; border-radius: 8px; border: 2px sol
 .quick-rules li { background: #fff; border-radius: 999px; padding: 6px 14px; font-size: 0.9rem; box-shadow: 0 2px 6px rgba(43, 42, 51, 0.08); }
 .quick-rules b { color: #2a7f74; }
 .howto-btn { border-color: #2a7f74; color: #2a7f74; font-weight: 700; }
-.howto-btn.new { animation: pulse 1.6s ease-in-out infinite; }
-.howto-btn.new::after { content: "はじめての方はこちら"; display: block; font-size: 0.7rem; font-weight: 400; }
+.howto-btn.new { animation: pulse 1.6s ease-in-out 3; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(42, 127, 116, 0.18); } }
 button.link { border: none; background: none; color: #2a7f74; text-decoration: underline; padding: 0.2em; }
 
@@ -377,3 +376,82 @@ button.link { border: none; background: none; color: #2a7f74; text-decoration: u
 .mobile .gallery-modes { display: grid; grid-template-columns: 1fr 1fr; }
 .mobile .gallery button { padding: 6px 10px; font-size: .9rem; }
 .mobile .gallery .close-gallery { font-size: 1.3rem; }
+
+/* はじめる前のメニュー */
+.mode-row, .menu-tools { display: flex; width: min(100%, 450px); gap: 10px; }
+.title-menu .mode-row button { flex: 1; min-width: 0; padding: 12px 4px; font-weight: 700; }
+.title-menu .mode-row small { font-weight: normal; opacity: 1; }
+.title-menu button.primary, .panel button.primary { background: #bf365c; border-color: #bf365c; }
+.menu-tools button { flex: 1; border-color: #e4daca; color: #4d4650; font-weight: bold; padding: 9px 2px; }
+.menu-tools .open-practice, .menu-tools .howto-btn.new { color: #216c61; border-color: #2a7f74; }
+.menu-tools .open-practice { background: #e6f6ef; }
+.join-form { width: min(100%, 360px); text-align: left; margin: 10px 0; }
+.join-row { margin-top: 6px; }
+.join-row button { white-space: nowrap; }
+.join-form .error { margin: 6px 0 0; }
+.code[aria-invalid] { border-color: #c0392b; }
+.server-box { max-width: 100%; }
+.server-box input { min-width: 0; }
+.server-box button { flex: none; }
+.leave-game, .panel .dismiss { font-size: .9rem; padding: .45em .75em; border: 1px solid #c9bdb0; color: #514a52; }
+:focus-visible { outline: 3px solid #166fb2; outline-offset: 3px; }
+
+/* 練習・戦績と確認画面 */
+body:has(.panel[open]) { overflow: hidden; }
+.panel {
+  box-sizing: border-box; width: 420px; padding: 20px; border: none; border-radius: 20px;
+  max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px);
+  color: var(--ink); background: var(--bg); box-shadow: 0 16px 48px #191d3040;
+  text-align: center; overscroll-behavior: contain;
+}
+.panel::backdrop { background: #232437a8; }
+.panel header, .panel .actions, .practice-tools:not([hidden]), .practice .steps {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+}
+.panel header { justify-content: space-between; margin-bottom: 12px; }
+.panel h2 { font-size: 1.25rem; margin: 0; }
+.panel button { min-height: 42px; font-weight: 700; }
+.panel .actions button { padding-inline: 12px; flex: 1; }
+.panel input { max-width: 100%; box-sizing: border-box; width: 100%; }
+.practice { width: clamp(440px, calc((100dvh - 340px) * 1.5), 720px); }
+.practice .steps { padding: 0; list-style: none; margin: 0; gap: 6px; }
+.steps li { border-radius: 8px; background: #efe8df; color: #615963; font-size: .88rem; padding: 5px 0; flex: 1; }
+.steps [aria-current=step], .records button[aria-pressed=true] { color: white; background: #216c61; border-color: #216c61; font-weight: bold; }
+.practice .task { font-weight: 700; margin: 10px 0; }
+.practice canvas { width: 100%; display: block; touch-action: none; border-radius: 12px; cursor: crosshair; }
+.practice-tools { margin-top: 12px; }
+.practice-tools button { padding: 4px 10px; font-size: .9rem; }
+.practice-tools [data-color] { width: 42px; border-radius: 50%; border-color: #39313e42; }
+.practice-tools [aria-pressed=true] { box-shadow: 0 0 0 2px white, 0 0 0 5px var(--ink); }
+.practice .feedback { color: #4a4956; margin: 12px 0; font-size: .92rem; }
+.records { width: 580px; }
+.records dl { display: flex; background: white; border-radius: 12px; padding: 12px 0; }
+.records dl div { flex: 1; }
+.records dt { font-size: .85rem; color: #635c65; }
+.records dd { margin: 0; font-size: 1.4rem; font-weight: bold; color: #216c61; }
+.records h3, .records caption { margin: 16px 0 8px; font-size: 1rem; font-weight: 700; text-align: left; }
+.records ul { list-style: none; padding: 0; margin: 0; text-align: left; font-size: .87rem; }
+.records li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; border-bottom: 1px solid #e8dfd4; padding: 7px 0; }
+.records li b { min-width: 12em; color: #686571; }
+.records .earned { color: #b92d54; }
+.records table { width: 100%; border-spacing: 0; font-size: .9rem; }
+.records th, .records td { padding: 6px 0; }
+.records thead, .records tbody tr:nth-child(even) { background: #fff; }
+.records small { display: block; margin-top: 16px; color: #635c65; }
+@media (max-width: 520px) {
+  .panel { padding: 14px 10px; }
+  .panel h2 { font-size: 1.1rem; }
+  .panel .actions button { padding-inline: 2px; font-size: .93rem; }
+  .practice .task { font-size: .95rem; }
+  .practice .feedback { min-height: 3em; }
+  .practice-tools:not([hidden]) { gap: 9px; }
+  .practice-tools button { padding-inline: 5px; }
+  .records li { display: grid; }
+  .records table { font-size: .8rem; }
+  .menu-tools { gap: 6px; }
+  .menu-tools button { font-size: clamp(.78rem, 3.7vw, .88rem); }
+  .title-menu .mode-row button { font-size: 1.05rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .howto-btn.new { animation: none; }
+}

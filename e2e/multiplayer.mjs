@@ -21,7 +21,7 @@ export async function run() {
     for (const [p, name] of [[B, "えかきB"], [C, "えかきC"]]) {
       await p.fill(".name", name);
       await p.click(".to-online");
-      await p.fill(".code", code);
+      await p.fill(".code", p === B ? URL + "?room=" + code.toLowerCase() : code);
       await p.click(".join");
       await p.waitForSelector(".lobby");
     }
@@ -94,16 +94,31 @@ export async function run() {
     await A.waitForSelector(".chip.watch");
     check(true, "ほかの人に観戦中の人数が見える");
     await shot(D, "04b-watch");
+    await C.click(".leave-game");
+    await C.click(".exit-game .confirm");
+    await C.click(".rejoin");
+    await C.waitForSelector(".playing .role:not(.watch)");
+    check(true, "対戦途中で退出しても自分の席へ戻れる");
     for (const p of [A, B, C, D]) await p.waitForSelector(".finale", { timeout: 60000 });
     check((await A.$$(".score-row")).length === 3, "結果に3人が並ぶ(観戦の人は入らない)");
     check((await D.textContent(".scores")).includes("名探偵"), "観戦者にも成功回数に応じた称号が見える");
     await shot(A, "05-finale");
+    check((await D.locator(".open-records").count()) === 0 && !await D.evaluate(() => localStorage.getItem("oi.records.online")), "観戦した試合は戦績に残らない");
+    await B.click(".open-records");
+    check((await B.textContent(".records .games")) === "1" && (await B.locator(".records .earned").allTextContents()).join("").includes("名探偵"), "オンラインで獲得した称号を確認できる");
+    await B.keyboard.press("Escape");
+    await C.reload();
+    await C.click(".rejoin");
+    await C.waitForSelector(".finale .score-row");
+    await C.click(".open-records");
+    check((await C.textContent(".records .games")) === "1", "結果画面で再接続しても二重に記録しない");
     await D.click(".open-gallery");
     await D.waitForSelector(".gallery .save-png:enabled");
     check((await D.locator(".gallery option").count()) === 2, "途中観戦は参加後の答え合わせだけを見返せる");
     await A.click(".rematch");
     for (const p of [A, B, C, D]) await p.waitForSelector(".lobby");
     check(true, "部屋主が待合室に戻せる");
+    await C.waitForSelector(".records", { state: "detached" });
     await D.waitForSelector(".gallery", { state: "detached" });
     check(true, "待合室に戻ると観戦者のアルバムも閉じる");
     await A.waitForFunction(() => document.querySelectorAll(".player").length === 4);

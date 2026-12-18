@@ -94,6 +94,13 @@ export async function run() {
     await p.waitForFunction(() => document.querySelector(".settings h4").textContent.includes("カスタム"));
     await p.click(".leave");
     await p.waitForSelector(".title");
+    await p.reload();
+    await p.click(".open-records");
+    check((await p.textContent(".records .games")) === "1", "再読み込み後も1試合の記録が残る");
+    check(await p.locator(".records li").count() === 6, "称号と入手条件が並ぶ");
+    await shot(p, "08-records");
+    await p.click('.records [data-mode="online"]');
+    check((await p.textContent(".records .games")) === "0", "1人とみんなの戦績を分けて表示する");
     check(errs.length === 0, `画面のエラーなし ${errs.join(" / ")}`);
   } finally {
     await browser.close();

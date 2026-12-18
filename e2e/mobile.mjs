@@ -53,6 +53,12 @@ export async function run() {
     // --- 1人モード: スマホで描く・見つける ---
     const p = await newPhone(browser, errs, "solo");
     await p.goto(`${URL}?fast=1`);
+    await p.tap(".open-practice");
+    await p.tap(".practice canvas");
+    check(await p.isEnabled(".practice .next"), "練習の絵にタッチで加筆できる");
+    check(await p.locator(".practice").evaluate((el) => el.scrollWidth <= el.clientWidth), "練習が横にはみ出さない");
+    await shot(p, "practice");
+    await p.tap(".practice .dismiss");
     await p.fill(".name", "スマホ");
     await p.click(".to-solo");
     // 端末の描画速度によっては2秒ではタッチ操作が間に合わないため、公開は通常の最短設定で確認する。
@@ -93,6 +99,9 @@ export async function run() {
     check(await noOverflow(p), "スマホでアルバムが横にはみ出さない");
     await shot(p, "06-gallery");
     await p.tap(".close-gallery");
+    await p.tap(".open-records");
+    check(await p.locator(".records").evaluate((el) => el.scrollWidth <= el.clientWidth), "スマホでも称号と履歴を確認できる");
+    await shot(p, "07-records");
 
     if (errs.length) throw new Error(`画面のエラー:\n${errs.join("\n")}`);
     check(true, "画面のエラーなし");

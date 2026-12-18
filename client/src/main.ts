@@ -13,6 +13,9 @@ import { bindPlay, enterStep, onPlayMsg, playHtml, playKey, resetPlay, setSoloMo
 import { checkForUpdate } from "./updater";
 import { sfx } from "./sound";
 import { HERO_IMAGE, bindHowto, howtoHtml, miniGuideHtml } from "./guide";
+import { panel } from "./panel";
+import { openPractice } from "./practice";
+import { awardHints, openRecords, recordMatch } from "./records";
 import trophy from "./assets/ui/result.webp";
 
 /** 中継サーバーへの接続と、1人モード(手元で動かす)の共通の形 */
@@ -36,11 +39,23 @@ const state = {
   /** 遊び方の説明を重ねて出しているか */
   howto: false,
   /** 招待リンク(?room=コード)で開いたときの部屋コード */
-  invite: inviteCode(),
+  invite: roomCode(location.href),
+  joinInput: "",
+  played: false,
+  recordNotice: "",
 };
 
-function inviteCode(): string {
-  const code = (new URLSearchParams(location.search).get("room") ?? "").toUpperCase();
+/** 招待リンクからはコードだけを取り出し、接続先は変えない。 */
+function roomCode(input: string): string {
+  let value = input.trim();
+  if (/^https?:\/\//i.test(value)) {
+    try {
+      value = new URL(value).searchParams.get("room") ?? "";
+    } catch {
+      return "";
+    }
+  }
+  const code = value.normalize("NFKC").replace(/\s/g, "").toUpperCase();
   return /^[A-Z]{4}$/.test(code) ? code : "";
 }
 
@@ -81,11 +96,15 @@ function titleHtml(): string {
   const err = state.error ? `<p class="error">${esc(state.error)}</p>` : "";
   if (state.titleView === "online") {
     return `<div class="title">
-      <h1>お絵描きインポスター</h1>${err}
+      <h1>お絵描きインポスター</h1>
       <div class="title-menu">
         <p class="lead">友達と同じ部屋に入って遊びます(2〜4人)。</p>
         <button class="create primary big">部屋を作る</button>
-        <div class="join-row"><input class="code" maxlength="4" placeholder="コード4文字"><button class="join">参加する</button></div>
+        <form class="join-form">
+          <label for="code">部屋コード（英字4文字）か招待リンク</label>
+          <div class="join-row"><input id="code" class="code" value="${esc(state.joinInput)}" placeholder="例　ABCD" autocomplete="off" spellcheck="false" autocapitalize="characters" aria-describedby="join-error"><button class="join">参加する</button></div>
+          <div role="alert" id="join-error">${err}</div>
+        </form>
         <details class="server-box"><summary>サーバー設定</summary><div class="row"><input class="server-url" value="${esc(getServerUrl())}"><button class="server-save">保存</button></div></details>
         <button class="to-menu back">← もどる</button>
       </div>
@@ -94,15 +113,19 @@ function titleHtml(): string {
   const lr = lastRoom();
   return `<div class="title">
     <div class="hero"><img src="${HERO_IMAGE}" alt="" draggable="false"><h1>お絵描きインポスター</h1></div>
-    <p class="tagline">AIの絵に<b>こっそり</b>描き足せ。ばれずにどこまで描ける?</p>
+    <p class="tagline">AIの絵に<b>こっそり</b>描き足そう！</p>
     <ul class="quick-rules"><li><b>描く人</b>は絵の色でこっそり加筆。塗った分だけ点に</li><li><b>見つける人</b>は変わった所を1か所だけ指摘</li><li>見破られたら、その線を描いた回の点は没収!</li></ul>${err}
     <div class="title-menu">
       <label class="name-row">名前 <input class="name" maxlength="12" value="${saved}" placeholder="えかき"></label>
       ${state.invite ? `<button class="join-invite primary big">部屋 ${esc(state.invite)} に参加する<small>招待リンクから開きました</small></button>` : ""}
-      <button class="to-solo${state.invite ? "" : " primary"} big">1人で遊ぶ<small>CPUと対戦</small></button>
-      <button class="to-online big">みんなで遊ぶ<small>2〜4人</small></button>
+      <div class="mode-row"><button class="to-solo${state.invite ? "" : " primary"} big">1人で遊ぶ<small>CPUと対戦</small></button>
+      <button class="to-online big">みんなで遊ぶ<small>2〜4人</small></button></div>
       ${lr ? `<button class="rejoin">ゲームに戻る(部屋 ${esc(lr.code)})</button>` : ""}
-      <button class="open-howto howto-btn">? 遊び方</button>
+      <div class="menu-tools">
+        <button class="open-practice">おためし練習</button>
+        <button class="open-howto howto-btn">遊び方</button>
+        <button class="open-records">戦績・称号</button>
+      </div>
     </div>
     <div class="title-foot"><span class="build">版 ${esc(APP_BUILD)}</span></div>
   </div>`;
@@ -110,13 +133,17 @@ function titleHtml(): string {
 
 function bindTitle() {
   ui.querySelector(".name")?.addEventListener("change", () => localStorage.setItem(NAME_KEY, myName()));
-  ui.querySelector(".to-solo")?.addEventListener("click", () => {
+  const playSolo = () => {
     localStorage.setItem(NAME_KEY, myName());
     enterSolo(myName());
-  });
+  };
+  ui.querySelector(".to-solo")?.addEventListener("click", playSolo);
+  ui.querySelector(".open-practice")?.addEventListener("click", () => openPractice(playSolo));
+  ui.querySelector(".open-records")?.addEventListener("click", () => openRecords());
   ui.querySelector(".join-invite")?.addEventListener("click", () => {
     localStorage.setItem(NAME_KEY, myName());
     const code = state.invite;
+    state.joinInput = code;
     state.invite = "";
     // 戻ったときにまた招待の画面にならないよう、アドレスからコードを外す
     history.replaceState(null, "", location.pathname);
@@ -139,22 +166,40 @@ function bindTitle() {
     prepareRejoin(lr.code, lr.playerId);
     enterRoom(lr.code, localStorage.getItem(NAME_KEY) || "えかき");
   });
-  ui.querySelector(".create")?.addEventListener("click", async () => {
+  ui.querySelector(".create")?.addEventListener("click", async (ev) => {
+    const create = ev.currentTarget as HTMLButtonElement;
+    create.disabled = true;
+    create.textContent = "部屋を作っています…";
     try {
-      enterRoom(await createRoom(), localStorage.getItem(NAME_KEY) || "えかき");
-    } catch (e) {
-      state.error = (e as Error).message;
+      const code = await createRoom();
+      if (create.isConnected) enterRoom(code, myName());
+    } catch {
+      if (!create.isConnected) return;
+      state.error = "部屋を作れませんでした。通信状況とサーバー設定を確認してください。";
       render();
     }
   });
-  ui.querySelector(".join")?.addEventListener("click", () => {
-    const code = (ui.querySelector<HTMLInputElement>(".code")?.value ?? "").trim().toUpperCase();
-    if (!/^[A-Z]{4}$/.test(code)) {
-      state.error = "部屋コードは4文字のアルファベットです";
-      return render();
-    }
-    enterRoom(code, localStorage.getItem(NAME_KEY) || "えかき");
-  });
+  const input = ui.querySelector<HTMLInputElement>(".code");
+  if (input) {
+    const error = ui.querySelector<HTMLElement>("#join-error")!;
+    input.oninput = () => {
+      state.joinInput = input.value;
+      input.removeAttribute("aria-invalid");
+      error.textContent = state.error = "";
+    };
+    ui.querySelector<HTMLFormElement>(".join-form")!.onsubmit = (ev) => {
+      ev.preventDefault();
+      const code = roomCode(input.value);
+      if (!code) {
+        error.innerHTML = '<p class="error">英字4文字か、招待リンクを入力してください。</p>';
+        input.setAttribute("aria-invalid", "true");
+        input.focus();
+        return;
+      }
+      state.joinInput = code;
+      enterRoom(code, myName());
+    };
+  }
   ui.querySelector(".server-save")?.addEventListener("click", () => {
     setServerUrl(ui.querySelector<HTMLInputElement>(".server-url")?.value ?? "");
     render();
@@ -176,7 +221,12 @@ function enterRoom(code: string, name: string) {
     }
   });
   state.conn = conn;
-  conn.connect();
+  try {
+    conn.connect();
+  } catch {
+    state.error = "サーバーのアドレスを確認してください。";
+    return leaveRoom();
+  }
   render();
 }
 
@@ -216,6 +266,12 @@ function showConnStatus(st: "connecting" | "open" | "closed" | "lost") {
 }
 
 function leaveRoom(opts: { keepRejoin?: boolean } = {}) {
+  document.querySelector<HTMLDialogElement>(".panel[open]")?.close();
+  resetPlay();
+  state.howto = false;
+  state.played = false;
+  state.recordNotice = "";
+  state.playerId = null;
   clearGallery();
   showConnStatus("open");
   state.conn?.close();
@@ -229,7 +285,7 @@ function leaveRoom(opts: { keepRejoin?: boolean } = {}) {
     state.titleView = "menu";
   } else {
     state.titleView = state.error && state.code !== "1人" ? "online" : "menu";
-    forgetLastRoom();
+    if (state.code !== "1人" && state.code === lastRoom()?.code) forgetLastRoom();
   }
   render();
 }
@@ -240,12 +296,28 @@ function onMessage(msg: ServerMsg) {
       state.playerId = msg.playerId;
       return;
     case "room":
-      if (msg.phase.kind === "lobby") clearGallery();
+      if (msg.phase.kind === "lobby") {
+        document.querySelector<HTMLDialogElement>(".records[open]")?.close();
+        clearGallery();
+        state.played = false;
+        state.recordNotice = "";
+      }
+      if (msg.phase.kind !== "lobby") document.querySelector<HTMLDialogElement>(".copy-invite[open]")?.close();
+      if (msg.phase.kind === "playing") {
+        state.played = msg.players.some((p) => p.id === state.playerId);
+      } else {
+        document.querySelector<HTMLDialogElement>(".exit-game[open]")?.close();
+      }
       state.room = msg;
       state.clockOffset = msg.serverTime - Date.now();
       if (msg.phase.kind !== "finale") state.finale = null;
       break;
     case "finale":
+      // 再接続時にも結果が届く。対戦中だった人だけ、一度記録する。
+      if (state.played) {
+        state.played = false;
+        state.recordNotice = recordMatch(state.code === "1人" ? "solo" : "online", msg.result.scores, state.playerId);
+      }
       state.finale = msg.result;
       sfx.fanfare();
       break;
@@ -338,14 +410,6 @@ function settingsHtml(room: Room, isHost: boolean): string {
     <p class="duration">${duration}</p></div>`;
 }
 
-const awardHints: Record<string, string> = {
-  完全犯罪: "描いて得点し、一度も見破られなかった",
-  名探偵: "指摘の成功回数が最多",
-  大胆な画家: "塗った面積が最大",
-  百発百中: "3回以上指摘して全問正解",
-  ステルスマスター: "描いて残った点が最多",
-  一攫千金: "見破られなかった1回の加筆で最高得点",
-};
 
 /** いちばん点が高かった人(同点なら並べる) */
 function winnerHtml(): string {
@@ -390,14 +454,42 @@ function roomHtml(): string {
     <h2>結果発表</h2>
     ${winnerHtml()}
     <ol class="scores">${rows}</ol>
+    ${state.recordNotice ? `<strong role="status">${state.recordNotice}</strong>` : ""}
     ${galleryButton()}
+    ${me ? '<button class="open-records">戦績・称号を見る</button>' : ""}
     ${me ? "" : `<p class="watch-note">観戦ありがとうございました。部屋主が待合室に戻すと、次の試合から参加できます。</p>`}
     ${me?.isHost ? `<button class="rematch primary">もう一度(待合室へ)</button>` : ""}
     <button class="leave back">タイトルへ</button>
   </div>`;
 }
 
+function confirmExit() {
+  const solo = state.code === "1人";
+  const dialog = panel("exit-game", solo ? "試合を終了しますか？" : "部屋を離れますか？", `
+    <p>${solo ? "今回の試合は戦績に残らず、途中から再開できません。" : "離れている間も試合は進みます。部屋が残っていれば「ゲームに戻る」から復帰できます。"} </p>
+    <div class="actions"><button class="cancel primary">続ける</button><button class="confirm">タイトルへ</button></div>`);
+  dialog.querySelector<HTMLButtonElement>(".cancel")!.focus();
+  dialog.querySelector(".cancel")!.addEventListener("click", () => dialog.close());
+  dialog.querySelector(".confirm")!.addEventListener("click", () => leaveRoom({ keepRejoin: !solo }));
+}
+
+async function copyInvite(btn: HTMLButtonElement, value: string, done: string) {
+  try {
+    await navigator.clipboard.writeText(value);
+    btn.textContent = done;
+  } catch {
+    if (!btn.isConnected) return;
+    const dialog = panel("copy-invite", "選択してコピー", '<input readonly aria-label="招待情報">');
+    const field = dialog.querySelector("input")!;
+    field.value = value;
+    field.focus();
+    field.select();
+  }
+}
+
 function bindRoom() {
+  ui.querySelector(".leave-game")?.addEventListener("click", confirmExit);
+  ui.querySelector(".open-records")?.addEventListener("click", () => openRecords(state.code === "1人" ? "solo" : "online"));
   ui.querySelector(".start")?.addEventListener("click", () => state.conn?.send({ t: "start" }));
   ui.querySelectorAll<HTMLButtonElement>("[data-preset]").forEach((button) =>
     button.addEventListener("click", () =>
@@ -416,13 +508,15 @@ function bindRoom() {
     const url = inviteUrl(state.code);
     // スマホは共有の画面(LINE など)を出す。出せないときはリンクをコピー
     if (navigator.share) {
-      void navigator.share({ title: "お絵描きインポスター", text: `部屋 ${state.code} で遊ぼう`, url }).catch(() => {});
+      void navigator.share({ title: "お絵描きインポスター", text: `部屋 ${state.code} で遊ぼう`, url }).catch((e) => {
+        if (e.name !== "AbortError" && btn.isConnected) void copyInvite(btn, url, "リンクをコピーしました");
+      });
       return;
     }
-    void navigator.clipboard?.writeText(url).then(() => (btn.textContent = "リンクをコピーしました"));
+    void copyInvite(btn, url, "リンクをコピーしました");
   });
   ui.querySelector(".copy-code")?.addEventListener("click", (ev) => {
-    void navigator.clipboard?.writeText(state.code).then(() => ((ev.target as HTMLElement).textContent = "コピーしました"));
+    void copyInvite(ev.currentTarget as HTMLButtonElement, state.code, "コピーしました");
   });
   ui.querySelector(".leave")?.addEventListener("click", () => {
     state.error = "";

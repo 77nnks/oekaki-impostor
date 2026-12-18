@@ -217,6 +217,7 @@ export function playHtml(room: Room, myId: string | null, secs: number): string 
       ${chips(room, myId)}
       <button class="mute help" aria-label="${isMuted() ? "音を出す" : "音を消す"}" title="効果音のオン/オフ">${isMuted() ? "🔇" : "🔊"}</button>
       <button class="open-howto help" aria-label="遊び方">?</button>
+      <button class="leave-game">退出</button>
     </header>`;
   const timer = `<div class="timer-box"><b class="secs">${secs}</b><span>${timerLabel(ph, amDrawer)}</span></div>`;
   const stage = `<div class="stage">
@@ -437,6 +438,7 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
   keys = new AbortController();
   const signal = keys.signal;
   const onKey = (fn: (ev: KeyboardEvent) => void) => document.addEventListener("keydown", (ev) => {
+    if (document.querySelector("dialog[open], .howto-overlay")) return;
     if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLSelectElement) return;
     fn(ev);
   }, { signal: keys!.signal });
