@@ -1,3 +1,4 @@
+import type { Totals } from "../../shared/src/avatar";
 import type { FinalScore } from "../../shared/src/protocol";
 import { panel } from "./panel";
 
@@ -13,6 +14,8 @@ export const awardHints: Record<string, string> = {
 type Mode = "solo" | "online";
 interface Match { at: number; score: number; rank: number; players: number; hits: number }
 interface Records {
+  bonus: number;
+  positiveScore: number;
   games: number;
   wins: number;
   best: number | null;
@@ -22,7 +25,7 @@ interface Records {
 }
 
 function read(mode: Mode): Records {
-  const empty: Records = { games: 0, wins: 0, best: null, hits: 0, awards: [], recent: [] };
+  const empty: Records = { positiveScore: 0, bonus: 0, games: 0, wins: 0, best: null, hits: 0, awards: [], recent: [] };
   const raw = localStorage.getItem(`oi.records.${mode}`);
   if (!raw) return empty;
   const data = JSON.parse(raw) as Records;
@@ -31,7 +34,24 @@ function read(mode: Mode): Records {
     || !data.recent.every((m) => [m.at, m.score, m.rank, m.players, m.hits].every(Number.isSafeInteger))) {
     throw new Error("戦績の形式が不正です");
   }
+  // 旧版では累計得点・称号の回数を保存していない。残っている履歴と獲得済みの称号から引き継ぐ。
+  data.positiveScore ??= data.recent.reduce((sum, m) => sum + Math.max(0, m.score), 0);
+  data.bonus ??= data.awards.length * 10;
+  if (![data.positiveScore, data.bonus].every(Number.isSafeInteger)) throw new Error("戦績の形式が不正です");
   return data;
+}
+
+/** 獲得ポイントは戦績と一緒に保存し、結果の保存に失敗したときは加算しない。 */
+export function totals(): Totals {
+  const solo = read("solo"), online = read("online");
+  const games = solo.games + online.games;
+  const wins = solo.wins + online.wins;
+  return {
+    games, wins, online: online.games, hits: solo.hits + online.hits,
+    score: solo.positiveScore + online.positiveScore,
+    awards: [...new Set([...solo.awards, ...online.awards])],
+    earned: games * 100 + wins * 30 + solo.bonus + online.bonus,
+  };
 }
 
 /** 名前・相手・部屋コードは保存しない。観戦では記録しない。 */
@@ -43,6 +63,8 @@ export function recordMatch(mode: Mode, scores: FinalScore[], id: string | null)
     const rank = 1 + scores.filter((s) => s.score > me.score).length;
     const isBest = data.best !== null && me.score > data.best;
     data.games++;
+    data.positiveScore += Math.max(0, me.score);
+    data.bonus += me.awards.length * 10;
     if (rank === 1) data.wins++;
     data.best = Math.max(data.best ?? me.score, me.score);
     data.hits += me.hits;

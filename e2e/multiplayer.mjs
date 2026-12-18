@@ -33,6 +33,11 @@ export async function run() {
     check((await B.$$("[data-preset]")).length === 0, "部屋主以外はプリセットを変更できない");
     await A.selectOption('[data-k="quick"]', "1");
     await B.waitForFunction(() => document.querySelector(".settings").textContent.includes("完了したら進む"));
+    await B.click(".open-atelier");
+    await B.click('[data-item="bunny"]');
+    await B.click(".apply-look");
+    await A.waitForSelector('.player [data-body="bunny"]');
+    check(true, "待合室で相手の着替えが見える");
     await shot(A, "01-lobby");
     await A.click(".start");
     // 1ラウンド目: A が描き、B と C が見つける
@@ -102,11 +107,16 @@ export async function run() {
     for (const p of [A, B, C, D]) await p.waitForSelector(".finale", { timeout: 60000 });
     check((await A.$$(".score-row")).length === 3, "結果に3人が並ぶ(観戦の人は入らない)");
     check((await D.textContent(".scores")).includes("名探偵"), "観戦者にも成功回数に応じた称号が見える");
+    await A.waitForSelector('.podium [data-body="bunny"]');
+    check(await D.locator(".reward").count() === 0, "観戦者には完走報酬が出ない");
     await shot(A, "05-finale");
     check((await D.locator(".open-records").count()) === 0 && !await D.evaluate(() => localStorage.getItem("oi.records.online")), "観戦した試合は戦績に残らない");
     await B.click(".open-records");
     check((await B.textContent(".records .games")) === "1" && (await B.locator(".records .earned").allTextContents()).join("").includes("名探偵"), "オンラインで獲得した称号を確認できる");
     await B.keyboard.press("Escape");
+    await B.click('[data-gift="beret"]');
+    await A.waitForSelector('.podium [data-body="bunny"][data-hat="beret"]');
+    check(true, "結果画面の装備変更も他の人に反映する");
     await C.reload();
     await C.click(".rejoin");
     await C.waitForSelector(".finale .score-row");

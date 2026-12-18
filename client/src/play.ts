@@ -1,3 +1,5 @@
+import type { Avatar } from "../../shared/src/avatar";
+import { portrait, type Mood } from "./portrait";
 // 対戦中の画面(PC・スマホ共通。スマホでは style.css の .mobile で並びだけ変える): 覚える・描く・公開(指摘)・判定・答え合わせ。
 // 段階が変わったときだけ画面を作り直し、それ以外(点数・残り秒・塗った量)は部分だけ書き換える
 // (描いている途中の線や、選んだ色を消さないため)。
@@ -52,7 +54,7 @@ export function setSoloMode(solo: boolean) {
 }
 
 /** スタンプを、送った人の名前つきで画面の上にふわっと出す(画面の作り直しに巻き込まれないよう body に置く) */
-export function showStamp(name: string, stamp: number) {
+export function showStamp(name: string, stamp: number, avatar?: Avatar) {
   const text = STAMPS[stamp];
   if (!text) return;
   let layer = document.querySelector<HTMLElement>(".stamp-layer");
@@ -64,7 +66,7 @@ export function showStamp(name: string, stamp: number) {
   const el = document.createElement("div");
   el.className = "stamp-pop";
   el.style.left = `${12 + Math.random() * 60}%`;
-  el.innerHTML = `<b>${esc(text)}</b><span>${esc(name)}</span>`;
+  el.innerHTML = `${avatar ? portrait(avatar, "happy") : ""}<b>${esc(text)}</b><span>${esc(name)}</span>`;
   layer.append(el);
   sfx.click();
   setTimeout(() => el.remove(), 2600);
@@ -173,8 +175,26 @@ function esc(s: string): string {
 }
 
 function chips(room: Room, myId: string | null): string {
+  const ph = room.phase;
+  function reaction(id: string, avatar: Avatar) {
+    let mood: Mood = "idle";
+    let prop = "";
+    if (ph.kind === "playing") {
+      if (ph.step === "memorize") {
+        mood = "focus";
+        prop = "lens";
+      } else if (ph.step === "draw" && ph.drawerId === id) {
+        prop = "brush";
+      } else if (ph.step === "judge" && play.judge) {
+        const mine = play.judge.finds.find((f) => f.playerId === id);
+        if (id === ph.drawerId) mood = play.judge.forfeitedCycles.length ? "shock" : "proud";
+        else if (mine?.tap) mood = mine.hit ? "happy" : "sad";
+      }
+    }
+    return portrait(avatar, mood, prop);
+  }
   const players = room.players
-    .map((p) => `<span class="chip${p.id === myId ? " me" : ""}${p.connected ? "" : " off"}">${esc(p.name)}${p.id === myId ? "(あなた)" : ""} <b class="pts" data-id="${esc(p.id)}">${p.score}</b>点</span>`)
+    .map((p) => `<span class="chip${p.id === myId ? " me" : ""}${p.connected ? "" : " off"}">${reaction(p.id, p.avatar)}${esc(p.name)}${p.id === myId ? "(あなた)" : ""} <b class="pts" data-id="${esc(p.id)}">${p.score}</b>点</span>`)
     .join("");
   return players + `<span class="watch-slot">${watchChip(room)}</span>`;
 }

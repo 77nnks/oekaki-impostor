@@ -16,7 +16,9 @@ import { HERO_IMAGE, bindHowto, howtoHtml, miniGuideHtml } from "./guide";
 import { panel } from "./panel";
 import { openPractice } from "./practice";
 import { awardHints, openRecords, recordMatch } from "./records";
-import trophy from "./assets/ui/result.webp";
+import { bindAtelier, readProgress, rewardHtml, studioButton, studioLabel } from "./atelier";
+import { myAvatar } from "./wardrobe";
+import { portrait, titleOf } from "./portrait";
 
 /** 中継サーバーへの接続と、1人モード(手元で動かす)の共通の形 */
 interface Conn {
@@ -43,6 +45,7 @@ const state = {
   joinInput: "",
   played: false,
   recordNotice: "",
+  beforeMatch: null as ReturnType<typeof readProgress>,
 };
 
 /** 招待リンクからはコードだけを取り出し、接続先は変えない。 */
@@ -116,7 +119,7 @@ function titleHtml(): string {
     <p class="tagline">AIの絵に<b>こっそり</b>描き足そう！</p>
     <ul class="quick-rules"><li><b>描く人</b>は絵の色でこっそり加筆。塗った分だけ点に</li><li><b>見つける人</b>は変わった所を1か所だけ指摘</li><li>見破られたら、その線を描いた回の点は没収!</li></ul>${err}
     <div class="title-menu">
-      <label class="name-row">名前 <input class="name" maxlength="12" value="${saved}" placeholder="えかき"></label>
+      <div class="profile-row">${studioButton()}<label class="name-row">名前 <input class="name" maxlength="12" value="${saved}" placeholder="えかき"></label></div>
       ${state.invite ? `<button class="join-invite primary big">部屋 ${esc(state.invite)} に参加する<small>招待リンクから開きました</small></button>` : ""}
       <div class="mode-row"><button class="to-solo${state.invite ? "" : " primary"} big">1人で遊ぶ<small>CPUと対戦</small></button>
       <button class="to-online big">みんなで遊ぶ<small>2〜4人</small></button></div>
@@ -238,6 +241,7 @@ function enterSolo(name: string) {
   let n = 0;
   const solo = startSolo({
     humanName: name,
+    avatar: myAvatar(),
     onHuman: onMessage,
     now: () => Date.now(),
     setTimer: (ms, fn) => {
@@ -271,6 +275,7 @@ function leaveRoom(opts: { keepRejoin?: boolean } = {}) {
   state.howto = false;
   state.played = false;
   state.recordNotice = "";
+  state.beforeMatch = null;
   state.playerId = null;
   clearGallery();
   showConnStatus("open");
@@ -301,9 +306,11 @@ function onMessage(msg: ServerMsg) {
         clearGallery();
         state.played = false;
         state.recordNotice = "";
+        state.beforeMatch = null;
       }
       if (msg.phase.kind !== "lobby") document.querySelector<HTMLDialogElement>(".copy-invite[open]")?.close();
       if (msg.phase.kind === "playing") {
+        document.querySelector<HTMLDialogElement>(".atelier[open]")?.close();
         state.played = msg.players.some((p) => p.id === state.playerId);
       } else {
         document.querySelector<HTMLDialogElement>(".exit-game[open]")?.close();
@@ -316,6 +323,7 @@ function onMessage(msg: ServerMsg) {
       // 再接続時にも結果が届く。対戦中だった人だけ、一度記録する。
       if (state.played) {
         state.played = false;
+        state.beforeMatch = readProgress();
         state.recordNotice = recordMatch(state.code === "1人" ? "solo" : "online", msg.result.scores, state.playerId);
       }
       state.finale = msg.result;
@@ -330,7 +338,7 @@ function onMessage(msg: ServerMsg) {
       return renderSoft();
     case "stamp": {
       const who = state.room?.players.find((p) => p.id === msg.from) ?? state.room?.watchers.find((w) => w.id === msg.from);
-      showStamp(who ? (who.id === state.playerId ? `${who.name}(あなた)` : who.name) : "", msg.stamp);
+      showStamp(who ? (who.id === state.playerId ? `${who.name}(あなた)` : who.name) : "", msg.stamp, who?.avatar);
       return;
     }
     case "error":
@@ -348,7 +356,7 @@ function playersHtml(room: Room): string {
   return `<ul class="players">${room.players
     .map(
       (p) =>
-        `<li class="player${p.id === state.playerId ? " me" : ""}${p.connected ? "" : " off"}">${p.isHost ? "👑 " : ""}${esc(p.name)}${p.id === state.playerId ? "(あなた)" : ""}</li>`,
+        `<li class="player${p.id === state.playerId ? " me" : ""}${p.connected ? "" : " off"}">${portrait(p.avatar)}<span>${p.isHost ? "👑 " : ""}${esc(p.name)}${p.id === state.playerId ? "(あなた)" : ""}<small>${titleOf(p.avatar)}</small></span></li>`,
     )
     .join("")}</ul>${
     room.watchers.length
@@ -430,6 +438,7 @@ function roomHtml(): string {
     return `<div class="room lobby">
       ${solo ? `<p class="solo-lobby">1人モード: CPUと対戦します。</p>` : `<p>部屋コード</p><p class="big-code">${esc(state.code)}</p><div class="share-row"><button class="copy-code">コードをコピー</button><button class="share-link">招待リンクを送る</button></div><p class="lead">コードか招待リンクを友達に送ってください(2〜4人)。リンクならスマホのブラウザからそのまま入れます。</p>`}
       ${playersHtml(room)}
+      ${studioButton()}
       <div class="lobby-options">${miniGuideHtml()}
       ${settingsHtml(room, !!me?.isHost)}</div>
       ${me?.isHost ? `<button class="start primary big"${canStart ? "" : " disabled"}>はじめる</button>` : `<p class="wait-host">部屋主が始めるのを待っています</p>`}
@@ -441,6 +450,12 @@ function roomHtml(): string {
     return playHtml(room, state.playerId, secondsLeft(ph.endsAt));
   }
   const scores = state.finale?.scores ?? [];
+  const podium = scores.map((s) => {
+    const player = room.players.find((p) => p.id === s.playerId);
+    const rank = scores.findIndex((other) => other.score === s.score) + 1;
+    return player ? `<div class="stand rank-${rank}">${portrait(player.avatar, rank === 1 ? "happy" : "idle")}
+      <strong>${rank === 1 ? "👑 " : ""}${rank}位</strong><span>${esc(s.name)}</span><small>${titleOf(player.avatar)}</small></div>` : "";
+  }).join("");
   const rows = scores
     .map(
       (s) =>
@@ -450,11 +465,13 @@ function roomHtml(): string {
     )
     .join("");
   return `<div class="room finale">
-    <img class="finale-art" src="${trophy}" alt="" draggable="false">
     <h2>結果発表</h2>
+    <div class="podium">${podium}</div>
     ${winnerHtml()}
     <ol class="scores">${rows}</ol>
     ${state.recordNotice ? `<strong role="status">${state.recordNotice}</strong>` : ""}
+    ${rewardHtml(state.beforeMatch)}
+    ${studioButton()}
     ${galleryButton()}
     ${me ? '<button class="open-records">戦績・称号を見る</button>' : ""}
     ${me ? "" : `<p class="watch-note">観戦ありがとうございました。部屋主が待合室に戻すと、次の試合から参加できます。</p>`}
@@ -551,6 +568,15 @@ function render(force = false) {
 
 /** 画面を作り直した後: 遊び方のボタンをつなぎ、開いていれば重ね直す */
 function afterRender() {
+  bindAtelier(ui, (avatar) => {
+    if (state.screen === "title") {
+      // 名前欄や招待ボタンを作り直さない。
+      const button = ui.querySelector(".open-atelier")!;
+      button.innerHTML = studioLabel(avatar);
+    } else {
+      state.conn?.send({ t: "avatar", avatar });
+    }
+  });
   ui.querySelectorAll(".open-howto").forEach((b) => b.addEventListener("click", () => setHowto(true)));
   if (!localStorage.getItem(HOWTO_SEEN_KEY)) ui.querySelector(".howto-btn")?.classList.add("new");
   if (state.howto && !ui.querySelector(".howto-overlay")) {

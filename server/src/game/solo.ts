@@ -1,3 +1,4 @@
+import { initial, type Avatar } from "../../../shared/src/avatar";
 // 1人モード: 人間1人と CPU で1部屋を作る。中継サーバーを使わず、クライアントの手元で Game を動かす。
 // 通信の代わりに、Game が送るメッセージを人間(onHuman)に渡す。CPU の動きは Game の中(cpu.ts)で決まる。
 import type { ClientMsg, ServerMsg } from "../../../shared/src/protocol";
@@ -6,6 +7,7 @@ import type { Rng } from "./rng";
 
 export interface SoloOptions {
   humanName: string;
+  avatar?: Avatar;
   onHuman: (msg: ServerMsg) => void;
   now: () => number;
   setTimer: (ms: number, fn: () => void) => () => void;
@@ -46,8 +48,8 @@ export function startSolo(o: SoloOptions): SoloGame {
     newId: o.newId,
   };
   const game = new Game("SOLO", io, { ...(o.rules ?? DEFAULT_RULES), quick: 1 });
-  humanId = game.join(o.humanName) as string;
-  game.join(CPU_NAME, undefined, true);
+  humanId = game.join(o.humanName, undefined, false, o.avatar) as string;
+  game.join(CPU_NAME, undefined, true, { ...initial, body: o.avatar?.body === "dog" ? "cat" : "dog", hat: "detective", coat: "sherlock" });
   game.resendState(humanId);
   return {
     humanId,

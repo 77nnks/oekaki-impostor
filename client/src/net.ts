@@ -1,3 +1,4 @@
+import { myAvatar } from "./wardrobe";
 // 中継サーバーとの通信
 import { PROTOCOL_VERSION, type ClientMsg, type ServerMsg } from "../../shared/src/protocol";
 
@@ -74,7 +75,7 @@ export class Connection {
       this.retry = 0;
       this.onStatus("open");
       const playerId = sessionStorage.getItem(`oi.player.${this.code}`) ?? undefined;
-      this.send({ t: "hello", name: this.name, playerId, protocol: PROTOCOL_VERSION });
+      this.send({ t: "hello", name: this.name, avatar: myAvatar(), playerId, protocol: PROTOCOL_VERSION });
     };
     ws.onmessage = (ev) => {
       if (this.closedByUser || this.ws !== ws) return;

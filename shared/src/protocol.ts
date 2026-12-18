@@ -1,3 +1,4 @@
+import type { Avatar } from "./avatar";
 // クライアントとサーバー(Durable Object)で共有する型。
 // 見つける側に知られてはいけない情報(加筆の位置)はサーバーだけが持つ。
 //
@@ -12,17 +13,19 @@
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 9;
+export const PROTOCOL_VERSION = 10;
 
 /** 最新版のアプリを置いている場所(版が古いときに案内する) */
 export const RELEASES_URL = "https://github.com/77nnks/oekaki-impostor/releases/latest";
 
 export interface WatcherInfo {
+  avatar: Avatar;
   id: string;
   name: string;
 }
 
 export interface PlayerInfo {
+  avatar: Avatar;
   id: string;
   name: string;
   connected: boolean;
@@ -166,7 +169,8 @@ export type ServerMsg =
   | { t: "error"; message: string; update?: "app" | "server" }; // update: 版が合わない(app=アプリが古い、server=中継サーバーが古い)
 
 export type ClientMsg =
-  | { t: "hello"; name: string; playerId?: string; protocol?: number }
+  | { t: "hello"; name: string; playerId?: string; protocol?: number; avatar?: Avatar }
+  | { t: "avatar"; avatar: Avatar }
   | { t: "start" } // 部屋主が始める(待合室のみ)
   | { t: "rematch" } // 結果から待合室に戻る(部屋主のみ)
   /** 時間と回数を変える(部屋主・待合室のみ)。変えた項目だけを送り、ほかは今の値のまま */
