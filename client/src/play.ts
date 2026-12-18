@@ -67,6 +67,8 @@ export function resetPlay() {
   play.judge = null;
   play.answer = null;
   play.cyclePoints = 0;
+  play.memos = []; // メモの印を次の対戦に持ち越さない
+  play.memoRound = -1;
 }
 
 /** 段階が変わったら画面を作り直す目印 */
