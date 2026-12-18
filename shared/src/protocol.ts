@@ -12,7 +12,7 @@
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 8;
+export const PROTOCOL_VERSION = 9;
 
 /** 最新版のアプリを置いている場所(版が古いときに案内する) */
 export const RELEASES_URL = "https://github.com/77nnks/oekaki-impostor/releases/latest";
@@ -56,6 +56,7 @@ export interface GameSettings {
   drawSec: number; // 1回の加筆の時間
   revealSec: number; // 1回の公開の時間
   cycles: number; // 1ラウンドの加筆の回数
+  quick: number; // 0 制限時間まで待つ / 1 描き終わり・全員回答で進む
   cpuLevel: number; // CPUの強さ(0 かんたん / 1 ふつう / 2 むずかしい。1人モードだけで使う)
 }
 export const SETTING_CHOICES: { readonly [K in keyof GameSettings]: readonly number[] } = {
@@ -63,9 +64,10 @@ export const SETTING_CHOICES: { readonly [K in keyof GameSettings]: readonly num
   drawSec: [15, 20, 30, 45, 60],
   revealSec: [10, 15, 20, 30],
   cycles: [3, 4, 5, 6],
+  quick: [0, 1],
   cpuLevel: [0, 1, 2],
 };
-export const DEFAULT_SETTINGS: GameSettings = { memorizeSec: 15, drawSec: 20, revealSec: 15, cycles: 5, cpuLevel: 1 };
+export const DEFAULT_SETTINGS: GameSettings = { memorizeSec: 15, drawSec: 20, revealSec: 15, cycles: 5, quick: 0, cpuLevel: 1 };
 
 /** 1ラウンドの中の段階 */
 export type Step = "memorize" | "draw" | "reveal" | "judge" | "roundEnd";
@@ -113,6 +115,7 @@ export interface FinalScore {
   findPoints: number;
   /** 見破った回数 */
   hits: number;
+  awards: string[]; // 総合順位とは別の称号
 }
 
 /** ラウンドの答え合わせ(ラウンドが終わってから全員に送る) */
@@ -121,6 +124,8 @@ export interface RoundAnswer {
   drawerId: string;
   /** 加筆の線と、何回目の加筆か */
   strokes: { stroke: Stroke; cycle: number }[];
+  /** 再接続・途中観戦でも指摘位置を再生できるよう、答え合わせでまとめて送る */
+  judges: JudgeResult[];
   /** 回ごとの結果 */
   cycles: { points: number; found: boolean }[];
   /** このラウンドでの点の増減 */
@@ -146,6 +151,7 @@ export type ServerMsg =
       phase: Phase;
       serverTime: number;
       settings: GameSettings;
+      matchSeconds: number; // 早送りしない場合の試合全体の時間
     }
   | { t: "finale"; result: FinaleResult }
   /** これまでの加筆の線(描く人には描くたび、見つける人には公開のときに送る) */
@@ -166,6 +172,8 @@ export type ClientMsg =
   /** 時間と回数を変える(部屋主・待合室のみ)。変えた項目だけを送り、ほかは今の値のまま */
   | { t: "settings"; settings: Partial<GameSettings> }
   | { t: "stroke"; stroke: Stroke } // 描く人が加筆中に1本描いた
+  | { t: "finishDraw"; round: number; cycle: number }
+  | { t: "skipAnswer"; round: number } // 1人モードだけ
   | { t: "undo" } // 描く人がこの回の最後の1本を取り消す
   | { t: "tap"; x: number; y: number } // 見つける人が公開中に指摘(1回だけ)
   | { t: "pass" } // 見つける人が今回は指摘しない

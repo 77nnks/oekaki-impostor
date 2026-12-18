@@ -5,10 +5,10 @@ import type { Brush, BrushSize, ClientMsg, JudgeResult, PlayerInfo, RoundAnswer,
 import { BRUSHES, STAMPS, STAMP_INTERVAL_MS } from "../../shared/src/protocol";
 import { ART_HEIGHT, ART_WIDTH } from "../../shared/src/art";
 import { drawEraserTrail, drawStroke, drawStrokes, loadArt } from "./paint";
+import { bindReplay, replayControls } from "./replay";
 import { STEP_IMAGES } from "./guide";
 import { isMuted, setMuted, sfx } from "./sound";
 import { BRUSH_RADII } from "../../shared/src/protocol";
-import { partialStrokes } from "../../shared/src/replay";
 
 type Room = Extract<ServerMsg, { t: "room" }>;
 type Playing = Extract<Room["phase"], { kind: "playing" }>;
@@ -92,14 +92,8 @@ function memosFor(ph: Playing) {
 let keys: AbortController | null = null;
 
 /** 対戦が終わったら手元の状態を捨てる(次の対戦に持ち越さない) */
-/** 答え合わせの再生にかける時間 */
-const REPLAY_MS = 3500;
-const REPLAY_FRAME_MS = 50;
-let replayToken = 0;
-/** 再生を始めた時刻(再描画しても途中から続けるため) */
-let replayStart = 0;
-
 export function resetPlay() {
+  keys?.abort();
   play.round = -1;
   play.strokes = [];
   play.starts = [];
@@ -169,7 +163,6 @@ export function onPlayMsg(msg: ServerMsg): boolean {
     }
     case "answer":
       play.answer = msg.answer;
-      replayStart = performance.now();
       return true;
   }
   return false;
@@ -264,8 +257,7 @@ function stepBanner(ph: Playing, amDrawer: boolean, drawer: PlayerInfo | undefin
         : { img: STEP_IMAGES.find, title: "変わった所を探せ!", sub: "怪しい所をタップ →「ここを指摘する」" };
       break;
     case "roundEnd":
-      b = { img: STEP_IMAGES.answer, title: "答え合わせ", sub: "緑 = ばれなかった加筆 / 赤 = 見破られた加筆" };
-      break;
+      return ""; // 再生中の絵を案内で隠さない
   }
   if (!b) return "";
   return `<div class="step-banner"><img src="${b.img}" alt="" draggable="false"><div><b>${b.title}</b><span>${b.sub}</span></div></div>`;
@@ -334,6 +326,7 @@ function drawerSide(room: Room, ph: Playing): string {
     </div>
     <div class="card gain"><div class="sub">この回に塗った分</div><div class="big-pts">+<b class="drawn-points">${play.cyclePoints}</b>点</div>
       <div class="sub">この回の線が見つかると、この分は没収(前の回の線も見つかることがあります)</div></div>
+    ${canDraw && room.settings.quick ? '<button class="finish-draw primary">描き終わった ・ 公開する</button>' : ""}
     ${ph.step === "reveal" ? `<p class="acted">公開中: みんなが探しています…</p>${actedCard(room, ph)}` : ""}`;
 }
 
@@ -355,7 +348,7 @@ function answerSide(room: Room, ph: Playing): string {
   const a = play.answer;
   if (!a) return "";
   const chips = a.cycles
-    .map((c, i) => `<span class="cyc-chip ${c.found ? "found" : c.points ? "safe" : "none"}">公開${i + 1} ${c.found ? "見破られ ±0" : c.points ? `ばれず +${c.points}` : "加筆なし"}</span>`)
+    .map((c, i) => `<button class="cyc-chip ${c.found ? "found" : c.points ? "safe" : "none"}">公開${i + 1} ${c.found ? "見破られ ±0" : c.points ? `ばれず +${c.points}` : "加筆なし"}</button>`)
     .join("");
   const rows = [...room.players]
     .sort((x, y) => y.score - x.score)
@@ -365,10 +358,10 @@ function answerSide(room: Room, ph: Playing): string {
     })
     .join("");
   const next = ph.round + 1 < ph.rounds ? room.players[(ph.round + 1) % room.players.length] : null;
-  return `<div class="replay-row"><button class="replay">▶ 描いた順にもう一度</button><span class="replay-now"></span></div>
-    <div class="cyc-chips">${chips}</div>
+  return `${replayControls()}<div class="cyc-chips">${chips}</div>
     <table class="answer-table"><thead><tr><th>名前</th><th>今回</th><th>合計</th></tr></thead><tbody>${rows}</tbody></table>
-    <div class="card next-card">${next ? "次のラウンドに進みます。全員が1回ずつ描いたら試合終了です。" : "これで全員が描きました。まもなく結果発表です。"}</div>`;
+    <div class="card next-card">${next ? "次のラウンドに進みます。全員が1回ずつ描いたら試合終了です。" : "これで全員が描きました。まもなく結果発表です。"}</div>
+    ${play.solo ? `<button class="skip-answer primary">${next ? "次のラウンドへ" : "結果を見る"}</button>` : ""}`;
 }
 
 function judgeOverlay(room: Room, myId: string | null, amDrawer: boolean): string {
@@ -436,9 +429,13 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
   const ag = artCanvas.getContext("2d")!;
   const ig = ink.getContext("2d")!;
   play.me = myId;
-  replayToken++; // 前の画面の答え合わせ再生を止める
+  root.querySelector(".finish-draw")?.addEventListener("click", () =>
+    send({ t: "finishDraw", round: ph.round, cycle: ph.cycle }));
+  root.querySelector(".skip-answer")?.addEventListener("click", () =>
+    send({ t: "skipAnswer", round: ph.round }));
   keys?.abort();
   keys = new AbortController();
+  const signal = keys.signal;
   const onKey = (fn: (ev: KeyboardEvent) => void) => document.addEventListener("keydown", (ev) => {
     if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLSelectElement) return;
     fn(ev);
@@ -466,53 +463,15 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
     ag.clearRect(0, 0, ART_WIDTH, ART_HEIGHT);
     if (!showArt) return;
     void loadArt(ph.artId, ph.palette).then((img) => {
+      if (signal.aborted || !artCanvas.isConnected) return;
       ag.drawImage(img, 0, 0, ART_WIDTH, ART_HEIGHT);
       if (ph.step === "roundEnd" && play.answer) {
-        artImg = img;
-        startReplay();
-        return;
+        return bindReplay(root, ag, img, play.answer, drawMarks, signal);
       } else if (showStrokes) drawStrokes(ag, play.strokes, [...play.starts, play.cycleStart]);
       drawMarks();
     });
   };
-  // 答え合わせ: 加筆を描いた順に早送りで再生し、縁取りして見せる(見破られた回は赤、ばれなかった回は緑)
-  let artImg: CanvasImageSource | null = null;
-  const drawAnswer = (t: number) => {
-    const ans = play.answer;
-    if (!ans || !artImg) return;
-    ag.clearRect(0, 0, ART_WIDTH, ART_HEIGHT);
-    ag.drawImage(artImg, 0, 0, ART_WIDTH, ART_HEIGHT);
-    const list = partialStrokes(ans.strokes, t);
-    const starts = list.map((x, i) => (i === 0 || x.cycle !== list[i - 1].cycle ? i : -1)).filter((i) => i >= 0);
-    // 再生中は線だけ(縁取りは重いので、描き終わってから付ける)
-    if (t < 1) drawStrokes(ag, list.map((x) => x.stroke), starts);
-    else drawStrokes(ag, list.map((x) => x.stroke), starts, (i) => (ans.cycles[list[i]?.cycle]?.found ? "#b0304f" : "#2a7f74"));
-    const cyc = list.length ? list[list.length - 1].cycle : -1;
-    const label = root.querySelector(".replay-now");
-    if (label) label.textContent = t >= 1 ? "" : cyc >= 0 ? `公開${cyc + 1}の加筆` : "";
-  };
-  const startReplay = () => {
-    const token = ++replayToken;
-    let last = -Infinity;
-    const tick = (now: number) => {
-      // 画面を作り直したら(次の段階へ進んだら)前の再生は止める
-      if (token !== replayToken || !artCanvas.isConnected) return;
-      const t = Math.min(1, Math.max(0, (now - replayStart) / REPLAY_MS));
-      // 縁取りの描き直しは重いので、1秒に約20回までにする
-      if (t >= 1 || now - last >= REPLAY_FRAME_MS) {
-        last = now;
-        drawAnswer(t);
-      }
-      if (t < 1) requestAnimationFrame(tick);
-    };
-    tick(performance.now());
-  };
-  root.querySelector(".replay")?.addEventListener("click", () => {
-    sfx.click();
-    replayStart = performance.now();
-    startReplay();
-  });
-  const drawMarks = () => {
+  const drawMarks = (judge = ph.step === "judge" ? play.judge : null) => {
     ig.clearRect(0, 0, ART_WIDTH, ART_HEIGHT);
     const mark = (x: number, y: number, color: string, label?: string) => {
       ig.save();
@@ -558,8 +517,8 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
       });
     }
     if (ph.step === "reveal" && play.pendingTap) mark(play.pendingTap.x, play.pendingTap.y, "#e0577a");
-    if (ph.step === "judge" && play.judge) {
-      for (const f of play.judge.finds) {
+    if (judge) {
+      for (const f of judge.finds) {
         if (!f.tap) continue;
         const name = room.players.find((p) => p.id === f.playerId)?.name;
         mark(f.tap.x, f.tap.y, f.hit ? "#2a7f74" : "#c0392b", name);

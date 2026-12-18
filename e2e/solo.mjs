@@ -32,21 +32,23 @@ export async function run() {
     await shot(p, "02-draw");
     await p.waitForSelector(".playing.drawer.step-judge .judge-title");
     await shot(p, "03-judge-drawer");
-    // 答え合わせは速い進行では2秒だけなので、出た瞬間に中身を読み取る
-    const answer = await p.waitForFunction(
-      () => {
-        if (!document.querySelector(".playing.step-roundEnd .answer-table")) return null;
-        return {
-          chips: document.querySelectorAll(".cyc-chip").length,
-          stampBar: document.querySelector(".stamp-bar") !== null,
-        };
-      },
-      null,
-      { timeout: 20000 },
-    ).then((h) => h.jsonValue());
+    await p.waitForSelector(".playing.step-roundEnd .answer-table", { timeout: 20000 });
+    check((await p.$$(".cyc-chip")).length === 2, "答え合わせに回ごとの結果が出る");
+    check((await p.$(".stamp-bar")) === null, "1人モードではスタンプを出さない");
+    await p.waitForSelector('[data-view="replay"][aria-pressed="true"]');
+    await p.waitForFunction(() => document.querySelector(".answer-label")?.textContent.includes("公開1"));
+    check(true, "答え合わせが自動再生され、判定が出る");
+    await p.click('[data-view="original"]');
+    const original = await p.locator("canvas.art").evaluate((c) => c.toDataURL());
+    await p.click('[data-view="finished"]');
+    check(await p.locator("canvas.art").evaluate((c, prev) => c.toDataURL() !== prev, original), "元の絵と加筆後を切り替えられる");
+    await p.click('[data-view="replay"]');
+    await p.waitForSelector('.cyc-chip[aria-pressed="true"]');
+    await p.click(".cyc-chip:first-child");
+    check((await p.textContent(".answer-label")).includes("公開1"), "回を指定して再生を止められる");
+    await p.click('[data-view="answer"]');
     await shot(p, "03b-answer");
-    check(answer.chips === 2, "答え合わせに回ごとの結果が出る");
-    check(!answer.stampBar, "1人モードではスタンプを出さない");
+    await p.click(".skip-answer");
     // 2ラウンド目: 自分が見つける番
     await p.waitForSelector(".playing.finder.step-memorize", { timeout: 20000 });
     {
@@ -58,14 +60,22 @@ export async function run() {
     check(true, "見つける番では加筆中は絵が隠れる");
     await p.waitForSelector(".playing.finder.step-reveal");
     await tapAt(p);
-    await p.waitForSelector(".playing.finder.step-reveal .acted");
-    await shot(p, "04-reveal");
+    // 完了時に進む設定では、指摘するとすぐ判定に移る。
     await p.waitForSelector(".playing.finder.step-judge .judge-title");
     await shot(p, "05-judge-finder");
-    await p.waitForSelector(".finale", { timeout: 30000 });
+    await p.waitForSelector('.step-roundEnd [data-view="answer"][aria-pressed="true"]', { timeout: 30000 });
+    check(true, "再生が終わると縁取りを表示する");
+    await p.click(".skip-answer");
+    await p.waitForSelector(".finale");
     check((await p.$$(".score-row")).length === 2, "結果に2人が並ぶ");
     check((await p.$$(".score-row .breakdown")).length === 2, "結果に点の内訳が出る");
     await shot(p, "06-finale");
+    await p.click(".rematch");
+    await p.click('[data-preset="0"]');
+    await p.waitForFunction(() => document.querySelector('[data-k="cycles"]').value === "3");
+    check(await p.inputValue('[data-k="quick"]') === "1", "プリセットは進行設定を保持する");
+    await p.selectOption('[data-k="drawSec"]', "45");
+    await p.waitForFunction(() => document.querySelector(".settings h4").textContent.includes("カスタム"));
     await p.click(".leave");
     await p.waitForSelector(".title");
     check(errs.length === 0, `画面のエラーなし ${errs.join(" / ")}`);

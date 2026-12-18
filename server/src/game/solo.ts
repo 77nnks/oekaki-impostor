@@ -45,7 +45,7 @@ export function startSolo(o: SoloOptions): SoloGame {
     rng: o.rng,
     newId: o.newId,
   };
-  const game = new Game("SOLO", io, o.rules ?? DEFAULT_RULES);
+  const game = new Game("SOLO", io, { ...(o.rules ?? DEFAULT_RULES), quick: 1 });
   humanId = game.join(o.humanName) as string;
   game.join(CPU_NAME, undefined, true);
   game.resendState(humanId);

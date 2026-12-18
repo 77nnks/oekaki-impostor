@@ -67,6 +67,12 @@ export async function run() {
     await p.waitForFunction(() => Number(document.querySelector(".drawn-points")?.textContent) > 0);
     check(true, "スマホの画面でも描ける");
     await shot(p, "03-draw");
+    await p.waitForSelector(".skip-answer", { timeout: 20000 });
+    check(await noOverflow(p), "答え合わせと比較ボタンが横にはみ出さない");
+    await p.tap('[data-view="original"]');
+    await p.waitForSelector('[data-view="original"][aria-pressed="true"]');
+    await shot(p, "03b-answer");
+    await p.tap(".skip-answer");
     // 2ラウンド目: 見つける番
     await p.waitForSelector(".playing.finder.step-reveal", { timeout: 30000 });
     await shot(p, "04-reveal");
