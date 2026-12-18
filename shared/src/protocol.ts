@@ -12,10 +12,15 @@
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 7;
+export const PROTOCOL_VERSION = 8;
 
 /** 最新版のアプリを置いている場所(版が古いときに案内する) */
 export const RELEASES_URL = "https://github.com/77nnks/oekaki-impostor/releases/latest";
+
+export interface WatcherInfo {
+  id: string;
+  name: string;
+}
 
 export interface PlayerInfo {
   id: string;
@@ -136,6 +141,8 @@ export type ServerMsg =
   | {
       t: "room";
       players: PlayerInfo[];
+      /** 観戦中の人(始まった部屋に入った人。次の試合から参加する) */
+      watchers: WatcherInfo[];
       phase: Phase;
       serverTime: number;
       settings: GameSettings;
