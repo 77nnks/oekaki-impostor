@@ -1,6 +1,6 @@
 # お絵描きインポスター
 
-<p align="center"><img src="client/src/assets/ui/hero.webp" alt="お絵描きインポスター" width="720"></p>
+<p align="center"><img src="client/src/assets/ui/studio.webp" alt="お絵描きインポスター" width="720"></p>
 
 AIが描いた絵に、**ばれないようにこっそり描き足す**パーティゲームです。
 描く人は絵になじむ色で少しずつ加筆し、見つける人は「どこが変わった?」を探します。
@@ -20,6 +20,8 @@ AIが描いた絵に、**ばれないようにこっそり描き足す**パー�
 スマホでは、絵を画面の幅いっぱいに出し、道具を絵の下に並べたスマホ用の画面になります(縦持ちがおすすめ)。
 友達を誘うときは、待合室の **「招待リンクを送る」** でリンクを送ると、開くだけでその部屋に入れます。
 Windows版とブラウザ版の人が同じ部屋で一緒に遊べます。
+
+タイトル画面のスピーカーボタンで効果音を切り替えられます。設定は端末に保存され、対戦中にも変更できます。
 
 ### Windows版
 
@@ -188,5 +190,6 @@ A. アプリ(ブラウザ版はページ)を開き直して、タイトルの「
 ## 開発について
 
 ゲームのイラスト(お題の絵)と画面のイラストは、ChatGPT の画像生成で作っています。
+画面用に [Mochiy Pop One](client/public/fonts/MochiyPopOne-OFL.txt) と [Zen Maru Gothic](client/public/fonts/ZenMaruGothic-OFL.txt) の一部の文字を同梱しています（SIL Open Font License 1.1）。
 開発する人向けの情報(構成・起動方法・テスト・配布の仕組み)は [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) にあります。
 要望や不具合は [Issue](https://github.com/77nnks/oekaki-impostor/issues) からどうぞ。

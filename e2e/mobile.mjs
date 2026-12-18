@@ -38,6 +38,7 @@ export async function run() {
     check(await noOverflow(phone), "タイトルが横にはみ出さない");
     await phone.waitForSelector(".join-invite");
     check((await phone.textContent(".join-invite")).includes(code), "招待リンクで開くと部屋コードつきの参加ボタンが出る");
+    await phone.waitForFunction(() => document.querySelector(".masthead").getAnimations().length === 0);
     await shot(phone, "01-invite");
     await phone.fill(".name", "スマホ");
     await phone.click(".join-invite");
@@ -69,6 +70,9 @@ export async function run() {
     const width = await p.evaluate(() => window.innerWidth);
     const canvas = await p.locator("canvas.ink").boundingBox();
     check(canvas.x >= 0 && canvas.x + canvas.width <= width + 1 && canvas.width > width * 0.85, "絵が画面の幅いっぱいに収まる");
+    const leave = await p.locator(".leave-game").boundingBox();
+    const members = await p.locator(".members").boundingBox();
+    check(leave.y + leave.height <= members.y, "操作ボタンと得点が別の段に並ぶ");
     const tools = await p.locator(".tools").boundingBox();
     check(tools.y >= canvas.y + canvas.height - 1, "描く道具は絵の下に並ぶ");
     check(await noOverflow(p), "対戦中の画面が横にはみ出さない");

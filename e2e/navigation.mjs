@@ -10,7 +10,15 @@ export async function run() {
     await p.goto(URL);
     await p.waitForSelector(".title h1");
     check((await p.textContent(".title h1")).includes("お絵描きインポスター"), "タイトルが出る");
+    await p.evaluate(() => document.fonts.ready);
+    await p.waitForFunction(() => document.querySelector(".masthead").getAnimations().length === 0);
     await shot(p, "01-title");
+    await p.click(".title-sound");
+    check(await p.getAttribute(".title-sound", "aria-pressed") === "false", "タイトルから効果音を消せる");
+    await p.reload();
+    await p.waitForSelector('.title-sound[aria-pressed="false"]');
+    await p.click(".title-sound");
+    check(await p.getAttribute(".title-sound","aria-pressed") === "true", "音の設定が残り、再び音を出せる");
     check((await p.$$(".howto-btn.new")).length === 1, "はじめては遊び方のボタンが目立つ");
     await p.click(".open-howto");
     await p.waitForSelector(".howto-overlay .howto-step");

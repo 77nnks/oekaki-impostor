@@ -21,12 +21,15 @@ export async function run() {
     await p.waitForSelector(".playing.drawer.step-draw");
     await p.click(".brush[data-b=marker]");
     await p.click(".size[data-s='2']");
+    for (const selected of [".brush[data-b=marker]", ".size[data-s='2']", ".color.on"]) {
+      check(await p.getAttribute(selected, "aria-pressed") === "true", `選んだ道具の状態が伝わる (${selected})`);
+    }
     await drawLine(p);
     await p.waitForFunction(() => Number(document.querySelector(".drawn-points")?.textContent) > 0);
     check(true, "描くと塗った分の点が出る");
     const before = Number(await p.textContent(".drawn-points"));
     await p.keyboard.press("e");
-    check(await p.$eval(".brush[data-b=eraser]", (el) => el.classList.contains("on")), "E キーで消しゴムに切り替わる");
+    check(await p.$eval(".brush[data-b=eraser]", (el) => el.classList.contains("on") && el.getAttribute("aria-pressed") === "true"), "E キーで消しゴムに切り替わる");
     await drawLine(p, [0.3, 0.4], [0.45, 0.45]);
     await p.waitForFunction((n) => Number(document.querySelector(".drawn-points")?.textContent) < n, before);
     check(true, "消しゴムで消すと点が減る");

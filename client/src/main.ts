@@ -11,14 +11,16 @@ import { startSolo } from "../../server/src/game/solo";
 import { DEFAULT_RULES, FAST_RULES } from "../../server/src/game/game";
 import { bindPlay, enterStep, onPlayMsg, playHtml, playKey, resetPlay, setSoloMode, showStamp, updatePlay } from "./play";
 import { checkForUpdate } from "./updater";
-import { sfx } from "./sound";
-import { HERO_IMAGE, bindHowto, howtoHtml, miniGuideHtml } from "./guide";
+import { isMuted, setMuted, sfx } from "./sound";
+import { bindHowto, howtoHtml, miniGuideHtml } from "./guide";
 import { panel } from "./panel";
 import { openPractice } from "./practice";
 import { awardHints, openRecords, recordMatch } from "./records";
 import { bindAtelier, readProgress, rewardHtml, studioButton, studioLabel } from "./atelier";
 import { myAvatar } from "./wardrobe";
 import { portrait, titleOf } from "./portrait";
+import { icon, logo, sparkles } from "./artwork";
+import "./storybook.css";
 
 /** 中継サーバーへの接続と、1人モード(手元で動かす)の共通の形 */
 interface Conn {
@@ -97,44 +99,53 @@ function myName(): string {
 function titleHtml(): string {
   const saved = esc(localStorage.getItem(NAME_KEY) ?? "");
   const err = state.error ? `<p class="error">${esc(state.error)}</p>` : "";
-  if (state.titleView === "online") {
-    return `<div class="title">
-      <h1>お絵描きインポスター</h1>
-      <div class="title-menu">
-        <p class="lead">友達と同じ部屋に入って遊びます(2〜4人)。</p>
-        <button class="create primary big">部屋を作る</button>
-        <form class="join-form">
-          <label for="code">部屋コード（英字4文字）か招待リンク</label>
-          <div class="join-row"><input id="code" class="code" value="${esc(state.joinInput)}" placeholder="例　ABCD" autocomplete="off" spellcheck="false" autocapitalize="characters" aria-describedby="join-error"><button class="join">参加する</button></div>
-          <div role="alert" id="join-error">${err}</div>
-        </form>
-        <details class="server-box"><summary>サーバー設定</summary><div class="row"><input class="server-url" value="${esc(getServerUrl())}"><button class="server-save">保存</button></div></details>
-        <button class="to-menu back">← もどる</button>
-      </div>
-    </div>`;
-  }
   const lr = lastRoom();
-  return `<div class="title">
-    <div class="hero"><img src="${HERO_IMAGE}" alt="" draggable="false"><h1>お絵描きインポスター</h1></div>
-    <p class="tagline">AIの絵に<b>こっそり</b>描き足そう！</p>
-    <ul class="quick-rules"><li><b>描く人</b>は絵の色でこっそり加筆。塗った分だけ点に</li><li><b>見つける人</b>は変わった所を1か所だけ指摘</li><li>見破られたら、その線を描いた回の点は没収!</li></ul>${err}
-    <div class="title-menu">
-      <div class="profile-row">${studioButton()}<label class="name-row">名前 <input class="name" maxlength="12" value="${saved}" placeholder="えかき"></label></div>
-      ${state.invite ? `<button class="join-invite primary big">部屋 ${esc(state.invite)} に参加する<small>招待リンクから開きました</small></button>` : ""}
-      <div class="mode-row"><button class="to-solo${state.invite ? "" : " primary"} big">1人で遊ぶ<small>CPUと対戦</small></button>
-      <button class="to-online big">みんなで遊ぶ<small>2〜4人</small></button></div>
-      ${lr ? `<button class="rejoin">ゲームに戻る(部屋 ${esc(lr.code)})</button>` : ""}
-      <div class="menu-tools">
-        <button class="open-practice">おためし練習</button>
-        <button class="open-howto howto-btn">遊び方</button>
-        <button class="open-records">戦績・称号</button>
+  const online = state.titleView === "online";
+  const progress = readProgress();
+  const join = `<h2>みんなで遊ぶ</h2>
+    <p class="lead">2〜4人で同じ部屋に集まろう！</p>
+    <button class="create mode">${icon("group")}<span>部屋を作る</span></button>
+    <form class="join-form">
+      <label for="code">部屋コード（英字4文字）か招待リンク</label>
+      <div class="join-row"><input id="code" class="code" value="${esc(state.joinInput)}" placeholder="例　ABCD" autocomplete="off" spellcheck="false" autocapitalize="characters" aria-describedby="join-error"><button class="join primary">参加する</button></div>
+      <div role="alert" id="join-error">${err}</div>
+    </form>
+    <details class="server-box"><summary>サーバー設定</summary><div class="row"><input class="server-url" aria-label="サーバーURL" value="${esc(getServerUrl())}"><button class="server-save">保存</button></div></details>
+    <button class="to-menu back">← もどる</button>`;
+  const menu = `<div class="profile-row">
+      <button class="open-atelier">${studioLabel(myAvatar())}</button>
+      <div class="player-info">
+        <label class="name-row"><span>プレイヤー名</span>
+          <input class="name" maxlength="12" value="${saved}" placeholder="えかき">${icon("pencil")}</label>
+        ${progress ? `<div class="wallet">${icon("palette")}<b>${progress.balance.toLocaleString("ja-JP")}</b> pt</div>` : ""}
       </div>
     </div>
-    <div class="title-foot"><span class="build">版 ${esc(APP_BUILD)}</span></div>
+    ${err}
+    ${state.invite ? `<button class="join-invite mode">${icon("group")}<span>${esc(state.invite)} に参加する<small>招待された部屋</small></span></button>` : ""}
+    ${lr ? `<button class="rejoin">ゲームに戻る（部屋 ${esc(lr.code)}）</button>` : ""}
+    <button class="to-solo mode">${icon("solo")}<span>1人で遊ぶ<small>CPUと対戦</small></span></button>
+    <button class="to-online mode">${icon("group")}<span>みんなで遊ぶ<small>オンライン ・ 2〜4人</small></span></button>
+    <div class="menu-tools">
+      <button class="open-practice">${icon("paint")}おためし練習</button>
+      <button class="open-howto howto-btn">${icon("book")}遊び方</button>
+      <button class="open-records">${icon("trophy")}戦績・称号</button>
+    </div>`;
+  return `<div class="title${online ? " online" : ""}">
+    <div class="studio-scene">${logo()}${sparkles()}</div>
+    <button class="title-sound" aria-label="効果音" aria-pressed="${!isMuted()}">${icon(isMuted() ? "silent" : "sound")}</button>
+    <div class="title-menu paper">${online ? join : menu}</div>
+    <div class="title-foot">${esc(APP_BUILD)}</div>
   </div>`;
 }
 
 function bindTitle() {
+  const audio = ui.querySelector<HTMLButtonElement>(".title-sound")!;
+  audio.onclick = () => {
+    setMuted(!isMuted());
+    audio.setAttribute("aria-pressed", String(!isMuted()));
+    audio.innerHTML = icon(isMuted() ? "silent" : "sound");
+    if (!isMuted()) sfx.click();
+  };
   ui.querySelector(".name")?.addEventListener("change", () => localStorage.setItem(NAME_KEY, myName()));
   const playSolo = () => {
     localStorage.setItem(NAME_KEY, myName());
@@ -356,7 +367,7 @@ function playersHtml(room: Room): string {
   return `<ul class="players">${room.players
     .map(
       (p) =>
-        `<li class="player${p.id === state.playerId ? " me" : ""}${p.connected ? "" : " off"}">${portrait(p.avatar)}<span>${p.isHost ? "👑 " : ""}${esc(p.name)}${p.id === state.playerId ? "(あなた)" : ""}<small>${titleOf(p.avatar)}</small></span></li>`,
+        `<li class="player${p.id === state.playerId ? " me" : ""}${p.connected ? "" : " off"}">${portrait(p.avatar)}<span>${p.isHost ? icon("crown") : ""}${esc(p.name)}${p.id === state.playerId ? "(あなた)" : ""}<small>${titleOf(p.avatar)}</small></span></li>`,
     )
     .join("")}</ul>${
     room.watchers.length
@@ -436,13 +447,19 @@ function roomHtml(): string {
   if (ph.kind === "lobby") {
     const canStart = me?.isHost && room.players.length >= 2;
     return `<div class="room lobby">
-      ${solo ? `<p class="solo-lobby">1人モード: CPUと対戦します。</p>` : `<p>部屋コード</p><p class="big-code">${esc(state.code)}</p><div class="share-row"><button class="copy-code">コードをコピー</button><button class="share-link">招待リンクを送る</button></div><p class="lead">コードか招待リンクを友達に送ってください(2〜4人)。リンクならスマホのブラウザからそのまま入れます。</p>`}
-      ${playersHtml(room)}
-      ${studioButton()}
-      <div class="lobby-options">${miniGuideHtml()}
-      ${settingsHtml(room, !!me?.isHost)}</div>
-      ${me?.isHost ? `<button class="start primary big"${canStart ? "" : " disabled"}>はじめる</button>` : `<p class="wait-host">部屋主が始めるのを待っています</p>`}
-      <button class="leave back">タイトルへ</button>
+      <section class="paper gathering">
+        <h2>${icon(solo ? "solo" : "group")}${solo ? "1人で遊ぶ" : "みんなで遊ぶ"}</h2>
+        ${solo ? `<p class="solo-lobby">CPUと交代で描いて、変化を探そう！</p>` : `<div class="invite-slip"><span>部屋コード</span><b class="big-code">${esc(state.code)}</b><button class="copy-code">コピー</button></div>
+        <button class="share-link">招待リンクを送る</button>`}
+        ${playersHtml(room)}
+        ${studioButton()}
+        ${miniGuideHtml()}
+      </section>
+      <section class="paper setup">
+        ${settingsHtml(room, !!me?.isHost)}
+        ${me?.isHost ? `<button class="start primary big"${canStart ? "" : " disabled"}>はじめる</button>` : `<p class="wait-host">部屋主が始めるのを待っています</p>`}
+        <button class="leave back">← タイトルへ</button>
+      </section>
     </div>`;
   }
   if (ph.kind === "playing") {
@@ -454,7 +471,7 @@ function roomHtml(): string {
     const player = room.players.find((p) => p.id === s.playerId);
     const rank = scores.findIndex((other) => other.score === s.score) + 1;
     return player ? `<div class="stand rank-${rank}">${portrait(player.avatar, rank === 1 ? "happy" : "idle")}
-      <strong>${rank === 1 ? "👑 " : ""}${rank}位</strong><span>${esc(s.name)}</span><small>${titleOf(player.avatar)}</small></div>` : "";
+      <strong>${rank === 1 ? icon("crown") : ""}${rank}位</strong><span>${esc(s.name)}</span><small>${titleOf(player.avatar)}</small></div>` : "";
   }).join("");
   const rows = scores
     .map(
@@ -465,18 +482,25 @@ function roomHtml(): string {
     )
     .join("");
   return `<div class="room finale">
-    <h2>結果発表</h2>
-    <div class="podium">${podium}</div>
-    ${winnerHtml()}
-    <ol class="scores">${rows}</ol>
-    ${state.recordNotice ? `<strong role="status">${state.recordNotice}</strong>` : ""}
-    ${rewardHtml(state.beforeMatch)}
-    ${studioButton()}
-    ${galleryButton()}
-    ${me ? '<button class="open-records">戦績・称号を見る</button>' : ""}
-    ${me ? "" : `<p class="watch-note">観戦ありがとうございました。部屋主が待合室に戻すと、次の試合から参加できます。</p>`}
-    ${me?.isHost ? `<button class="rematch primary">もう一度(待合室へ)</button>` : ""}
-    <button class="leave back">タイトルへ</button>
+    <section class="paper results">
+      <div class="theater"><h2>結果発表</h2>
+        <div class="podium">${podium}</div>
+        <div class="confetti" aria-hidden="true">${Array.from({ length: 26 }, (_, i) =>
+          `<i style="left:${(i * 17) % 96 + 2}%;animation-delay:${(i % 9) * 0.12}s"></i>`).join("")}</div>
+      </div>
+      ${winnerHtml()}
+      <ol class="scores">${rows}</ol>
+      ${state.recordNotice ? `<strong role="status">${state.recordNotice}</strong>` : ""}
+    </section>
+    <section class="paper encore">
+      ${rewardHtml(state.beforeMatch)}
+      ${me ? "" : `<p class="watch-note">観戦ありがとうございました。待合室に戻ると、空きがあれば次の試合に参加できます。</p>`}
+      ${studioButton()}
+      ${galleryButton()}
+      ${me ? '<button class="open-records">戦績・称号を見る</button>' : ""}
+      ${me?.isHost ? `<button class="rematch primary">もう一度遊ぶ<small>待合室へ</small></button>` : ""}
+      <button class="leave back">← タイトルへ</button>
+    </section>
   </div>`;
 }
 
@@ -593,6 +617,15 @@ function renderSoft() {
 // 残り秒数だけを書き換える(入力中の欄を消さないよう、画面全体は描き直さない)
 setInterval(renderSoft, 250);
 
+// メニューの決定音はミュート設定に従う。対戦中の操作音はplay側で鳴らす。
+document.addEventListener("click", (ev) => {
+  if (!(ev.target instanceof Element)) return;
+  const button = ev.target.closest("button");
+  if (button?.matches(".title button:not(.title-sound), .lobby button, .atelier [data-slot], .atelier [data-item]")) {
+    if (button.matches(".mode, .start, .open-atelier")) sfx.open();
+    else sfx.click();
+  }
+}, true);
 setupLayout();
 render();
 void checkForUpdate();

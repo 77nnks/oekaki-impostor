@@ -41,6 +41,10 @@ function tone(from: number, to: number, sec: number, at = 0, type: OscillatorTyp
 }
 
 export const sfx = {
+  open() {
+    tone(523, 554, 0.15, 0, "sine", 0.08);
+    tone(784, 830, 0.18, 0.065, "sine", 0.07);
+  },
   /** 段階が変わった */
   step() {
     tone(660, 660, 0.12, 0, "triangle");

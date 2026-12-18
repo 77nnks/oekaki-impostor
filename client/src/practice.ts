@@ -5,6 +5,7 @@ import { hitCycle, MAX_POINTS, newGrid, paintStroke } from "../../server/src/gam
 import { drawSampleArt } from "./sampleArt";
 import { drawStroke } from "./paint";
 import { panel } from "./panel";
+import park from "./assets/ui/park.webp";
 
 const colors = [[6, "白"], [3, "黄色"], [7, "青"]] as const;
 
@@ -88,7 +89,7 @@ export function openPractice(startSolo: () => void) {
   tools.querySelectorAll<HTMLButtonElement>("[data-color]").forEach((b) =>
     b.onclick = () => selectColor(Number(b.dataset.color)));
   tools.querySelector("button.example")!.addEventListener("click", () => {
-    strokes.push({ brush: "pen", size: 2, color: palette[color], points: [430, 176, 493, 179, 510, 160, 527, 181, 550, 181] });
+    strokes.push({ brush: "pen", size: 2, color: palette[color], points: [422, 135, 451, 135, 466, 112, 484, 107, 500, 122, 506, 140, 450, 147, 517, 143] });
     score();
   });
   undo.onclick = () => {
@@ -204,6 +205,14 @@ export function openPractice(startSolo: () => void) {
     }
     update();
   };
+  // 読み込めない場合は見本の絵で遊べる。描き始めたら背景を入れ替えない。
+  const background = new Image();
+  background.onload = () => {
+    if (!dialog.open || step !== "draw" || drawing || strokes.length) return;
+    original.getContext("2d")!.drawImage(background, 0, 0, ART_WIDTH, ART_HEIGHT);
+    redraw();
+  };
+  background.src = park;
   selectColor(color);
   update();
 }

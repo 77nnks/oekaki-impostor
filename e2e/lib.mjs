@@ -10,7 +10,8 @@ mkdirSync(SHOTDIR, { recursive: true });
 
 /** ブラウザを開く。CHROME_PATH があればそれを使う */
 export async function openBrowser() {
-  const opts = { args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] };
+  // 2D canvas の描画は Chromium の標準設定を使う。SwiftShader の強制は低速な環境で描画入力を遅らせる。
+  const opts = {};
   if (process.env.CHROME_PATH) opts.executablePath = process.env.CHROME_PATH;
   return chromium.launch(opts);
 }
@@ -31,7 +32,14 @@ export async function newPlayer(browser, errs, label) {
 }
 
 export function shooter(prefix) {
-  return (p, name) => p.screenshot({ path: join(SHOTDIR, `${prefix}-${name}.png`) });
+  return async (p, name) => {
+    if (name.endsWith("-finale")) {
+      await p.locator(".theater .rank-1").first().evaluate(async (el) => {
+        await Promise.all(el.getAnimations().map((animation) => animation.finished));
+      });
+    }
+    return p.screenshot({ path: join(SHOTDIR, `${prefix}-${name}.png`) });
+  };
 }
 
 export function check(cond, msg) {

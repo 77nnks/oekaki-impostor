@@ -1,3 +1,4 @@
+import { icon as artIcon } from "./artwork";
 import { byId, catalog, keys, slots, type Avatar, type Item, type Slot } from "../../shared/src/avatar";
 import { panel } from "./panel";
 import { portrait, titleOf } from "./portrait";
@@ -31,11 +32,11 @@ export function rewardHtml(before: Progress | null) {
   const gifts = unlocked(before, now);
   const received = now.totals.earned - before.totals.earned;
   return `<section class="reward">
-    <strong>絵の具ポイント ＋${received} pt</strong>　残高 ${now.balance} pt
-    ${gifts.length ? `<h3>新しく解放！</h3><div class="gift-list">${gifts.map((item) => {
+    <strong>${artIcon("palette")} 絵の具ポイント ＋${received} pt</strong><small class="total-balance">残高 ${now.balance} pt</small>
+    ${gifts.length ? `<h3>${artIcon("gift")} 新しく解放！</h3><div class="gift-list">${gifts.map((item) => {
       const equipped = now.avatar[item.slot] === item.id;
       return `<button data-gift="${item.id}" ${equipped ? "disabled" : ""}>
-        ${item.slot === "title" ? "🏅" : portrait({ ...now.avatar, [item.slot]: item.id }, "happy")}
+        ${item.slot === "title" ? artIcon("trophy") : portrait({ ...now.avatar, [item.slot]: item.id }, "happy")}
         <span>${item.name}<small>${equipped ? "装備中" : "今すぐ装備"}</small></span></button>`;
     }).join("")}</div>` : ""}
     <div class="next-gift">${goal(now)}</div>
@@ -49,10 +50,10 @@ function choices(p: Progress, slot: Slot, look: Avatar) {
   return `<div class="collection-count">${slots[slot]}　${list.filter((i) => p.owned.has(i.id)).length} / ${list.length}</div>
     <div class="item-grid">${items.map((i) => {
       const owned = !i.id || p.owned.has(i.id);
-      const icon = !i.id ? "ー" : slot === "title" ? "🏅" : portrait({ ...look, [slot]: i.id });
+      const icon = !i.id ? "ー" : slot === "title" ? artIcon("trophy") : portrait({ ...look, [slot]: i.id });
       return `<button data-item="${i.id}" class="${owned ? "owned" : "locked"}" aria-pressed="${i.id === look[slot]}">
         <span class="item-icon">${icon}</span><span>${i.name}</span>
-        <small>${owned ? (i.id ? "所持" : "なし") : i.price ? `${i.price} pt` : i.games ? `${i.games}試合` : "実績"}</small>
+        <small>${owned ? "" : artIcon("lock")}${owned ? (i.id ? "所持" : "なし") : i.price ? `${i.price} pt` : i.games ? `${i.games}試合` : "実績"}</small>
         </button>`;
     }).join("")}</div>`;
 }
@@ -85,7 +86,7 @@ function openAtelier(start: Progress, apply: (a: Avatar) => void) {
 
   function render(rebuild = false) {
     const look = trial ? { ...draft, [slot]: trial.id } : draft;
-    balance.textContent = `🎨 ${p.balance} pt`;
+    balance.innerHTML = `${artIcon("palette")} ${p.balance} pt`;
     mirror.innerHTML = `<div class="canvas-scene">${portrait(look)}</div>
       <div class="look-caption">${byId.get(look.body)!.name} <b>${titleOf(look)}</b></div>
       <div class="next-gift">${goal(p)}</div>`;
@@ -161,6 +162,10 @@ function openAtelier(start: Progress, apply: (a: Avatar) => void) {
       help.textContent = storageError;
     }
   };
+  dialog.addEventListener("close", () => {
+    const wallet = document.querySelector(".wallet b");
+    if (wallet) wallet.textContent = p.balance.toLocaleString("ja-JP");
+  }, { once: true });
   render(true);
 }
 

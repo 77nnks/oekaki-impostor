@@ -1,7 +1,4 @@
 .portrait { display: inline-block; width: 54px; height: auto; vertical-align: middle; flex-shrink: 0; }
-.profile-row { display: flex; width: 100%; gap: 16px; align-items: center; }
-.profile-row .name-row { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
-.profile-row .name-row .name { flex: 1; min-width: 0; width: 100%; border-color: #d9cbb9; }
 .open-atelier { display: inline-flex; background: #fff1c7; color: #60391e; border-color: #dfa949; align-items: center; gap: 6px; text-align: left; font-weight: bold; font-size: .94rem; padding: 0 12px 0 3px; border-radius: 16px; }
 .open-atelier small { font-weight: normal; font-size: .72rem; }
 .open-atelier:hover { background: #ffe4a0; }
@@ -33,7 +30,6 @@
 .item-grid small { color: #216c61; opacity: 1; font-size: .68rem; }
 .item-grid .locked small { color: #8b4b25; }
 .item-grid .locked .portrait { filter: saturate(.45); }
-.item-grid .locked small::before { content: "🔒 "; }
 .atelier .item-help { margin: 8px 0; color: #615044; font-size: .88rem; }
 .atelier details { font-size: .8rem; text-align: left; color: #63544b; margin-top: 10px; line-height: 1.65; }
 .atelier summary { cursor: pointer; text-align: center; }
@@ -58,11 +54,6 @@
 .gift-list small { color: #22695c; opacity: 1; }
 .reward .next-gift { margin-top: 8px; }
 @media (max-width: 620px) {
-  .profile-row { gap: 8px; }
-  .profile-row .open-atelier { font-size: .8rem; padding-right: 7px; gap: 1px; }
-  .profile-row .portrait { width: 42px; }
-  .profile-row .name-row { gap: 4px; font-size: .83rem; }
-  .profile-row .name-row input { font-size: 1rem; padding-inline: 5px; }
   .chip .portrait { width: 27px; margin-right: 3px; }
   .panel.atelier { padding: 10px; }
   .atelier header { gap: 3px; }
@@ -89,20 +80,12 @@
   .av-shock { animation: startle .33s 2; }
   .av-fx { animation: sparkle 1.6s infinite alternate; }
   .item-grid .portrait * { animation: none; }
-  .reward h3, .rank-1 strong { position: relative; }
-  .reward h3::after, .rank-1 strong::after {
-    content: ""; position: absolute; left: 50%; top: -3px; width: 5px; height: 9px; pointer-events: none;
-    box-shadow: -54px -24px #db525d, 55px -22px #5990e5, -62px 3px #dfa119, 62px -8px #43ad9e, -58px -8px #5990e5, 59px 9px #db525d;
-    animation: confetti 1.6s both;
-  }
-  .reward h3::after { top: 1em; }
 }
 @keyframes blink { 0%, 93%, 98%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.05); } }
 @keyframes wave { 0%, 30%, 100% { transform: rotate(0); } 10%, 20% { transform: translateY(-5px) rotate(-20deg); } 15% { transform: translateY(-3px) rotate(8deg); } }
 @keyframes hop { 50% { transform: translateY(-8%); } }
 @keyframes startle { 30% { transform: rotate(-7deg); } 65% { transform: rotate(7deg); } }
 @keyframes sparkle { from { opacity: .5; } to { opacity: 1; } }
-@keyframes confetti { from { transform: translateY(-30px) rotate(-10deg); } to { transform: translateY(24px) rotate(8deg); opacity: 0; } }
 
 @media (max-width: 1370px) {
   .play-head .logo { display: none; }
