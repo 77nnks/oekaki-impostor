@@ -57,9 +57,21 @@ export async function run() {
     check((await titleA) === "見破られた!", "描いた人には見破られたと出る");
     await shot(A, "03-judge");
     // 答え合わせ
-    await C.waitForSelector(".step-roundEnd .answer-table", { timeout: 20000 });
-    check((await C.textContent(".cyc-chip.found")).includes("見破られ"), "答え合わせで見破られた回が分かる");
+    // 答え合わせも速い進行では2秒だけなので、出た瞬間に中身を読み取る
+    const answer = await C.waitForFunction(
+      () => {
+        if (!document.querySelector(".step-roundEnd .answer-table")) return null;
+        return {
+          found: document.querySelector(".cyc-chip.found")?.textContent ?? "",
+          replay: document.querySelector(".replay") !== null,
+        };
+      },
+      null,
+      { timeout: 20000 },
+    ).then((h) => h.jsonValue());
     await shot(C, "04-answer");
+    check(answer.found.includes("見破られ"), "答え合わせで見破られた回が分かる");
+    check(answer.replay, "答え合わせに描いた順の再生ボタンが出る");
     // 始まった部屋に D が観戦として入る
     await D.goto(URL);
     await D.fill(".name", "みるだけD");

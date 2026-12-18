@@ -101,6 +101,9 @@ input { font: inherit; padding: 0.4em 0.6em; border-radius: 8px; border: 2px sol
 .role.end { background: #2a7f74; color: #fff; }
 .answer-label { position: absolute; top: 20px; right: 20px; padding: 6px 14px; border-radius: 12px; background: rgba(255, 255, 255, 0.92); font-weight: 700; font-size: 0.9rem; line-height: 1.2; }
 .cyc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.replay-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.replay-row .replay { font-size: 0.9rem; padding: 0.35em 0.8em; }
+.replay-now { color: var(--muted); font-size: 0.85rem; }
 .cyc-chip { padding: 5px 10px; border-radius: 999px; color: #fff; font-size: 0.8rem; font-weight: 700; }
 .cyc-chip.safe { background: #2a7f74; }
 .cyc-chip.found { background: #b0304f; }
@@ -214,6 +217,7 @@ button.link { border: none; background: none; color: #2a7f74; text-decoration: u
 /* 観戦 */
 .role.watch { background: #5b6b78; color: #fff; }
 .chip.watch { opacity: 0.85; }
+.watch-slot { display: contents; }
 .watchers, .watch-note { color: var(--muted); font-size: 0.9rem; }
 
 /* スタンプ */

@@ -59,6 +59,39 @@
 | 海の底 | an underwater scene with coral, treasure chest, fish, seaweed |
 | お祭り | a Japanese summer festival with stalls, lanterns, goldfish scooping |
 
+## テーマ一覧(追加の26、2026-12-18)
+
+同じ会話の中で「Next image, exactly the same style and rules (flat storybook, landscape 3:2, about 12 flat colors, many small objects, no text). Scene: …」と続けて頼むと、画風がそろいます。前の絵ができる前に次を送ると、2つがまとめて送られるので、1枚ずつ待ってから送ります。
+
+| テーマ名 | Scene |
+|---|---|
+| 動物園 | a small zoo with giraffes, elephants, penguins pool, monkeys on ropes |
+| 水族館 | an aquarium tunnel with many fish, jellyfish, a sea turtle, coral |
+| お祭り | a Japanese summer festival at dusk with food stalls, paper lanterns, goldfish scooping |
+| 雨の街角 | a rainy town street corner with umbrellas, puddles, a post box, shop awnings |
+| 秋の山道 | an autumn mountain trail with maple trees, a small shrine gate, stone steps |
+| 桜の公園 | a park in cherry blossom season with picnic sheets, a small bridge over a stream |
+| 朝市 | an outdoor morning market with vegetables, fish on ice, fruit crates |
+| 帆船の甲板 | the deck of a sailing ship with ropes, barrels, a ship's wheel |
+| ガレージ | a cluttered garage workshop with tools on a pegboard, bicycles, paint cans |
+| お城の広間 | a castle great hall with a long table, chandeliers, suits of armor |
+| 恐竜の谷 | a friendly dinosaur valley with ferns, a volcano, a river, eggs in a nest |
+| お菓子の国 | a candy land with lollipop trees, cookie houses, a chocolate river |
+| 屋上菜園 | a rooftop garden in a city with potted plants, laundry lines, a water tank |
+| 理科室 | a school science lab with beakers, microscopes, a skeleton model |
+| お風呂場 | a cozy bathroom with a clawfoot tub, rubber ducks, towels, plants |
+| 夜の子ども部屋 | a child's bedroom at night with a starry window, quilt, stuffed animals |
+| 空港 | a small airport terminal with big windows, airplanes, suitcases |
+| 古道具屋 | a cluttered antique shop with old clocks, teapots, a gramophone |
+| 温室 | a glass greenhouse with tropical plants, cacti, a small fountain |
+| 山小屋 | a ski lodge interior with a fireplace, skis, mugs of cocoa |
+| 砂漠のオアシス | a desert oasis with palm trees, a pond, camels, tents |
+| 南の島 | a tropical island beach hut with hammocks, surfboards, parrots |
+| 忍者屋敷 | a playful ninja house with tatami, sliding doors, a secret trapdoor |
+| ハロウィンの夜 | a cute Halloween night street with pumpkins, a friendly haunted house |
+| クリスマスの部屋 | a cozy living room on Christmas eve with a tree, presents, stockings |
+| 月面基地 | a cute moon base with domes, a rover, solar panels, earth in the sky |
+
 ## 取り込みの手順
 
 1. ChatGPT で絵を作り、PNG で保存する(1枚ずつ。まとめて1枚に並べない)。

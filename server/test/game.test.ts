@@ -425,12 +425,37 @@ describe("観戦", () => {
     expect(room()?.watchers).toEqual([]);
   });
 
-  it("観戦中に抜けると一覧から消え、同じIDなら観戦に戻れる", () => {
+  it("観戦中に回線が切れると一覧から消え、同じIDで戻ると観戦の席に戻れる", () => {
     const { f, g, a } = twoPlayers(FAST_RULES);
     const w = g.join("見物") as string;
-    expect(g.join("見物", w)).toBe(w);
     g.leave(w);
-    const m = f.last(a, "room");
-    expect(m?.t === "room" && m.watchers.length).toBe(0);
+    const watchers = () => {
+      const m = f.last(a, "room");
+      return m?.t === "room" ? m.watchers.map((x) => x.id) : null;
+    };
+    expect(watchers()).toEqual([]);
+    expect(g.join("見物", w)).toBe(w);
+    expect(watchers()).toEqual([w]);
+  });
+
+  it("満員の待合室で待っている観戦の人は、回線が切れても戻れて、空いたら参加者になる", () => {
+    const f = fakeIO();
+    const g = new Game("ABCD", f.io, FAST_RULES);
+    const ids = Array.from({ length: MAX_PLAYERS }, (_, i) => g.join(`p${i}`) as string);
+    g.handle(ids[0], { t: "start" });
+    const w = g.join("待つ人") as string;
+    f.advance(600_000);
+    expect(g.phaseKind).toBe("finale");
+    g.handle(ids[0], { t: "rematch" });
+    const room = () => {
+      const m = f.last(ids[0], "room");
+      return m?.t === "room" ? m : null;
+    };
+    expect(room()?.watchers.map((x) => x.id)).toEqual([w]); // 満員なので観戦のまま待つ
+    g.leave(w); // 一時的に切れる
+    expect(g.join("待つ人", w)).toBe(w); // 断られずに戻れる
+    expect(room()?.watchers.map((x) => x.id)).toEqual([w]);
+    g.leave(ids[3]); // 1人抜けると
+    expect(room()?.players.map((x) => x.id)).toContain(w);
   });
 });

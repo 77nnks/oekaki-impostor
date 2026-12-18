@@ -103,7 +103,7 @@ export class Game {
   private lastAnswer: RoundAnswer | null = null;
   private order: string[] = []; // 描く人の順番
   /** 観戦中の人(始まった部屋に入った人。待合室に戻ると空きがあれば参加者になる) */
-  private watchers: { id: string; name: string }[] = [];
+  private watchers: { id: string; name: string; connected: boolean }[] = [];
   private usedArt = new Set<string>();
 
   constructor(
@@ -126,13 +126,16 @@ export class Game {
     const clean = name.trim().slice(0, 12) || "えかき";
     const watcher = playerId ? this.watchers.find((w) => w.id === playerId) : undefined;
     if (watcher) {
+      watcher.connected = true;
+      if (this.phase.kind === "lobby") this.promoteWatchers();
       this.broadcastRoom();
       return watcher.id;
     }
     if (this.phase.kind !== "lobby" && !cpu) {
       // 始まった部屋には観戦として入り、次の試合から参加する
+      if (this.watchers.length >= MAX_WATCHERS) this.watchers = this.watchers.filter((w) => w.connected); // 切れたままの席を空ける
       if (this.watchers.length >= MAX_WATCHERS) return { error: "この部屋は観戦の人数もいっぱいです" };
-      const w = { id: this.io.newId(), name: clean };
+      const w = { id: this.io.newId(), name: clean, connected: true };
       this.watchers.push(w);
       this.broadcastRoom();
       return w.id;
@@ -146,8 +149,10 @@ export class Game {
   }
 
   leave(playerId: string) {
-    if (this.watchers.some((w) => w.id === playerId)) {
-      this.watchers = this.watchers.filter((w) => w.id !== playerId);
+    const w = this.watchers.find((x) => x.id === playerId);
+    if (w) {
+      // 回線が一時的に切れただけかもしれないので、観戦の席(待つ順番)は残しておく
+      w.connected = false;
       this.broadcastRoom();
       return;
     }
@@ -162,15 +167,16 @@ export class Game {
 
   /** 待合室で空きがあれば、観戦中の人を参加者にする(来た順) */
   private promoteWatchers() {
-    while (this.watchers.length && this.players.length < MAX_PLAYERS) {
-      const w = this.watchers.shift()!;
+    // つながっている人だけを来た順に。切れている人は戻ってきたときに続きから待てるよう残す
+    for (let w = this.watchers.find((x) => x.connected); w && this.players.length < MAX_PLAYERS; w = this.watchers.find((x) => x.connected)) {
+      this.watchers = this.watchers.filter((x) => x !== w);
       this.players.push({ id: w.id, name: w.name, connected: true, score: 0, cpu: false, drawPoints: 0, findPoints: 0, hits: 0 });
     }
   }
 
   /** 画面を持つ人(CPUを除く参加者と、観戦中の人)の ID */
   private audience(): string[] {
-    return [...this.players.filter((p) => !p.cpu).map((p) => p.id), ...this.watchers.map((w) => w.id)];
+    return [...this.players.filter((p) => !p.cpu).map((p) => p.id), ...this.watchers.filter((w) => w.connected).map((w) => w.id)];
   }
 
   /** 再接続した人に、今の状態を送り直す */
@@ -464,6 +470,7 @@ export class Game {
     this.phase = { kind: "lobby" };
     this.finale = null;
     this.players = this.players.filter((p) => p.connected);
+    this.watchers = this.watchers.filter((w) => w.connected); // 試合のあいだ戻らなかった観戦は外す
     this.promoteWatchers();
     this.broadcastRoom();
   }
@@ -492,7 +499,7 @@ export class Game {
       isHost: p === host,
       score: p.score,
     }));
-    return { t: "room", players, watchers: this.watchers.map((w) => ({ id: w.id, name: w.name })), phase: this.phase, serverTime: this.io.now(), settings: this.settings() };
+    return { t: "room", players, watchers: this.watchers.filter((w) => w.connected).map((w) => ({ id: w.id, name: w.name })), phase: this.phase, serverTime: this.io.now(), settings: this.settings() };
   }
 
   private broadcastRoom() {
