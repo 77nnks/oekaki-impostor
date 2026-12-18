@@ -8,6 +8,7 @@ import { drawEraserTrail, drawStroke, drawStrokes, loadArt } from "./paint";
 import { STEP_IMAGES } from "./guide";
 import { isMuted, setMuted, sfx } from "./sound";
 import { BRUSH_RADII } from "../../shared/src/protocol";
+import { partialStrokes } from "../../shared/src/replay";
 
 type Room = Extract<ServerMsg, { t: "room" }>;
 type Playing = Extract<Room["phase"], { kind: "playing" }>;
@@ -76,6 +77,13 @@ function stampBar(ph: Playing): string {
 let keys: AbortController | null = null;
 
 /** 対戦が終わったら手元の状態を捨てる(次の対戦に持ち越さない) */
+/** 答え合わせの再生にかける時間 */
+const REPLAY_MS = 3500;
+const REPLAY_FRAME_MS = 50;
+let replayToken = 0;
+/** 再生を始めた時刻(再描画しても途中から続けるため) */
+let replayStart = 0;
+
 export function resetPlay() {
   play.round = -1;
   play.strokes = [];
@@ -144,6 +152,7 @@ export function onPlayMsg(msg: ServerMsg): boolean {
     }
     case "answer":
       play.answer = msg.answer;
+      replayStart = performance.now();
       return true;
   }
   return false;
@@ -154,9 +163,18 @@ function esc(s: string): string {
 }
 
 function chips(room: Room, myId: string | null): string {
-  return room.players
+  const players = room.players
     .map((p) => `<span class="chip${p.id === myId ? " me" : ""}${p.connected ? "" : " off"}">${esc(p.name)}${p.id === myId ? "(あなた)" : ""} <b class="pts" data-id="${esc(p.id)}">${p.score}</b>点</span>`)
     .join("");
+  const watchers = room.watchers.length
+    ? `<span class="chip watch" title="${esc(room.watchers.map((w) => w.name).join("、"))}">👀 観戦 ${room.watchers.length}人</span>`
+    : "";
+  return players + watchers;
+}
+
+/** 自分が観戦中か(始まった部屋に入った人) */
+function watching(room: Room, myId: string | null): boolean {
+  return !room.players.some((p) => p.id === myId);
 }
 
 function cyclesBar(ph: Playing): string {
@@ -171,7 +189,12 @@ export function playHtml(room: Room, myId: string | null, secs: number): string 
   const ph = room.phase as Playing;
   const drawer = room.players.find((p) => p.id === ph.drawerId);
   const amDrawer = ph.drawerId === myId;
-  const role = amDrawer ? `<span class="role draw">あなたは描く番</span>` : `<span class="role find">あなたは見つける番</span>`;
+  const watcher = watching(room, myId);
+  const role = amDrawer
+    ? `<span class="role draw">あなたは描く番</span>`
+    : watcher
+      ? `<span class="role watch">観戦中</span>`
+      : `<span class="role find">あなたは見つける番</span>`;
   const dark = !amDrawer && ph.step !== "memorize" && ph.step !== "roundEnd";
   const head = `<header class="play-head">
       <span class="logo">お絵描きインポスター</span>
@@ -194,7 +217,7 @@ export function playHtml(room: Room, myId: string | null, secs: number): string 
     </div>`;
   return `<div class="room playing step-${ph.step} ${amDrawer ? "drawer" : "finder"}${dark ? " dark" : ""}">
     ${head}
-    <div class="play-body">${stage}<aside class="side">${side(room, ph, amDrawer, drawer)}</aside></div>
+    <div class="play-body">${stage}<aside class="side">${side(room, ph, amDrawer, drawer, myId)}</aside></div>
     <footer class="cycles"><span class="cyc-label">このラウンド</span>${cyclesBar(ph)}</footer>
     ${stampBar(ph)}
   </div>`;
@@ -248,8 +271,12 @@ function timerLabel(ph: Playing, amDrawer: boolean): string {
   }
 }
 
-function side(room: Room, ph: Playing, amDrawer: boolean, drawer: PlayerInfo | undefined): string {
+function side(room: Room, ph: Playing, amDrawer: boolean, drawer: PlayerInfo | undefined, myId: string | null): string {
   if (ph.step === "roundEnd") return answerSide(room, ph);
+  if (watching(room, myId)) {
+    return `<div class="card watch-card"><h3>👀 観戦中</h3><p>この試合は見るだけです。結果のあと部屋主が待合室に戻すと、次の試合から参加できます。</p><p>公開・判定・答え合わせの間はスタンプを送れます。</p></div>
+      ${ph.step === "reveal" ? actedCard(room, ph) : ""}`;
+  }
   if (ph.step === "memorize") {
     return amDrawer
       ? guideCard(STEP_IMAGES.draw, "これから描き足す絵です", "ほかの人がこの絵を覚えています。加筆が始まったら、パレットの色でこっそり描き足しましょう。たくさん塗るほど点になりますが、見つかりやすくなります。")
@@ -317,7 +344,8 @@ function answerSide(room: Room, ph: Playing): string {
     })
     .join("");
   const next = ph.round + 1 < ph.rounds ? room.players[(ph.round + 1) % room.players.length] : null;
-  return `<div class="cyc-chips">${chips}</div>
+  return `<div class="replay-row"><button class="replay">▶ 描いた順にもう一度</button><span class="replay-now"></span></div>
+    <div class="cyc-chips">${chips}</div>
     <table class="answer-table"><thead><tr><th>名前</th><th>今回</th><th>合計</th></tr></thead><tbody>${rows}</tbody></table>
     <div class="card next-card">${next ? "次のラウンドに進みます。全員が1回ずつ描いたら試合終了です。" : "これで全員が描きました。まもなく結果発表です。"}</div>`;
 }
@@ -333,6 +361,10 @@ function judgeOverlay(room: Room, myId: string | null, amDrawer: boolean): strin
     detail = lost
       ? `${j.forfeitedCycles.map((c) => `公開${c + 1}`).join("・")}の加筆を没収(${j.drawerGain >= 0 ? "+" : ""}${j.drawerGain}点)`
       : `この回の加筆で +${j.drawerGain}点`;
+  } else if (watching(room, myId)) {
+    const lost = j.forfeitedCycles.length > 0;
+    title = lost ? "見破った人がいた!" : "だれも見破れず";
+    detail = lost ? "描いた人の加筆が見つかりました" : "描いた人の加筆はばれませんでした";
   } else {
     const mine = j.finds.find((f) => f.playerId === myId);
     title = !mine?.tap ? "見送り" : mine.hit ? "見破った!" : "はずれ…";
@@ -377,6 +409,7 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
   const ag = artCanvas.getContext("2d")!;
   const ig = ink.getContext("2d")!;
   play.me = myId;
+  replayToken++; // 前の画面の答え合わせ再生を止める
   keys?.abort();
   keys = new AbortController();
   const onKey = (fn: (ev: KeyboardEvent) => void) => document.addEventListener("keydown", (ev) => {
@@ -408,15 +441,50 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
     void loadArt(ph.artId, ph.palette).then((img) => {
       ag.drawImage(img, 0, 0, ART_WIDTH, ART_HEIGHT);
       if (ph.step === "roundEnd" && play.answer) {
-        // 答え合わせ: 加筆を縁取りして見せる(見破られた回は赤、ばれなかった回は緑)
-        const ans = play.answer;
-        const list = ans.strokes;
-        const starts = list.map((x, i) => (i === 0 || x.cycle !== list[i - 1].cycle ? i : -1)).filter((i) => i >= 0);
-        drawStrokes(ag, list.map((x) => x.stroke), starts, (i) => (ans.cycles[list[i]?.cycle]?.found ? "#b0304f" : "#2a7f74"));
+        artImg = img;
+        startReplay();
+        return;
       } else if (showStrokes) drawStrokes(ag, play.strokes, [...play.starts, play.cycleStart]);
       drawMarks();
     });
   };
+  // 答え合わせ: 加筆を描いた順に早送りで再生し、縁取りして見せる(見破られた回は赤、ばれなかった回は緑)
+  let artImg: CanvasImageSource | null = null;
+  const drawAnswer = (t: number) => {
+    const ans = play.answer;
+    if (!ans || !artImg) return;
+    ag.clearRect(0, 0, ART_WIDTH, ART_HEIGHT);
+    ag.drawImage(artImg, 0, 0, ART_WIDTH, ART_HEIGHT);
+    const list = partialStrokes(ans.strokes, t);
+    const starts = list.map((x, i) => (i === 0 || x.cycle !== list[i - 1].cycle ? i : -1)).filter((i) => i >= 0);
+    // 再生中は線だけ(縁取りは重いので、描き終わってから付ける)
+    if (t < 1) drawStrokes(ag, list.map((x) => x.stroke), starts);
+    else drawStrokes(ag, list.map((x) => x.stroke), starts, (i) => (ans.cycles[list[i]?.cycle]?.found ? "#b0304f" : "#2a7f74"));
+    const cyc = list.length ? list[list.length - 1].cycle : -1;
+    const label = root.querySelector(".replay-now");
+    if (label) label.textContent = t >= 1 ? "" : cyc >= 0 ? `公開${cyc + 1}の加筆` : "";
+  };
+  const startReplay = () => {
+    const token = ++replayToken;
+    let last = -Infinity;
+    const tick = (now: number) => {
+      // 画面を作り直したら(次の段階へ進んだら)前の再生は止める
+      if (token !== replayToken || !artCanvas.isConnected) return;
+      const t = Math.min(1, Math.max(0, (now - replayStart) / REPLAY_MS));
+      // 縁取りの描き直しは重いので、1秒に約20回までにする
+      if (t >= 1 || now - last >= REPLAY_FRAME_MS) {
+        last = now;
+        drawAnswer(t);
+      }
+      if (t < 1) requestAnimationFrame(tick);
+    };
+    tick(performance.now());
+  };
+  root.querySelector(".replay")?.addEventListener("click", () => {
+    sfx.click();
+    replayStart = performance.now();
+    startReplay();
+  });
   const drawMarks = () => {
     ig.clearRect(0, 0, ART_WIDTH, ART_HEIGHT);
     const mark = (x: number, y: number, color: string, label?: string) => {
@@ -563,7 +631,7 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
     );
   }
 
-  if (!amDrawer && ph.step === "reveal" && !play.acted) {
+  if (!amDrawer && ph.step === "reveal" && !play.acted && !watching(room, myId)) {
     ink.classList.add("tappable");
     ink.addEventListener("pointerdown", (ev) => {
       play.pendingTap = toArt(ev);

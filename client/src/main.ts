@@ -236,7 +236,7 @@ function onMessage(msg: ServerMsg) {
       if (onPlayMsg(msg)) return render(true);
       return renderSoft();
     case "stamp": {
-      const who = state.room?.players.find((p) => p.id === msg.from);
+      const who = state.room?.players.find((p) => p.id === msg.from) ?? state.room?.watchers.find((w) => w.id === msg.from);
       showStamp(who ? (who.id === state.playerId ? `${who.name}(あなた)` : who.name) : "", msg.stamp);
       return;
     }
@@ -256,7 +256,11 @@ function playersHtml(room: Room): string {
       (p) =>
         `<li class="player${p.id === state.playerId ? " me" : ""}${p.connected ? "" : " off"}">${p.isHost ? "👑 " : ""}${esc(p.name)}${p.id === state.playerId ? "(あなた)" : ""}</li>`,
     )
-    .join("")}</ul>`;
+    .join("")}</ul>${
+    room.watchers.length
+      ? `<p class="watchers">👀 観戦中(満員のため): ${room.watchers.map((w) => `${esc(w.name)}${w.id === state.playerId ? "(あなた)" : ""}`).join("、")}</p>`
+      : ""
+  }`;
 }
 
 const SETTING_LABELS: { [K in keyof GameSettings]: [string, string] } = {
@@ -334,6 +338,7 @@ function roomHtml(): string {
     <h2>結果発表</h2>
     ${winnerHtml()}
     <ol class="scores">${rows}</ol>
+    ${me ? "" : `<p class="watch-note">観戦ありがとうございました。部屋主が待合室に戻すと、次の試合から参加できます。</p>`}
     ${me?.isHost ? `<button class="rematch primary">もう一度(待合室へ)</button>` : ""}
     <button class="leave back">タイトルへ</button>
   </div>`;
