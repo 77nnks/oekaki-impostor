@@ -37,6 +37,11 @@ export async function run() {
     await shot(p, "03b-answer");
     // 2ラウンド目: 自分が見つける番
     await p.waitForSelector(".playing.finder.step-memorize", { timeout: 20000 });
+    {
+      const box = await p.locator("canvas.ink").boundingBox();
+      await p.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5);
+      check((await p.textContent(".memo-count")).trim() === "1", "覚える時間に自分用のメモの印を付けられる");
+    }
     await p.waitForSelector(".playing.finder.step-draw .curtain");
     check(true, "見つける番では加筆中は絵が隠れる");
     await p.waitForSelector(".playing.finder.step-reveal");

@@ -38,7 +38,23 @@ export const play = {
   me: null as string | null,
   /** 最後に表示した残り秒(秒読みの音を1秒に1回だけ鳴らすため) */
   lastSecs: -1,
+  /** 見つける人のメモ: 覚える時間に付けた印(自分にだけ見える。ラウンドごとに消す) */
+  memos: [] as { x: number; y: number }[],
+  memoRound: -1,
 };
+
+/** メモの印は1ラウンドに3つまで */
+export const MAX_MEMOS = 3;
+/** この距離より近くを押したら、その印を消す */
+const MEMO_HIT = 50;
+
+function memosFor(ph: Playing) {
+  if (play.memoRound !== ph.round) {
+    play.memoRound = ph.round;
+    play.memos = [];
+  }
+  return play.memos;
+}
 
 /** 画面を作り直すたびに、前の画面のキー操作を外す */
 let keys: AbortController | null = null;
@@ -220,11 +236,12 @@ function side(room: Room, ph: Playing, amDrawer: boolean, drawer: PlayerInfo | u
   if (ph.step === "memorize") {
     return amDrawer
       ? guideCard(STEP_IMAGES.draw, "これから描き足す絵です", "ほかの人がこの絵を覚えています。加筆が始まったら、パレットの色でこっそり描き足しましょう。たくさん塗るほど点になりますが、見つかりやすくなります。")
-      : guideCard(STEP_IMAGES.memorize, "この絵を覚えてください", `${esc(drawer?.name ?? "")}さんがこの絵にこっそり描き足します。あとで少しだけ見せるので、変わった所を見つけてください。`);
+      : `${guideCard(STEP_IMAGES.memorize, "この絵を覚えてください", `${esc(drawer?.name ?? "")}さんがこの絵にこっそり描き足します。あとで少しだけ見せるので、変わった所を見つけてください。`)}
+        <div class="card memo-card"><h3>メモ <span class="memo-num"><span class="memo-count">${memosFor(ph).length}</span> / ${MAX_MEMOS}</span></h3><p>描き足されそうな所を押すと、自分にだけ見える<b>印</b>を付けられます。公開のときに印が出るので、見比べに使えます(もう一度押すと消えます)。</p></div>`;
   }
   if (amDrawer) return drawerSide(room, ph);
   if (ph.step === "reveal") {
-    return `${guideCard(STEP_IMAGES.find, "指摘は1回だけ", "変わった所をタップして「ここを指摘する」。<br>当たり: +30点(見つかった線を描いた回の点は没収)<br>前の回の加筆を見つけてもOK<br>はずれ: -10点 / 見送り: ±0")}
+    return `${guideCard(STEP_IMAGES.find, "指摘は1回だけ", `変わった所をタップして「ここを指摘する」。<br>当たり: +30点(見つかった線を描いた回の点は没収)<br>前の回の加筆を見つけてもOK<br>はずれ: -10点 / 見送り: ±0${memosFor(ph).length ? "<br>黄色の点線 = 自分のメモ" : ""}`)}
       ${
         play.acted
           ? `<p class="acted">${play.pendingTap ? "指摘しました" : "今回は見送りました"}。結果を待っています</p>`
@@ -396,6 +413,29 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
       }
       ig.restore();
     };
+    // 自分のメモの印(覚える時間に付けたもの)。公開中は覚えた所と見比べられる
+    if (!amDrawer && (ph.step === "memorize" || ph.step === "reveal" || ph.step === "judge")) {
+      memosFor(ph).forEach((m, i) => {
+        ig.save();
+        ig.setLineDash([10, 8]);
+        ig.lineWidth = 5;
+        ig.strokeStyle = "#fff";
+        ig.beginPath();
+        ig.arc(m.x, m.y, 26, 0, Math.PI * 2);
+        ig.stroke();
+        ig.strokeStyle = "#f0b429";
+        ig.lineWidth = 3;
+        ig.stroke();
+        ig.setLineDash([]);
+        ig.font = "bold 24px sans-serif";
+        ig.fillStyle = "#f0b429";
+        ig.strokeStyle = "#fff";
+        ig.lineWidth = 6;
+        ig.strokeText(String(i + 1), m.x + 22, m.y - 20);
+        ig.fillText(String(i + 1), m.x + 22, m.y - 20);
+        ig.restore();
+      });
+    }
     if (ph.step === "reveal" && play.pendingTap) mark(play.pendingTap.x, play.pendingTap.y, "#e0577a");
     if (ph.step === "judge" && play.judge) {
       for (const f of play.judge.finds) {
@@ -518,6 +558,23 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
         root.querySelectorAll(".size").forEach((x) => x.classList.toggle("on", x === b));
       }),
     );
+  }
+
+  if (!amDrawer && ph.step === "memorize") {
+    // 気になる所に印を付ける(もう一度押すと消える)
+    ink.classList.add("tappable");
+    ink.addEventListener("pointerdown", (ev) => {
+      const p = toArt(ev);
+      const memos = memosFor(ph);
+      const near = memos.findIndex((m) => Math.hypot(m.x - p.x, m.y - p.y) < MEMO_HIT);
+      if (near >= 0) memos.splice(near, 1);
+      else if (memos.length < MAX_MEMOS) memos.push(p);
+      else return;
+      sfx.click();
+      drawMarks();
+      const n = root.querySelector(".memo-count");
+      if (n) n.textContent = String(memos.length);
+    });
   }
 
   if (!amDrawer && ph.step === "reveal" && !play.acted) {
