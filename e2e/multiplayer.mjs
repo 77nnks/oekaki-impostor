@@ -59,6 +59,7 @@ export async function run() {
     // 答え合わせ
     await C.waitForSelector(".step-roundEnd .answer-table", { timeout: 20000 });
     check((await C.textContent(".cyc-chip.found")).includes("見破られ"), "答え合わせで見破られた回が分かる");
+    check((await C.$(".replay")) !== null, "答え合わせに描いた順の再生ボタンが出る");
     await shot(C, "04-answer");
     // 始まった部屋に D が観戦として入る
     await D.goto(URL);

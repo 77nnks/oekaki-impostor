@@ -8,6 +8,7 @@ import { drawEraserTrail, drawStroke, drawStrokes, loadArt } from "./paint";
 import { STEP_IMAGES } from "./guide";
 import { isMuted, setMuted, sfx } from "./sound";
 import { BRUSH_RADII } from "../../shared/src/protocol";
+import { partialStrokes } from "../../shared/src/replay";
 
 type Room = Extract<ServerMsg, { t: "room" }>;
 type Playing = Extract<Room["phase"], { kind: "playing" }>;
@@ -76,6 +77,13 @@ function stampBar(ph: Playing): string {
 let keys: AbortController | null = null;
 
 /** 対戦が終わったら手元の状態を捨てる(次の対戦に持ち越さない) */
+/** 答え合わせの再生にかける時間 */
+const REPLAY_MS = 3500;
+const REPLAY_FRAME_MS = 50;
+let replayToken = 0;
+/** 再生を始めた時刻(再描画しても途中から続けるため) */
+let replayStart = 0;
+
 export function resetPlay() {
   play.round = -1;
   play.strokes = [];
@@ -144,6 +152,7 @@ export function onPlayMsg(msg: ServerMsg): boolean {
     }
     case "answer":
       play.answer = msg.answer;
+      replayStart = performance.now();
       return true;
   }
   return false;
@@ -338,7 +347,8 @@ function answerSide(room: Room, ph: Playing): string {
     })
     .join("");
   const next = ph.round + 1 < ph.rounds ? room.players[(ph.round + 1) % room.players.length] : null;
-  return `<div class="cyc-chips">${chips}</div>
+  return `<div class="replay-row"><button class="replay">▶ 描いた順にもう一度</button><span class="replay-now"></span></div>
+    <div class="cyc-chips">${chips}</div>
     <table class="answer-table"><thead><tr><th>名前</th><th>今回</th><th>合計</th></tr></thead><tbody>${rows}</tbody></table>
     <div class="card next-card">${next ? "次のラウンドに進みます。全員が1回ずつ描いたら試合終了です。" : "これで全員が描きました。まもなく結果発表です。"}</div>`;
 }
@@ -408,6 +418,7 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
   const ag = artCanvas.getContext("2d")!;
   const ig = ink.getContext("2d")!;
   play.me = myId;
+  replayToken++; // 前の画面の答え合わせ再生を止める
   keys?.abort();
   keys = new AbortController();
   const onKey = (fn: (ev: KeyboardEvent) => void) => document.addEventListener("keydown", (ev) => {
@@ -439,15 +450,50 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
     void loadArt(ph.artId, ph.palette).then((img) => {
       ag.drawImage(img, 0, 0, ART_WIDTH, ART_HEIGHT);
       if (ph.step === "roundEnd" && play.answer) {
-        // 答え合わせ: 加筆を縁取りして見せる(見破られた回は赤、ばれなかった回は緑)
-        const ans = play.answer;
-        const list = ans.strokes;
-        const starts = list.map((x, i) => (i === 0 || x.cycle !== list[i - 1].cycle ? i : -1)).filter((i) => i >= 0);
-        drawStrokes(ag, list.map((x) => x.stroke), starts, (i) => (ans.cycles[list[i]?.cycle]?.found ? "#b0304f" : "#2a7f74"));
+        artImg = img;
+        startReplay();
+        return;
       } else if (showStrokes) drawStrokes(ag, play.strokes, [...play.starts, play.cycleStart]);
       drawMarks();
     });
   };
+  // 答え合わせ: 加筆を描いた順に早送りで再生し、縁取りして見せる(見破られた回は赤、ばれなかった回は緑)
+  let artImg: CanvasImageSource | null = null;
+  const drawAnswer = (t: number) => {
+    const ans = play.answer;
+    if (!ans || !artImg) return;
+    ag.clearRect(0, 0, ART_WIDTH, ART_HEIGHT);
+    ag.drawImage(artImg, 0, 0, ART_WIDTH, ART_HEIGHT);
+    const list = partialStrokes(ans.strokes, t);
+    const starts = list.map((x, i) => (i === 0 || x.cycle !== list[i - 1].cycle ? i : -1)).filter((i) => i >= 0);
+    // 再生中は線だけ(縁取りは重いので、描き終わってから付ける)
+    if (t < 1) drawStrokes(ag, list.map((x) => x.stroke), starts);
+    else drawStrokes(ag, list.map((x) => x.stroke), starts, (i) => (ans.cycles[list[i]?.cycle]?.found ? "#b0304f" : "#2a7f74"));
+    const cyc = list.length ? list[list.length - 1].cycle : -1;
+    const label = root.querySelector(".replay-now");
+    if (label) label.textContent = t >= 1 ? "" : cyc >= 0 ? `公開${cyc + 1}の加筆` : "";
+  };
+  const startReplay = () => {
+    const token = ++replayToken;
+    let last = -Infinity;
+    const tick = (now: number) => {
+      // 画面を作り直したら(次の段階へ進んだら)前の再生は止める
+      if (token !== replayToken || !artCanvas.isConnected) return;
+      const t = Math.min(1, Math.max(0, (now - replayStart) / REPLAY_MS));
+      // 縁取りの描き直しは重いので、1秒に約20回までにする
+      if (t >= 1 || now - last >= REPLAY_FRAME_MS) {
+        last = now;
+        drawAnswer(t);
+      }
+      if (t < 1) requestAnimationFrame(tick);
+    };
+    tick(performance.now());
+  };
+  root.querySelector(".replay")?.addEventListener("click", () => {
+    sfx.click();
+    replayStart = performance.now();
+    startReplay();
+  });
   const drawMarks = () => {
     ig.clearRect(0, 0, ART_WIDTH, ART_HEIGHT);
     const mark = (x: number, y: number, color: string, label?: string) => {
