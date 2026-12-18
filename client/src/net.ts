@@ -1,3 +1,4 @@
+import { myAvatar } from "./wardrobe";
 // 中継サーバーとの通信
 import { PROTOCOL_VERSION, type ClientMsg, type ServerMsg } from "../../shared/src/protocol";
 
@@ -64,17 +65,20 @@ export class Connection {
   ) {}
 
   connect() {
+    if (this.closedByUser) return;
     const base = getServerUrl().replace(/^http/, "ws");
     this.onStatus("connecting");
     const ws = new WebSocket(`${base}/rooms/${this.code}/ws`);
     this.ws = ws;
     ws.onopen = () => {
+      if (this.closedByUser || this.ws !== ws) return;
       this.retry = 0;
       this.onStatus("open");
       const playerId = sessionStorage.getItem(`oi.player.${this.code}`) ?? undefined;
-      this.send({ t: "hello", name: this.name, playerId, protocol: PROTOCOL_VERSION });
+      this.send({ t: "hello", name: this.name, avatar: myAvatar(), playerId, protocol: PROTOCOL_VERSION });
     };
     ws.onmessage = (ev) => {
+      if (this.closedByUser || this.ws !== ws) return;
       const msg = JSON.parse(ev.data as string) as ServerMsg;
       if (msg.t === "welcome") {
         this.welcomed = true;

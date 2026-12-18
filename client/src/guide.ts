@@ -1,12 +1,10 @@
 // 遊び方の案内(PC 用の画面部品)。タイトル・待合室・対戦中のどこからでも開ける説明と、
 // 段階が変わったときに出す大きな案内(バナー)。絵は ChatGPT で作った画面用のイラスト。
-import hero from "./assets/ui/hero.webp";
 import stepMemorize from "./assets/ui/step1-memorize.webp";
 import stepDraw from "./assets/ui/step2-draw.webp";
 import stepFind from "./assets/ui/step3-find.webp";
 import stepAnswer from "./assets/ui/step4-answer.webp";
 
-export const HERO_IMAGE = hero;
 
 /** 段階ごとの絵 */
 export const STEP_IMAGES = {

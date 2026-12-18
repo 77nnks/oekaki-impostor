@@ -1,3 +1,4 @@
+import { cleanAvatar, type Avatar } from "../../../shared/src/avatar";
 // 1部屋分の進行。通信には触らず GameIO 経由で送るので、テストでは時間と乱数を差し替えて動かせる。
 //
 // 流れ: 待合室 → ラウンドを人数分(全員が1回ずつ描く人になる) → 結果
@@ -73,6 +74,7 @@ interface Player extends ReturnType<typeof emptyStats> {
   name: string;
   connected: boolean;
   cpu: boolean;
+  avatar: Avatar;
 }
 
 /** 進行中のラウンドの、サーバーだけが持つ情報 */
@@ -103,7 +105,7 @@ export class Game {
   private lastAnswer: RoundAnswer | null = null;
   private order: string[] = []; // 描く人の順番
   /** 観戦中の人(始まった部屋に入った人。待合室に戻ると空きがあれば参加者になる) */
-  private watchers: { id: string; name: string; connected: boolean }[] = [];
+  private watchers: { id: string; name: string; connected: boolean; avatar: Avatar }[] = [];
   private usedArt = new Set<string>();
   private matchArt = new Set<string>();
 
@@ -117,10 +119,12 @@ export class Game {
   // --- 参加と退出 ---
 
   /** 参加する。戻り値はプレイヤーID、または断る理由 */
-  join(name: string, playerId?: string, cpu = false): string | { error: string } {
+  join(name: string, playerId?: string, cpu = false, outfit?: Avatar): string | { error: string } {
+    const avatar = cleanAvatar(outfit);
     const known = playerId ? this.players.find((p) => p.id === playerId) : undefined;
     if (known) {
       known.connected = true;
+      if (outfit && this.phase.kind !== "playing") known.avatar = avatar;
       this.broadcastRoom();
       return known.id;
     }
@@ -128,6 +132,7 @@ export class Game {
     const watcher = playerId ? this.watchers.find((w) => w.id === playerId) : undefined;
     if (watcher) {
       watcher.connected = true;
+      if (outfit && this.phase.kind !== "playing") watcher.avatar = avatar;
       if (this.phase.kind === "lobby") this.promoteWatchers();
       this.broadcastRoom();
       return watcher.id;
@@ -136,14 +141,14 @@ export class Game {
       // 始まった部屋には観戦として入り、次の試合から参加する
       if (this.watchers.length >= MAX_WATCHERS) this.watchers = this.watchers.filter((w) => w.connected); // 切れたままの席を空ける
       if (this.watchers.length >= MAX_WATCHERS) return { error: "この部屋は観戦の人数もいっぱいです" };
-      const w = { id: this.io.newId(), name: clean, connected: true };
+      const w = { id: this.io.newId(), name: clean, avatar, connected: true };
       this.watchers.push(w);
       this.broadcastRoom();
       return w.id;
     }
     if (this.phase.kind !== "lobby") return { error: "この部屋はもう始まっています" };
     if (this.players.length >= MAX_PLAYERS) return { error: `この部屋は満員です(${MAX_PLAYERS}人まで)` };
-    const p: Player = { id: this.io.newId(), name: clean, connected: true, cpu, ...emptyStats() };
+    const p: Player = { id: this.io.newId(), name: clean, avatar, connected: true, cpu, ...emptyStats() };
     this.players.push(p);
     this.broadcastRoom();
     return p.id;
@@ -171,7 +176,7 @@ export class Game {
     // つながっている人だけを来た順に。切れている人は戻ってきたときに続きから待てるよう残す
     for (let w = this.watchers.find((x) => x.connected); w && this.players.length < MAX_PLAYERS; w = this.watchers.find((x) => x.connected)) {
       this.watchers = this.watchers.filter((x) => x !== w);
-      this.players.push({ id: w.id, name: w.name, connected: true, cpu: false, ...emptyStats() });
+      this.players.push({ id: w.id, name: w.name, avatar: w.avatar, connected: true, cpu: false, ...emptyStats() });
     }
   }
 
@@ -202,6 +207,16 @@ export class Game {
 
   handle(playerId: string, msg: ClientMsg) {
     const r = this.round;
+    if (msg.t === "avatar") {
+      if (this.phase.kind === "playing") return;
+      const member = this.players.find((p) => p.id === playerId) ?? this.watchers.find((w) => w.id === playerId);
+      if (!member) return;
+      const avatar = cleanAvatar(msg.avatar);
+      if (JSON.stringify(member.avatar) === JSON.stringify(avatar)) return;
+      member.avatar = avatar;
+      this.broadcastRoom();
+      return;
+    }
     if (msg.t === "stamp" && this.watchers.some((w) => w.id === playerId)) {
       this.stamp(playerId, msg.stamp); // 観戦中の人もスタンプは送れる
       return;
@@ -542,11 +557,12 @@ export class Game {
     const players: PlayerInfo[] = this.players.map((p) => ({
       id: p.id,
       name: p.name,
+      avatar: p.avatar,
       connected: p.connected,
       isHost: p === host,
       score: p.score,
     }));
-    return { t: "room", players, watchers: this.watchers.filter((w) => w.connected).map((w) => ({ id: w.id, name: w.name })), phase: this.phase, serverTime: this.io.now(), settings: this.settings(), matchSeconds: this.matchSeconds() };
+    return { t: "room", players, watchers: this.watchers.filter((w) => w.connected).map((w) => ({ id: w.id, name: w.name, avatar: w.avatar })), phase: this.phase, serverTime: this.io.now(), settings: this.settings(), matchSeconds: this.matchSeconds() };
   }
 
   private broadcastRoom() {

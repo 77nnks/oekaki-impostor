@@ -1,3 +1,4 @@
+import { initial } from "../../shared/src/avatar";
 import { describe, expect, it } from "vitest";
 import { ART } from "../../shared/src/art";
 import { awardsFor, emptyStats } from "../src/game/awards";
@@ -41,6 +42,31 @@ function fakeIO() {
 const ROUND_MS = (r: typeof DEFAULT_RULES) => r.memorizeMs + r.cycles * (r.drawMs + r.revealMs + r.judgeMs) + r.roundEndMs;
 
 describe("部屋の進行", () => {
+  it("装備は待合室で共有し、試合中の変更は無視し、再接続や観戦からの昇格でも保つ", () => {
+    const f = fakeIO();
+    const game = new Game("TEST", f.io, FAST_RULES);
+    const a = game.join("主") as string;
+    const b = game.join("友") as string;
+    const fox = { ...initial, body: "fox", hat: "beret" };
+    const room = () => {
+      const m = f.last(a, "room");
+      if (m?.t !== "room") throw new Error("部屋がない");
+      return m;
+    };
+    game.handle(b, { t: "avatar", avatar: { ...fox, face: "unknown" } });
+    expect(room().players[1].avatar).toEqual(fox);
+    game.handle(a, { t: "start" });
+    game.handle(b, { t: "avatar", avatar: initial });
+    game.leave(b);
+    game.join("友", b, false, initial);
+    expect(room().players[1].avatar).toEqual(fox);
+    game.join("観戦", undefined, false, fox);
+    expect(room().watchers[0].avatar).toEqual(fox);
+    f.advance(ROUND_MS(FAST_RULES) * 2);
+    game.handle(a, { t: "rematch" });
+    expect(room().players[2].avatar).toEqual(fox);
+  });
+
   it("待合室で参加し、部屋主が始めると対戦中になり、時間で結果に進む", () => {
     const f = fakeIO();
     const g = new Game("ABCD", f.io, FAST_RULES);

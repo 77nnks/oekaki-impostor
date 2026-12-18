@@ -1,3 +1,6 @@
+import { icon } from "./artwork";
+import type { Avatar } from "../../shared/src/avatar";
+import { portrait, type Mood } from "./portrait";
 // 対戦中の画面(PC・スマホ共通。スマホでは style.css の .mobile で並びだけ変える): 覚える・描く・公開(指摘)・判定・答え合わせ。
 // 段階が変わったときだけ画面を作り直し、それ以外(点数・残り秒・塗った量)は部分だけ書き換える
 // (描いている途中の線や、選んだ色を消さないため)。
@@ -52,7 +55,7 @@ export function setSoloMode(solo: boolean) {
 }
 
 /** スタンプを、送った人の名前つきで画面の上にふわっと出す(画面の作り直しに巻き込まれないよう body に置く) */
-export function showStamp(name: string, stamp: number) {
+export function showStamp(name: string, stamp: number, avatar?: Avatar) {
   const text = STAMPS[stamp];
   if (!text) return;
   let layer = document.querySelector<HTMLElement>(".stamp-layer");
@@ -64,7 +67,7 @@ export function showStamp(name: string, stamp: number) {
   const el = document.createElement("div");
   el.className = "stamp-pop";
   el.style.left = `${12 + Math.random() * 60}%`;
-  el.innerHTML = `<b>${esc(text)}</b><span>${esc(name)}</span>`;
+  el.innerHTML = `${avatar ? portrait(avatar, "happy") : ""}<b>${esc(text)}</b><span>${esc(name)}</span>`;
   layer.append(el);
   sfx.click();
   setTimeout(() => el.remove(), 2600);
@@ -173,8 +176,26 @@ function esc(s: string): string {
 }
 
 function chips(room: Room, myId: string | null): string {
+  const ph = room.phase;
+  function reaction(id: string, avatar: Avatar) {
+    let mood: Mood = "idle";
+    let prop = "";
+    if (ph.kind === "playing") {
+      if (ph.step === "memorize") {
+        mood = "focus";
+        prop = "lens";
+      } else if (ph.step === "draw" && ph.drawerId === id) {
+        prop = "brush";
+      } else if (ph.step === "judge" && play.judge) {
+        const mine = play.judge.finds.find((f) => f.playerId === id);
+        if (id === ph.drawerId) mood = play.judge.forfeitedCycles.length ? "shock" : "proud";
+        else if (mine?.tap) mood = mine.hit ? "happy" : "sad";
+      }
+    }
+    return portrait(avatar, mood, prop);
+  }
   const players = room.players
-    .map((p) => `<span class="chip${p.id === myId ? " me" : ""}${p.connected ? "" : " off"}">${esc(p.name)}${p.id === myId ? "(あなた)" : ""} <b class="pts" data-id="${esc(p.id)}">${p.score}</b>点</span>`)
+    .map((p) => `<span class="chip${p.id === myId ? " me" : ""}${p.connected ? "" : " off"}">${reaction(p.id, p.avatar)}${esc(p.name)}${p.id === myId ? "(あなた)" : ""} <b class="pts" data-id="${esc(p.id)}">${p.score}</b>点</span>`)
     .join("");
   return players + `<span class="watch-slot">${watchChip(room)}</span>`;
 }
@@ -214,9 +235,10 @@ export function playHtml(room: Room, myId: string | null, secs: number): string 
       <span class="badge">ラウンド ${ph.round + 1} / ${ph.rounds}${ph.step === "memorize" || ph.step === "roundEnd" ? "" : ` ・ 公開 ${ph.cycle + 1} / ${ph.cycles}`}</span>
       ${ph.step === "roundEnd" ? `<span class="role end">答え合わせ</span>` : role}
       <span class="grow"></span>
-      ${chips(room, myId)}
-      <button class="mute help" aria-label="${isMuted() ? "音を出す" : "音を消す"}" title="効果音のオン/オフ">${isMuted() ? "🔇" : "🔊"}</button>
+      <div class="members">${chips(room, myId)}</div>
+      <button class="mute help" aria-label="${isMuted() ? "音を出す" : "音を消す"}" title="効果音のオン/オフ">${icon(isMuted() ? "silent" : "sound")}</button>
       <button class="open-howto help" aria-label="遊び方">?</button>
+      <button class="leave-game">退出</button>
     </header>`;
   const timer = `<div class="timer-box"><b class="secs">${secs}</b><span>${timerLabel(ph, amDrawer)}</span></div>`;
   const stage = `<div class="stage">
@@ -312,13 +334,13 @@ function side(room: Room, ph: Playing, amDrawer: boolean, drawer: PlayerInfo | u
 
 function drawerSide(room: Room, ph: Playing): string {
   const colors = ph.palette
-    .map((c, i) => `<button class="color${i === play.color ? " on" : ""}" data-i="${i}" style="background:${c}" aria-label="色${i + 1}"></button>`)
+    .map((c, i) => `<button class="color${i === play.color ? " on" : ""}" data-i="${i}" style="background:${c}" aria-label="色${i + 1}" aria-pressed="${i === play.color}"></button>`)
     .join("");
-  const brushes = BRUSHES.map((b) => `<button class="brush${b === play.brush ? " on" : ""}" data-b="${b}">${BRUSH_NAMES[b]}</button>`).join("");
-  const sizes = [0, 1, 2].map((s) => `<button class="size${s === play.size ? " on" : ""}" data-s="${s}" aria-label="${SIZE_NAMES[s]}"><span style="width:${[6, 12, 22][s]}px;height:${[6, 12, 22][s]}px"></span></button>`).join("");
+  const brushes = BRUSHES.map((b) => `<button class="brush${b === play.brush ? " on" : ""}" data-b="${b}" aria-pressed="${b === play.brush}">${icon(b)}${BRUSH_NAMES[b]}</button>`).join("");
+  const sizes = [0, 1, 2].map((s) => `<button class="size${s === play.size ? " on" : ""}" data-s="${s}" aria-label="${SIZE_NAMES[s]}" aria-pressed="${s === play.size}"><span style="width:${[6, 12, 22][s]}px;height:${[6, 12, 22][s]}px"></span></button>`).join("");
   const canDraw = ph.step === "draw";
   return `<div class="tools${canDraw ? "" : " idle"}">
-      <h4>パレット(この絵の${ph.palette.length}色)</h4><div class="colors">${colors}</div>
+      <h4>${icon("palette")} パレット　${ph.palette.length}色</h4><div class="colors">${colors}</div>
       <h4>筆のタイプ</h4><div class="brushes">${brushes}</div>
       <h4>太さ</h4><div class="sizes">${sizes}</div>
       <p class="keys-hint">キー: 1〜3 太さ / E 消しゴム / P ペン / Ctrl+Z ひとつ戻す</p>
@@ -414,7 +436,12 @@ export function updatePlay(root: HTMLElement, room: Room, secs: number) {
   if (counting && secs !== play.lastSecs && secs > 0 && secs <= 3 && play.lastSecs !== -1) sfx.tick();
   play.lastSecs = secs;
   const d = root.querySelector(".drawn-points");
-  if (d) d.textContent = String(play.cyclePoints);
+  if (d && d.textContent !== String(play.cyclePoints)) {
+    d.textContent = String(play.cyclePoints);
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      d.animate([{ transform: "scale(1.4)" }, { transform: "scale(1)" }], { duration: 260 });
+    }
+  }
   const ph = room.phase;
   const list = root.querySelector(".acted-list");
   if (list && ph.kind === "playing") list.innerHTML = actedRows(room, ph);
@@ -437,6 +464,7 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
   keys = new AbortController();
   const signal = keys.signal;
   const onKey = (fn: (ev: KeyboardEvent) => void) => document.addEventListener("keydown", (ev) => {
+    if (document.querySelector("dialog[open], .howto-overlay")) return;
     if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLSelectElement) return;
     fn(ev);
   }, { signal: keys!.signal });
@@ -453,7 +481,7 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
   root.querySelector(".mute")?.addEventListener("click", (ev) => {
     setMuted(!isMuted());
     const b = ev.currentTarget as HTMLElement;
-    b.textContent = isMuted() ? "🔇" : "🔊";
+    b.innerHTML = icon(isMuted() ? "silent" : "sound");
     b.setAttribute("aria-label", isMuted() ? "音を出す" : "音を消す");
   });
   // 見つける人は、加筆中は絵を見られない(覚えた絵で勝負する)
@@ -620,24 +648,18 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
     });
   }
   if (amDrawer) {
-    root.querySelectorAll<HTMLElement>(".color").forEach((b) =>
-      b.addEventListener("click", () => {
-        play.color = Number(b.dataset.i);
-        root.querySelectorAll(".color").forEach((x) => x.classList.toggle("on", x === b));
-      }),
-    );
-    root.querySelectorAll<HTMLElement>(".brush").forEach((b) =>
-      b.addEventListener("click", () => {
-        play.brush = b.dataset.b as Brush;
-        root.querySelectorAll(".brush").forEach((x) => x.classList.toggle("on", x === b));
-      }),
-    );
-    root.querySelectorAll<HTMLElement>(".size").forEach((b) =>
-      b.addEventListener("click", () => {
-        play.size = Number(b.dataset.s) as BrushSize;
-        root.querySelectorAll(".size").forEach((x) => x.classList.toggle("on", x === b));
-      }),
-    );
+    for (const selector of [".color", ".brush", ".size"]) {
+      const buttons = root.querySelectorAll<HTMLButtonElement>(selector);
+      buttons.forEach((b) => b.addEventListener("click", () => {
+        if (selector === ".brush") play.brush = b.dataset.b as Brush;
+        if (selector === ".color") play.color = Number(b.dataset.i);
+        if (selector === ".size") play.size = Number(b.dataset.s) as BrushSize;
+        buttons.forEach((x) => {
+          x.classList.toggle("on", x === b);
+          x.setAttribute("aria-pressed", String(x === b));
+        });
+      }));
+    }
   }
 
   if (!amDrawer && ph.step === "memorize" && !watching(room, myId)) {

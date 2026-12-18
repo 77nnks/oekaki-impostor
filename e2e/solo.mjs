@@ -21,12 +21,15 @@ export async function run() {
     await p.waitForSelector(".playing.drawer.step-draw");
     await p.click(".brush[data-b=marker]");
     await p.click(".size[data-s='2']");
+    for (const selected of [".brush[data-b=marker]", ".size[data-s='2']", ".color.on"]) {
+      check(await p.getAttribute(selected, "aria-pressed") === "true", `選んだ道具の状態が伝わる (${selected})`);
+    }
     await drawLine(p);
     await p.waitForFunction(() => Number(document.querySelector(".drawn-points")?.textContent) > 0);
     check(true, "描くと塗った分の点が出る");
     const before = Number(await p.textContent(".drawn-points"));
     await p.keyboard.press("e");
-    check(await p.$eval(".brush[data-b=eraser]", (el) => el.classList.contains("on")), "E キーで消しゴムに切り替わる");
+    check(await p.$eval(".brush[data-b=eraser]", (el) => el.classList.contains("on") && el.getAttribute("aria-pressed") === "true"), "E キーで消しゴムに切り替わる");
     await drawLine(p, [0.3, 0.4], [0.45, 0.45]);
     await p.waitForFunction((n) => Number(document.querySelector(".drawn-points")?.textContent) < n, before);
     check(true, "消しゴムで消すと点が減る");
@@ -70,7 +73,13 @@ export async function run() {
     await p.waitForSelector(".finale");
     check((await p.$$(".score-row")).length === 2, "結果に2人が並ぶ");
     check((await p.$$(".score-row .breakdown")).length === 2, "結果に点の内訳が出る");
+    const awards = await p.locator(".score-row.me .award").count();
+    const expected = 100 + ((await p.textContent(".score-row.me .rank")) === "1位" ? 30 : 0) + 10 * awards;
+    check((await p.textContent(".reward strong")).includes(`＋${expected} pt`), "完走・同点を含む優勝・称号の合計を受け取る");
+    check(await p.locator(".podium .portrait").count() === 2, "結果に自分とCPUのキャラが並ぶ");
     await shot(p, "06-finale");
+    await p.click('[data-gift="beret"]');
+    await p.waitForSelector('[data-gift="beret"]:disabled');
     await p.click(".open-gallery");
     check(await p.locator(".gallery option").count() === 2, "各ラウンドの絵を見返せる");
     for (const mode of ["finished", "original", "answer", "pair"]) {
@@ -87,6 +96,8 @@ export async function run() {
     await p.waitForSelector('.gallery img[alt*="ラウンド 2"]');
     await p.keyboard.press("Escape");
     await p.click(".rematch");
+    await p.waitForSelector('.player.me [data-hat="beret"]');
+    check(true, "初回報酬を装備し次の試合でも使える");
     await p.click('[data-preset="0"]');
     await p.waitForFunction(() => document.querySelector('[data-k="cycles"]').value === "3");
     check(await p.inputValue('[data-k="quick"]') === "1", "プリセットは進行設定を保持する");
@@ -94,6 +105,13 @@ export async function run() {
     await p.waitForFunction(() => document.querySelector(".settings h4").textContent.includes("カスタム"));
     await p.click(".leave");
     await p.waitForSelector(".title");
+    await p.reload();
+    await p.click(".open-records");
+    check((await p.textContent(".records .games")) === "1", "再読み込み後も1試合の記録が残る");
+    check(await p.locator(".records li").count() === 6, "称号と入手条件が並ぶ");
+    await shot(p, "08-records");
+    await p.click('.records [data-mode="online"]');
+    check((await p.textContent(".records .games")) === "0", "1人とみんなの戦績を分けて表示する");
     check(errs.length === 0, `画面のエラーなし ${errs.join(" / ")}`);
   } finally {
     await browser.close();

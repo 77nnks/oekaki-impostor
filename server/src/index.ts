@@ -147,7 +147,7 @@ export class Room extends DurableObject<Env> {
             }
           }
         }
-        const res = game.join(String(msg.name ?? ""), msg.playerId);
+        const res = game.join(String(msg.name ?? ""), msg.playerId, false, msg.avatar);
         if (typeof res !== "string") {
           server.send(JSON.stringify({ t: "error", message: res.error } satisfies ServerMsg));
           server.close(4001, "rejected");

@@ -38,6 +38,7 @@ export async function run() {
     check(await noOverflow(phone), "タイトルが横にはみ出さない");
     await phone.waitForSelector(".join-invite");
     check((await phone.textContent(".join-invite")).includes(code), "招待リンクで開くと部屋コードつきの参加ボタンが出る");
+    await phone.waitForFunction(() => document.querySelector(".masthead").getAnimations().length === 0);
     await shot(phone, "01-invite");
     await phone.fill(".name", "スマホ");
     await phone.click(".join-invite");
@@ -53,6 +54,12 @@ export async function run() {
     // --- 1人モード: スマホで描く・見つける ---
     const p = await newPhone(browser, errs, "solo");
     await p.goto(`${URL}?fast=1`);
+    await p.tap(".open-practice");
+    await p.tap(".practice canvas");
+    check(await p.isEnabled(".practice .next"), "練習の絵にタッチで加筆できる");
+    check(await p.locator(".practice").evaluate((el) => el.scrollWidth <= el.clientWidth), "練習が横にはみ出さない");
+    await shot(p, "practice");
+    await p.tap(".practice .dismiss");
     await p.fill(".name", "スマホ");
     await p.click(".to-solo");
     // 端末の描画速度によっては2秒ではタッチ操作が間に合わないため、公開は通常の最短設定で確認する。
@@ -63,6 +70,9 @@ export async function run() {
     const width = await p.evaluate(() => window.innerWidth);
     const canvas = await p.locator("canvas.ink").boundingBox();
     check(canvas.x >= 0 && canvas.x + canvas.width <= width + 1 && canvas.width > width * 0.85, "絵が画面の幅いっぱいに収まる");
+    const leave = await p.locator(".leave-game").boundingBox();
+    const members = await p.locator(".members").boundingBox();
+    check(leave.y + leave.height <= members.y, "操作ボタンと得点が別の段に並ぶ");
     const tools = await p.locator(".tools").boundingBox();
     check(tools.y >= canvas.y + canvas.height - 1, "描く道具は絵の下に並ぶ");
     check(await noOverflow(p), "対戦中の画面が横にはみ出さない");
@@ -93,6 +103,9 @@ export async function run() {
     check(await noOverflow(p), "スマホでアルバムが横にはみ出さない");
     await shot(p, "06-gallery");
     await p.tap(".close-gallery");
+    await p.tap(".open-records");
+    check(await p.locator(".records").evaluate((el) => el.scrollWidth <= el.clientWidth), "スマホでも称号と履歴を確認できる");
+    await shot(p, "07-records");
 
     if (errs.length) throw new Error(`画面のエラー:\n${errs.join("\n")}`);
     check(true, "画面のエラーなし");
