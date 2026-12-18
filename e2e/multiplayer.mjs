@@ -79,7 +79,11 @@ export async function run() {
     await shot(C, "04-answer");
     check(answer.found.includes("見破られ"), "答え合わせで見破られた回が分かる");
     check(answer.replay, "答え合わせに描いた順の再生ボタンが出る");
-    // 始まった部屋に D が観戦として入る
+    // 2ラウンド目: B が描く
+    await B.waitForSelector(".playing.drawer", { timeout: 20000 });
+    await A.waitForSelector(".playing.finder");
+    check(true, "次のラウンドで描く人が入れ替わる");
+    // 1回目の答え合わせが終わってから D が観戦として入る
     await D.goto(URL);
     await D.fill(".name", "みるだけD");
     await D.click(".to-online");
@@ -90,17 +94,18 @@ export async function run() {
     await A.waitForSelector(".chip.watch");
     check(true, "ほかの人に観戦中の人数が見える");
     await shot(D, "04b-watch");
-    // 2ラウンド目: B が描く
-    await B.waitForSelector(".playing.drawer", { timeout: 20000 });
-    await A.waitForSelector(".playing.finder");
-    check(true, "次のラウンドで描く人が入れ替わる");
     for (const p of [A, B, C, D]) await p.waitForSelector(".finale", { timeout: 60000 });
     check((await A.$$(".score-row")).length === 3, "結果に3人が並ぶ(観戦の人は入らない)");
     check((await D.textContent(".scores")).includes("名探偵"), "観戦者にも成功回数に応じた称号が見える");
     await shot(A, "05-finale");
+    await D.click(".open-gallery");
+    await D.waitForSelector(".gallery .save-png:enabled");
+    check((await D.locator(".gallery option").count()) === 2, "途中観戦は参加後の答え合わせだけを見返せる");
     await A.click(".rematch");
     for (const p of [A, B, C, D]) await p.waitForSelector(".lobby");
     check(true, "部屋主が待合室に戻せる");
+    await D.waitForSelector(".gallery", { state: "detached" });
+    check(true, "待合室に戻ると観戦者のアルバムも閉じる");
     await A.waitForFunction(() => document.querySelectorAll(".player").length === 4);
     check((await D.$(".player.me")) !== null, "観戦していた人は待合室で参加者になる");
     check(errs.length === 0, `画面のエラーなし ${errs.join(" / ")}`);

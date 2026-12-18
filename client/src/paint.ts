@@ -1,6 +1,6 @@
 // 絵と線を canvas に描く。線の見た目は筆のタイプで変わるが、描く人と見つける人で同じに見えるよう
 // 乱れ(かすれ・スプレーの粒)は線の座標から決まる乱数で作る。
-import { BRUSH_RADII, type Stroke } from "../../shared/src/protocol";
+import { BRUSH_RADII, type RoundAnswer, type Stroke } from "../../shared/src/protocol";
 import { findArt } from "../../shared/src/art";
 import { getServerUrl } from "./net";
 import { drawSampleArt } from "./sampleArt";
@@ -110,6 +110,14 @@ export function drawStrokes(
     build(k);
     put(layer);
   }
+}
+
+/** 答え合わせと保存画像に同じ消しゴム・縁取りを使う。 */
+export function drawAnswerLayer(g: CanvasRenderingContext2D, answer: RoundAnswer, outline: boolean) {
+  const { strokes, cycles } = answer;
+  const starts = strokes.map((s, i) => i === 0 || s.cycle !== strokes[i - 1].cycle ? i : -1).filter((i) => i >= 0);
+  drawStrokes(g, strokes.map((x) => x.stroke), starts,
+    outline ? (i) => cycles[strokes[i].cycle].found ? "#b0304f" : "#2a7f74" : undefined);
 }
 
 /** 消しゴムを動かしている間の目印 */

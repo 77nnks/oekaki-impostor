@@ -356,3 +356,24 @@ button.link { border: none; background: none; color: #2a7f74; text-decoration: u
 .mobile .presets { display: grid; grid-template-columns: repeat(2, 1fr); }
 .mobile .answer-label { max-width: 51%; }
 .mobile .award { cursor: default; }
+
+/* 試合後のアルバム */
+.open-gallery { border-color: #2a7f74; color: #206b62; font-weight: 700; }
+.gallery { box-sizing: border-box; width: min(860px, 96vw); max-height: 96dvh; padding: 18px; color: var(--ink); border: 0; border-radius: 20px; background: var(--bg); }
+.gallery::backdrop { background: rgba(25, 32, 45, .72); }
+.gallery header, .gallery-actions, .gallery-modes { display: flex; gap: 8px; align-items: center; justify-content: center; }
+.gallery header { justify-content: space-between; }
+.gallery h2 { font-size: 1.2rem; margin: 0; }
+.gallery .close-gallery { padding: 3px 12px; font-size: 1.4rem; border-color: transparent; }
+.gallery select { width: 100%; font: inherit; background: white; border-radius: 10px; border: 2px solid #eadfcd; padding: 8px; margin: 8px 0; }
+.gallery-preview { height: min(55dvh, 54vw); display: grid; place-items: center; background: #eee7dc; border-radius: 12px; overflow: hidden; }
+.gallery-preview img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.gallery-modes { margin-top: 12px; flex-wrap: wrap; }
+.gallery-modes button { border-color: #eadfcd; font-weight: 700; }
+.gallery-modes button[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: white; }
+.gallery p { text-align: center; font-size: .85rem; margin: 10px 0; }
+.gallery-actions .save-png { font-weight: 700; min-width: 10em; }
+.mobile .gallery { padding: 12px; }
+.mobile .gallery-modes { display: grid; grid-template-columns: 1fr 1fr; }
+.mobile .gallery button { padding: 6px 10px; font-size: .9rem; }
+.mobile .gallery .close-gallery { font-size: 1.3rem; }

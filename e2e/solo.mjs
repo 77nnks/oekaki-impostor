@@ -1,4 +1,5 @@
 // 1人モード: CPUと交互に描く・見つけるを、結果まで進める。中継サーバーは使わない(?fast=1 で速い進行)。
+import { readFile } from "node:fs/promises";
 import { openBrowser, newPlayer, shooter, check, drawLine, tapAt, URL } from "./lib.mjs";
 
 export async function run() {
@@ -70,6 +71,21 @@ export async function run() {
     check((await p.$$(".score-row")).length === 2, "結果に2人が並ぶ");
     check((await p.$$(".score-row .breakdown")).length === 2, "結果に点の内訳が出る");
     await shot(p, "06-finale");
+    await p.click(".open-gallery");
+    check(await p.locator(".gallery option").count() === 2, "各ラウンドの絵を見返せる");
+    for (const mode of ["finished", "original", "answer", "pair"]) {
+      await p.click(`.gallery [data-mode="${mode}"]`);
+      await p.waitForSelector(".save-png:enabled");
+      const [download] = await Promise.all([p.waitForEvent("download"), p.click(".save-png")]);
+      const bytes = await readFile(await download.path());
+      check(bytes.subarray(0, 8).toString("hex") === "89504e470d0a1a0a" &&
+        bytes.readUInt32BE(16) === (mode === "pair" ? 3072 : 1536) && bytes.readUInt32BE(20) === 1024 &&
+        download.suggestedFilename().endsWith(`-${mode}.png`), `${mode} のPNGを正しい大きさで保存できる`);
+    }
+    await shot(p, "07-gallery");
+    await p.selectOption(".gallery select", "1");
+    await p.waitForSelector('.gallery img[alt*="ラウンド 2"]');
+    await p.keyboard.press("Escape");
     await p.click(".rematch");
     await p.click('[data-preset="0"]');
     await p.waitForFunction(() => document.querySelector('[data-k="cycles"]').value === "3");

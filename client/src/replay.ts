@@ -1,6 +1,6 @@
 import type { JudgeResult, RoundAnswer } from "../../shared/src/protocol";
 import { partialStrokes } from "../../shared/src/replay";
-import { drawStrokes } from "./paint";
+import { drawAnswerLayer, drawStrokes } from "./paint";
 import { sfx } from "./sound";
 
 type View = "original" | "finished" | "answer" | "replay";
@@ -17,7 +17,6 @@ export function bindReplay(
 ) {
   const { strokes, cycles, judges } = answer;
   const groups = cycles.map((_, c) => strokes.filter((s) => s.cycle === c));
-  const starts = strokes.map((s, i) => i === 0 || s.cycle !== strokes[i - 1].cycle ? i : -1).filter((i) => i >= 0);
   const label = root.querySelector<HTMLElement>(".answer-label")!;
   const controls = root.querySelectorAll<HTMLButtonElement>("[data-view]");
   const chips = root.querySelectorAll<HTMLButtonElement>(".cyc-chip");
@@ -76,10 +75,7 @@ export function bindReplay(
       return;
     }
     label.textContent = view === "answer" ? "緑は成功 ・ 赤は見破られた加筆" : views[view];
-    if (view !== "original") {
-      drawStrokes(g, strokes.map((x) => x.stroke), starts,
-        view === "answer" ? (i) => cycles[strokes[i].cycle].found ? "#b0304f" : "#2a7f74" : undefined);
-    }
+    if (view !== "original") drawAnswerLayer(g, answer, view === "answer");
   };
   controls.forEach((b) => b.onclick = () => show(b.dataset.view as View));
   chips.forEach((b, i) => b.onclick = () => {

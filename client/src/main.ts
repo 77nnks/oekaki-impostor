@@ -5,6 +5,7 @@ import "./style.css";
 import type { ClientMsg, FinaleResult, GameSettings, ServerMsg } from "../../shared/src/protocol";
 import { DEFAULT_SETTINGS, SETTING_CHOICES } from "../../shared/src/protocol";
 import { APP_BUILD, IS_APP, Connection, createRoom, forgetLastRoom, getServerUrl, inviteUrl, lastRoom, prepareRejoin, setServerUrl } from "./net";
+import { clearGallery, galleryButton, openGallery, rememberAnswer } from "./gallery";
 import { setupLayout } from "./layout";
 import { startSolo } from "../../server/src/game/solo";
 import { DEFAULT_RULES, FAST_RULES } from "../../server/src/game/game";
@@ -215,6 +216,7 @@ function showConnStatus(st: "connecting" | "open" | "closed" | "lost") {
 }
 
 function leaveRoom(opts: { keepRejoin?: boolean } = {}) {
+  clearGallery();
   showConnStatus("open");
   state.conn?.close();
   state.conn = null;
@@ -238,6 +240,7 @@ function onMessage(msg: ServerMsg) {
       state.playerId = msg.playerId;
       return;
     case "room":
+      if (msg.phase.kind === "lobby") clearGallery();
       state.room = msg;
       state.clockOffset = msg.serverTime - Date.now();
       if (msg.phase.kind !== "finale") state.finale = null;
@@ -250,6 +253,7 @@ function onMessage(msg: ServerMsg) {
     case "drawn":
     case "judge":
     case "answer":
+      if (msg.t === "answer") rememberAnswer(state.room?.phase, msg.answer);
       if (onPlayMsg(msg)) return render(true);
       return renderSoft();
     case "stamp": {
@@ -386,6 +390,7 @@ function roomHtml(): string {
     <h2>結果発表</h2>
     ${winnerHtml()}
     <ol class="scores">${rows}</ol>
+    ${galleryButton()}
     ${me ? "" : `<p class="watch-note">観戦ありがとうございました。部屋主が待合室に戻すと、次の試合から参加できます。</p>`}
     ${me?.isHost ? `<button class="rematch primary">もう一度(待合室へ)</button>` : ""}
     <button class="leave back">タイトルへ</button>
@@ -404,6 +409,7 @@ function bindRoom() {
       state.conn?.send({ t: "settings", settings: { [sel.dataset.k as keyof GameSettings]: Number(sel.value) } });
     }),
   );
+  ui.querySelector(".open-gallery")?.addEventListener("click", openGallery);
   ui.querySelector(".rematch")?.addEventListener("click", () => state.conn?.send({ t: "rematch" }));
   ui.querySelector(".share-link")?.addEventListener("click", (ev) => {
     const btn = ev.currentTarget as HTMLButtonElement;

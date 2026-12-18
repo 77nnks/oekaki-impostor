@@ -82,6 +82,11 @@ export async function run() {
     await p.waitForSelector(".finale", { timeout: 40000 });
     check(await noOverflow(p), "結果が横にはみ出さない");
     await shot(p, "05-finale");
+    await p.tap(".open-gallery");
+    await p.waitForSelector(".save-png:enabled");
+    check(await noOverflow(p), "スマホでアルバムが横にはみ出さない");
+    await shot(p, "06-gallery");
+    await p.tap(".close-gallery");
 
     if (errs.length) throw new Error(`画面のエラー:\n${errs.join("\n")}`);
     check(true, "画面のエラーなし");
