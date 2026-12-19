@@ -13,7 +13,7 @@ import type { Avatar } from "./avatar";
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 13;
+export const PROTOCOL_VERSION = 14;
 
 /** 最新版のアプリを置いている場所(版が古いときに案内する) */
 export const RELEASES_URL = "https://github.com/77nnks/oekaki-impostor/releases/latest";
@@ -89,6 +89,8 @@ export interface RoundInfo {
   endsAt: number;
   /** 公開中に指摘(または見送り)を済ませた見つける人(どこを指したかは判定まで送らない) */
   acted: string[];
+  /** この絵で前の回までに正解と判定された指摘位置 */
+  foundMarks?: { x: number; y: number }[];
 }
 
 export type Phase =

@@ -385,8 +385,16 @@ describe("答え合わせと結果の内訳", () => {
     // 見る人2 にも、見る人1 がどこを指したかは届かない
     expect(JSON.stringify(f.last(c, "room"))).not.toContain('"x":400');
     f.advance(DEFAULT_RULES.revealMs);
+    f.advance(DEFAULT_RULES.judgeMs);
+    const marks = () => {
+      const msg = f.last(c, "room");
+      if (msg?.t !== "room" || msg.phase.kind !== "playing") throw new Error("対戦中ではありません");
+      return msg.phase.foundMarks;
+    };
+    g.resendState(c);
+    expect(marks()).toEqual([{ x: 400, y: 200 }]);
     // 残りの回は描かずに進める
-    f.advance((DEFAULT_RULES.cycles - 1) * (DEFAULT_RULES.drawMs + DEFAULT_RULES.revealMs + DEFAULT_RULES.judgeMs) + DEFAULT_RULES.judgeMs);
+    f.advance((DEFAULT_RULES.cycles - 1) * (DEFAULT_RULES.drawMs + DEFAULT_RULES.revealMs + DEFAULT_RULES.judgeMs));
     expect(g.step).toBe("roundEnd");
     const ans = f.last(c, "answer");
     if (ans?.t !== "answer") throw new Error("答え合わせが届いていません");
@@ -400,6 +408,7 @@ describe("答え合わせと結果の内訳", () => {
     expect(ans.answer.deltas.find((d) => d.playerId === b)?.delta).toBe(DEFAULT_RULES.findPoints);
     f.advance(DEFAULT_RULES.roundEndMs);
     expect(g.drawerId).toBe(b);
+    expect(marks()).toBeUndefined();
   });
 
   it("最終結果に、描いて得た点・見つけて得た点・見破った回数が入る", () => {
