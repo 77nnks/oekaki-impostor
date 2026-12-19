@@ -1,3 +1,4 @@
+import { Workshop } from "./studio";
 import { cleanAvatar, type Avatar } from "../../../shared/src/avatar";
 // 1部屋分の進行。通信には触らず GameIO 経由で送るので、テストでは時間と乱数を差し替えて動かせる。
 //
@@ -115,6 +116,7 @@ export class Game {
   /** 観戦中の人(始まった部屋に入った人。待合室に戻ると空きがあれば参加者になる) */
   private watchers: { id: string; name: string; connected: boolean; avatar: Avatar }[] = [];
   private extras = { lastBoost: 0, rotateTools: 0, secret: 0 };
+  private workshop?: Workshop;
   private mode = 0;
   private boards = new Map<string, RoundState>();
   private ready = new Set<string>();
@@ -249,6 +251,21 @@ export class Game {
     }
     const p = this.players.find((x) => x.id === playerId);
     if (!p) return;
+    const w=this.workshop;
+    if (w) {
+      if (!p.connected) return;
+      if (msg.t==="rematch" && w.stage==="results" && this.host()?.id===p.id) return this.backToLobby();
+      if (msg.t==="stamp") return this.stamp(p.id,msg.stamp);
+      if (msg.t==="sketch" && w.update(p.id,msg.turn,msg.lines,msg.done) && msg.done) {
+        if (w.ready.size===this.players.length) return this.workshopStep(true);
+        this.io.send(p.id,this.roomMsg(p.id));
+      }
+      if (msg.t==="vote" && w.vote(p.id,msg.index)) {
+        if (w.votes.size===this.players.length) return this.workshopStep(true);
+        this.io.send(p.id,this.roomMsg(p.id));
+      }
+      return;
+    }
     switch (msg.t) {
       case "start":
         if (this.phase.kind === "lobby" && this.host()?.id === p.id && this.players.length >= (this.mode === 1 ? 3 : this.minPlayers)) this.start();
@@ -346,7 +363,7 @@ export class Game {
   /** スタンプ: 公開・判定・答え合わせの間だけ。連打は間隔をあけさせる */
   private stamp(from: string, stamp: number) {
     const r = this.round;
-    if (!r) return;
+    if (!r && !this.workshop) return;
     if (!Number.isInteger(stamp) || stamp < 0 || stamp >= STAMPS.length) return;
     const now = this.io.now();
     if (now - (this.lastStamp.get(from) ?? -Infinity) < STAMP_INTERVAL_MS) return;
@@ -361,7 +378,7 @@ export class Game {
   }
 
   private start() {
-    if (this.mode && stagePool(this.world, this.difficulty).length < this.players.length) return;
+    if (this.mode && this.mode!==3 && stagePool(this.world, this.difficulty).length < this.players.length) return;
     this.finale = null;
     this.lastJudge = null;
     this.matchArt.clear();
@@ -371,6 +388,14 @@ export class Game {
     this.deductions.clear();
     this.voters.clear();
     this.ready.clear();
+    if (this.mode>=3) {
+      this.workshop=new Workshop(this.mode===4,[...this.order],()=>{
+        const art=this.pickStage();
+        this.matchArt.add(art.id);
+        return art.id;
+      },this.io.rng);
+      return this.workshopStep(false);
+    }
     if (!this.mode) return this.startRound(0);
     if (this.mode === 1) {
       for (let i = this.order.length - 1; i > 0; i--) {
@@ -388,6 +413,17 @@ export class Game {
     this.round = this.boards.get(this.order[0])!;
     this.setStep("draw", this.rules.drawMs, () => this.present(0));
     for (const board of this.boards.values()) this.sendDrawn(board);
+  }
+
+  private workshopStep(advance:boolean) {
+    const w=this.workshop!;
+    if(advance) w.advance();
+    const ms=w.stage==="paint"?this.rules.drawMs:w.stage==="show"?7000:w.stage==="vote"?20000:0;
+    this.phase={kind:"playing",round:w.turn,rounds:this.order.length,step:w.stage==="paint"?"draw":"roundEnd",
+      artId:"",palette:[],cycle:0,cycles:1,drawerId:"",acted:[],endsAt:this.io.now()+ms};
+    this.broadcastRoom();
+    if(ms) this.schedule(ms,()=>this.workshopStep(true));
+    else this.cancelTimer?.();
   }
 
   private present(index: number) {
@@ -685,6 +721,7 @@ export class Game {
   }
 
   private backToLobby() {
+    this.workshop=undefined;
     this.cancelTimer?.();
     this.round = null;
     this.phase = { kind: "lobby" };
@@ -716,6 +753,7 @@ export class Game {
   /** 誰も早送りしないときの試合全体の秒数。観戦者は含めない。 */
   private matchSeconds() {
     const r = this.rules;
+    if (this.mode>=3) return Math.ceil(((this.mode===4?this.players.length:1)*r.drawMs+7000*this.players.length+(this.mode===3?20000:0))/1000);
     if (this.mode) return Math.ceil((r.drawMs + this.players.length * (r.memorizeMs + r.revealMs + r.judgeMs + r.roundEndMs)) / 1000);
     let ms = 0;
     for (const drawer of this.players) {
@@ -733,7 +771,9 @@ export class Game {
   private roomMsg(id: string): ServerMsg {
     let phase = this.phase;
     if (phase.kind === "playing") {
-      if (phase.simultaneous) {
+      if(this.workshop) {
+        phase={...phase,studio:this.workshop.view(id),ready:this.workshop.ready.has(id)};
+      } else if (phase.simultaneous) {
         const board = this.boards.get(id);
         phase = board ? { kind: "playing", ...board.info, ready: this.ready.has(id) }
           : { ...phase, drawerId: "", artId: "sample-room", palette: [] };

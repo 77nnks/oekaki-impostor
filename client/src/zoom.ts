@@ -45,8 +45,18 @@ export function bindZoom(ink: HTMLCanvasElement) {
     const r = frame.getBoundingClientRect();
     zoom(level-Math.sign(e.deltaY), (e.clientX-r.left)/r.width, (e.clientY-r.top)/r.height);
   }, {passive:false});
+  // キャンバスにフォーカスがある間だけ、スペースで一時的に移動する。
+  let space=false;
+  ink.addEventListener("keydown",e=>{
+    if(e.code==="Space" && level>1) {
+      e.preventDefault();
+      space=true;
+    }
+  });
+  ink.addEventListener("keyup",e=>{if(e.code==="Space") space=false;});
+  ink.addEventListener("blur",()=>{space=false;});
   frame.addEventListener("pointerdown", e => {
-    if (e.isPrimary && !moving && !(level>1 && e.button===1)) return;
+    if (e.isPrimary && !moving && !(level>1 && (space || e.button===1))) return;
     e.stopPropagation();
     if (!e.isPrimary || drag) return;
     frame.setPointerCapture(e.pointerId);

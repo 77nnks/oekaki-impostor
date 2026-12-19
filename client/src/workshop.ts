@@ -1,0 +1,153 @@
+import { ART } from "../../shared/src/art";
+import { STAMPS, type Sketch, type ClientMsg, type ServerMsg } from "../../shared/src/protocol";
+import { easel, sketch, toolbox } from "./sketch";
+import { panel } from "./panel";
+import { portrait } from "./portrait";
+import { myAvatar } from "./wardrobe";
+import { setScene, sfx } from "./sound";
+import { menuButton } from "./settings";
+import "./workshop.css";
+
+type Room = Extract<ServerMsg,{t:"room"}>;
+const escapeText = (text:string) => {
+  const node=document.createElement("span");
+  node.textContent=text;
+  return node.innerHTML;
+};
+
+export function chooseGame(start:(mode:number)=>void) {
+  const choices=[
+    [0,"インポスター","加筆を見破ろう"],
+    [3,"お絵描き大喜利","お題で笑わせよう"],
+    [4,"リレーお絵描き","絵を回して合作"],
+    [-1,"アトリエ","ひとりで自由に"]
+  ];
+  const dialog=panel("game-choices","遊び方を選ぼう",`<div class="workshop-art"></div><div class="choices-grid">${choices.map(([mode,name,hint])=>
+    `<button data-game="${mode}">${name}<small>${hint}</small></button>`).join("")}</div>`);
+  dialog.querySelectorAll<HTMLButtonElement>("[data-game]").forEach(b=>b.onclick=()=>{
+    dialog.close();
+    const mode=Number(b.dataset.game);
+    if(mode<0) freeDraw();
+    else start(mode);
+  });
+}
+
+const saveKey="oi.sketch.";
+function freeDraw() {
+  const dialog=panel("free-draw","アトリエ",`<div class="desk">
+    <nav><select aria-label="背景"><option value="">白紙</option>${ART.map((a,i)=>`<option value="${a.id}">${i+1}. ${escapeText(a.theme)}</option>`).join("")}</select>
+    <select aria-label="保存先">${[1,2,3,4,5].map(i=>`<option value="${i}">作品 ${i}</option>`).join("")}</select>
+    <button class="save">保存</button><button class="load">読込</button><button class="png">PNG</button><button class="movie">再生</button>
+    <button class="focus-sheet" aria-pressed="false">集中</button><small role="status"></small></nav>
+    <div class="paper-area">${easel}${toolbox}</div></div>`);
+  setScene("cloud");
+  dialog.addEventListener("close",()=>setScene("palette"));
+  const [bg,slot]=dialog.querySelectorAll("select");
+  const status=dialog.querySelector("small")!;
+  let work:Sketch={art:"",layers:[[]]};
+  let dirty=false;
+  const discard=()=>!dirty || window.confirm("保存していない変更を破棄しますか？");
+  dialog.oncancel=e=>{if(!discard()) e.preventDefault();};
+  dialog.querySelector(".dismiss")!.addEventListener("click",e=>{
+    if(!discard()) e.stopImmediatePropagation();
+  },true);
+  const focus=dialog.querySelector<HTMLButtonElement>(".focus-sheet")!;
+  focus.onclick=()=>{
+    const on=dialog.classList.toggle("focus-sheet-on");
+    focus.setAttribute("aria-pressed",String(on));
+    focus.textContent=on?"道具を表示":"集中";
+  };
+  function mount() {
+    dialog.querySelector(".paper-area")!.innerHTML=easel+toolbox;
+    bg.value=work.art;
+    dirty=false;
+    status.textContent="";
+    const api=sketch(dialog,work,lines=>{
+      work.layers=[lines];
+      dirty=true;
+      status.textContent="未保存";
+    });
+    dialog.querySelector<HTMLButtonElement>(".png")!.onclick=api.download;
+    dialog.querySelector<HTMLButtonElement>(".movie")!.onclick=api.replay;
+  }
+  mount();
+  bg.onchange=()=>{
+    if(!discard()) {bg.value=work.art;return;}
+    work={art:bg.value,layers:[[]]};
+    mount();
+  };
+  dialog.querySelector<HTMLButtonElement>(".save")!.onclick=()=>{
+    const key=saveKey+slot.value;
+    try {
+      if(localStorage.getItem(key) && !confirm("作品 "+slot.value+" に上書きしますか？")) return;
+      localStorage.setItem(key,JSON.stringify(work));
+      dirty=false;
+      status.textContent="この端末に保存済み";
+    } catch {status.textContent="容量不足。PNGで保存してください";}
+  };
+  dialog.querySelector<HTMLButtonElement>(".load")!.onclick=()=>{
+    const raw=localStorage.getItem(saveKey+slot.value);
+    if(!raw) {status.textContent="空き枠です";return;}
+    if(discard()) {work=JSON.parse(raw);mount();}
+  };
+}
+
+export function workshopHtml(room:Room,id:string|null) {
+  const ph=room.phase;
+  if(ph.kind!=="playing" || !ph.studio) return "";
+  const {stage,prompt,works,own,voted,tasks}=ph.studio;
+  const relay=room.settings.mode===4;
+  const me=room.players.find(p=>p.id===id);
+  const paint=stage==="paint";
+  const edit=paint && me && !ph.ready;
+  const results=stage==="results";
+  const top=Math.max(...works.map(w=>w.votes??0));
+  const player=(pid:string)=>room.players.find(p=>p.id===pid)!;
+  const label=paint?(relay?`第${ph.round+1}走 / ${ph.rounds}`:"大喜利"):stage==="show"?`作品 ${ph.round+1} / ${ph.rounds}`:results?(relay?"合作の完成！":top?"大喜利 表彰式":"作品発表"):"お気に入りに1票";
+  const gallery=works.map((w,i)=>{
+    const winner=results && !relay && top && w.votes===top;
+    const authors=w.authors?.map(pid=>escapeText(player(pid).name)).join(" → ");
+    const avatar=w.authors && player(w.authors[0]).avatar;
+    return `<article class="piece ${winner?"gold":""}">${easel}
+      <footer>${avatar && !relay?portrait(avatar,winner?"proud":"happy"):""}
+      ${results?`<b>${winner?"★ 大賞 ":""}${authors} ${relay?"":w.votes+"票"}</b><button class="movie">再生</button><button class="png">PNG</button>`:
+        stage==="vote"?`<button data-vote="${i}" ${!me || own===i || voted!=null?"disabled":""}>${own===i?"自分の作品":voted===i?"投票済み":me?"作品 "+(i+1)+" に投票":"作品 "+(i+1)}</button>`:""}</footer></article>`;
+  }).join("");
+  return `<div class="room workshop desk" tabindex="-1"><nav>${portrait(me?.avatar??myAvatar(),results?"happy":"focus")}
+    <strong>${label}</strong>${results?"":'<b class="clock"></b>'}
+    ${edit?'<button class="submit-art primary">完成！</button>':paint?(me?"提出済み":"観戦中"):" "}
+    ${results && me?.isHost?'<button class="rematch primary">待合室へ</button>':""}
+    ${menuButton}<button class="leave-game">退出</button></nav>
+    <div class="prompt">${tasks?tasks.map((t,i)=>escapeText(player(works[i].authors![0]).name)+"："+t).join("　"):prompt}</div>
+    ${paint?`<div class="paper-area">${works.length?easel:"みんなが制作中です"}${edit?toolbox:""}</div>`:
+      `<section class="works count-${works.length}">${gallery}</section>
+      <nav>${[0,1,3,5,8].map(i=>`<button data-cheer="${i}">${STAMPS[i]}</button>`).join("")}</nav>`}
+  </div>`;
+}
+
+export function bindWorkshop(root:HTMLElement,room:Room,send:(m:ClientMsg)=>void) {
+  const ph=room.phase;
+  if(ph.kind!=="playing" || !ph.studio) return;
+  const {works,stage}=ph.studio;
+  if(stage==="results") sfx.fanfare();
+  else sfx.step();
+  if(stage==="paint" && works.length) {
+    const submit=root.querySelector<HTMLButtonElement>(".submit-art");
+    let lines=works[0].layers.at(-1)!;
+    sketch(root,works[0],submit?next=>{
+      lines=next;
+      send({t:"sketch",turn:ph.round,lines,done:false});
+    }:undefined);
+    if(submit) submit.onclick=()=>send({t:"sketch",turn:ph.round,lines,done:true});
+  }
+  root.querySelectorAll<HTMLElement>(".piece").forEach((piece,i)=>{
+    const api=sketch(piece,works[i]);
+    const play=piece.querySelector<HTMLButtonElement>(".movie");
+    if(play) play.onclick=api.replay;
+    if(stage==="show" && room.settings.mode===4) void api.replay();
+    const png=piece.querySelector<HTMLButtonElement>(".png");
+    if(png) png.onclick=api.download;
+  });
+  root.querySelectorAll<HTMLButtonElement>("[data-vote]").forEach(b=>b.onclick=()=>send({t:"vote",index:Number(b.dataset.vote)}));
+  root.querySelectorAll<HTMLButtonElement>("[data-cheer]").forEach(b=>b.onclick=()=>send({t:"stamp",stamp:Number(b.dataset.cheer)}));
+}

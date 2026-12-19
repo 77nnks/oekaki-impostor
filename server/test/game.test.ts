@@ -840,3 +840,44 @@ describe("同時加筆と推理", () => {
     expect(result.result.scores.find(s => s.playerId === x)?.deductions).toBe(mode === 1 ? 1 : undefined);
   });
 });
+
+describe("お絵描き対戦の時間切れと再接続", () => {
+  it.each([3,4])("モード%dは未提出の描画を保ち、無操作でも作品発表へ進む", mode => {
+    const f = fakeIO();
+    const game = new Game("TEST", f.io, FAST_RULES);
+    const a = game.join("青") as string;
+    const b = game.join("緑") as string;
+    game.handle(a, {t:"settings",settings:{mode}});
+    game.handle(a, {t:"start"});
+    const spectator = game.join("観戦") as string;
+    const studio = (id: string) => {
+      const msg = f.last(id,"room");
+      if (msg?.t !== "room" || msg.phase.kind !== "playing" || !msg.phase.studio) throw Error("制作室がありません");
+      return msg.phase.studio;
+    };
+    const lines = [{color:"#123456",width:3,erase:false,points:[10,20]}];
+    game.handle(a,{t:"sketch",lines,turn:0,done:false});
+    game.leave(a);
+    game.join("青",a);
+    game.resendState(a);
+    expect(studio(a).works[0].layers).toEqual([lines]);
+    expect(studio(b).works[0].layers).toEqual([[]]);
+    expect(studio(spectator).works).toEqual([]);
+    f.advance(FAST_RULES.drawMs);
+    if(mode===4) {
+      expect(studio(b).works[0].layers).toEqual([lines,[]]);
+      f.advance(FAST_RULES.drawMs);
+    }
+    expect(studio(spectator).stage).toBe("show");
+    f.advance(14000);
+    if(mode===3) {
+      expect(studio(b).stage).toBe("vote");
+      f.advance(20000);
+    }
+    expect(studio(a).stage).toBe("results");
+    game.handle(spectator,{t:"rematch"});
+    expect(game.phaseKind).toBe("playing");
+    game.handle(a,{t:"rematch"});
+    expect(game.phaseKind).toBe("lobby");
+  });
+});

@@ -13,7 +13,7 @@ import type { Avatar } from "./avatar";
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 19;
+export const PROTOCOL_VERSION = 20;
 
 /** 最新版のアプリを置いている場所(版が古いときに案内する) */
 export const RELEASES_URL = "https://github.com/77nnks/oekaki-impostor/releases/latest";
@@ -62,7 +62,7 @@ export interface GameSettings {
   lastBoost: number;
   rotateTools: number;
   secret: number;
-  mode: number; // 0 通常、1 描き手推理、2 同時加筆
+  mode: number; // 0 通常、1 描き手推理、2 同時加筆、3 大喜利、4 リレー
   world: number;
   difficulty: number;
   memorizeSec: number; // 元の絵を覚える時間
@@ -74,7 +74,7 @@ export interface GameSettings {
 }
 const turnSeconds = Array.from({ length: 60 }, (_, i) => (i + 1) * 5);
 export const SETTING_CHOICES: { readonly [K in keyof GameSettings]: readonly number[] } = {
-  mode: [0, 1, 2],
+  mode: [0, 1, 2, 3, 4],
   world: WORLDS.map((_, i) => i),
   difficulty: DIFFICULTIES.map((_, i) => i),
   memorizeSec: [10, 15, 20, 30],
@@ -98,7 +98,18 @@ export function cycleBrushes(rotate: number, cycle: number): readonly Brush[] {
   return [PAINT_BRUSHES[cycle % n], PAINT_BRUSHES[(cycle + 1) % n], "eraser"];
 }
 
+export type SketchLine = { color: string; width: number; erase: boolean; points: number[] };
+export type Sketch = { art: string; layers: SketchLine[][]; authors?: string[]; votes?: number };
+export interface Studio {
+  stage: "paint" | "show" | "vote" | "results";
+  prompt: string;
+  works: Sketch[];
+  own?: number;
+  voted?: number;
+  tasks?: string[];
+}
 export interface RoundInfo {
+  studio?: Studio;
   simultaneous?: boolean;
   ready?: boolean;
   myGuess?: string;
@@ -213,6 +224,8 @@ export type ClientMsg =
   /** 時間と回数を変える(部屋主・待合室のみ)。変えた項目だけを送り、ほかは今の値のまま */
   | { t: "settings"; settings: Partial<GameSettings> }
   | { t: "stroke"; stroke: Stroke } // 描く人が加筆中に1本描いた
+  | { t: "sketch"; turn: number; lines: SketchLine[]; done: boolean }
+  | { t: "vote"; index: number }
   | { t: "like"; round: number }
   | { t: "guess"; round: number; suspect: string }
   | { t: "finishDraw"; round: number; cycle: number }
