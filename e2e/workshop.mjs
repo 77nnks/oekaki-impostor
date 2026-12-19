@@ -4,6 +4,9 @@ async function draw(p) {
   const canvas=p.locator(".sheet canvas").first();
   await canvas.waitFor();
   await p.waitForFunction(()=>document.querySelector(".sheet canvas")?.getContext("2d").getImageData(0,0,1,1).data[3]);
+  await canvas.evaluate(el=>Promise.all(
+    el.closest(".free-draw, .workshop").getAnimations().map(animation=>animation.finished)
+  ));
   const {x,y,width,height}=await canvas.boundingBox();
   await p.mouse.move(x+.2*width,y+.4*height);
   await p.mouse.down();
@@ -29,14 +32,25 @@ export async function run(){
     await a.click(".choose-game");
     await shot(a,"modes");
     await a.click('[data-game="-1"]');
+    const pixels=()=>a.locator(".sheet canvas").evaluate(canvas=>canvas.toDataURL());
+    await a.waitForFunction(()=>document.querySelector(".sheet canvas")?.getContext("2d").getImageData(0,0,1,1).data[3]);
+    const blank=await pixels();
     await draw(a);
+    const drawing=await pixels();
+    check(drawing!==blank,"白紙に線を描ける");
     await a.click(".wipe");
     await a.click(".back-line");
     await a.click(".forward-line");
     await a.click(".back-line");
+    check(await pixels()===drawing,"全消去・戻す・やり直し後に元の絵が戻る");
     await a.click(".save");
+    await a.waitForSelector(".free-draw [role=status]:has-text('保存済み')");
+    await a.click(".wipe");
+    check(await pixels()===blank,"全消去で白紙に戻る");
+    a.once("dialog",dialog=>dialog.accept());
     await a.click(".load");
-    await a.waitForFunction(()=>document.querySelector(".sheet canvas").getContext("2d").getImageData(691,512,1,1).data[0]<150);
+    await a.waitForFunction(expected=>document.querySelector(".sheet canvas").toDataURL()===expected,drawing);
+    check(true,"読み込んだ絵が保存前の全画素と一致");
     await a.click(".movie");
     const [download]=await Promise.all([a.waitForEvent("download"),a.click(".png")]);
     check(download.suggestedFilename().endsWith(".png"),"アトリエで保存、読込、PNG出力");
