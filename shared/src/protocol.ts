@@ -72,7 +72,7 @@ export const SETTING_CHOICES: { readonly [K in keyof GameSettings]: readonly num
   quick: [0, 1],
   cpuLevel: [0, 1, 2],
 };
-export const DEFAULT_SETTINGS: GameSettings = { memorizeSec: 15, drawSec: 20, revealSec: 15, cycles: 5, quick: 0, cpuLevel: 1 };
+export const DEFAULT_SETTINGS: GameSettings = { memorizeSec: 15, drawSec: 20, revealSec: 15, cycles: 5, quick: 1, cpuLevel: 1 };
 
 /** 1ラウンドの中の段階 */
 export type Step = "memorize" | "draw" | "reveal" | "judge" | "roundEnd";

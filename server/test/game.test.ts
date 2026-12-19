@@ -93,7 +93,7 @@ describe("部屋の進行", () => {
       const m = f.last(pid, "room");
       return m?.t === "room" ? m.settings : null;
     };
-    expect(settings(b)).toEqual({ memorizeSec: 15, drawSec: 20, revealSec: 15, cycles: 5, quick: 0, cpuLevel: 1 });
+    expect(settings(b)).toEqual({ memorizeSec: 15, drawSec: 20, revealSec: 15, cycles: 5, quick: 1, cpuLevel: 1 });
     const want = { memorizeSec: 30, drawSec: 45, revealSec: 20, cycles: 3, quick: 0, cpuLevel: 1 };
     g.handle(b, { t: "settings", settings: want });
     expect(settings(b)?.drawSec).toBe(20);
@@ -101,6 +101,7 @@ describe("部屋の進行", () => {
     expect(settings(b)?.drawSec).toBe(20);
     g.handle(a, { t: "settings", settings: { drawSec: 300, revealSec: 175 } });
     expect(settings(b)).toMatchObject({ drawSec: 300, revealSec: 175 });
+    g.handle(a, { t: "settings", settings: { quick: 0 } });
     g.handle(a, { t: "settings", settings: { drawSec: 305, revealSec: 301 } });
     expect(settings(b)).toMatchObject({ drawSec: 300, revealSec: 175 });
     // 変えた項目だけを送っても、続けて送った分がすべて残る
@@ -251,7 +252,7 @@ describe("ラウンドの流れ", () => {
   });
 
   it("見破られなければ描いた面積の点が入り、見破られたらその回の分は入らず、見つけた人に点が入る", () => {
-    const { f, g, a, b } = twoPlayers();
+    const { f, g, a, b } = twoPlayers({ ...DEFAULT_RULES, quick: 0 });
     f.advance(DEFAULT_RULES.memorizeMs);
     const palette = paletteOf(f, a);
     // 1回目: 描いて、見つける人は指摘しない
@@ -562,7 +563,7 @@ describe("観戦", () => {
 
 describe("進行設定と再戦", () => {
   it("時間制では描き終わりや全員の回答で早送りしない", () => {
-    const { f, g, a, b } = twoPlayers();
+    const { f, g, a, b } = twoPlayers({ ...DEFAULT_RULES, quick: 0 });
     const room = f.last(a, "room");
     expect(room?.t === "room" && room.matchSeconds).toBe(440);
     f.advance(DEFAULT_RULES.memorizeMs);
@@ -579,7 +580,6 @@ describe("進行設定と再戦", () => {
     const a = g.join("あ") as string;
     const b = g.join("い") as string;
     const c = g.join("う") as string;
-    g.handle(a, { t: "settings", settings: { quick: 1 } });
     g.handle(a, { t: "start" });
     const d = g.join("観戦") as string;
     f.advance(DEFAULT_RULES.memorizeMs);
