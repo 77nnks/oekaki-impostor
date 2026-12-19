@@ -8,8 +8,10 @@ import { drawSampleArt } from "./sampleArt";
 const cache = new Map<string, Promise<CanvasImageSource>>();
 
 /** お題の絵を読み込む。試しの絵はその場で描く。読み込めなければ試しの絵で代わりにする */
-export function loadArt(id: string, palette: readonly string[]): Promise<CanvasImageSource> {
-  let p = cache.get(id);
+export function loadArt(id: string, palette: readonly string[], prefetch = false): Promise<CanvasImageSource> {
+  const url = `${getServerUrl()}/art/${id}.webp`;
+  let p = cache.get(url);
+  cache.delete(url);
   if (!p) {
     p = id.startsWith("sample-")
       ? Promise.resolve(drawSampleArt(id, palette))
@@ -17,11 +19,16 @@ export function loadArt(id: string, palette: readonly string[]): Promise<CanvasI
           const img = new Image();
           img.crossOrigin = "anonymous";
           img.onload = () => resolve(img);
-          img.onerror = () => resolve(drawSampleArt("sample-room", findArt(id)?.palette ?? palette));
-          img.src = `${getServerUrl()}/art/${id}.webp`;
+          img.onerror = () => {
+            // 先読み失敗時は表示時に再取得。表示中の代替画像は回の途中で変えない。
+            if (prefetch && cache.get(url) === p) cache.delete(url);
+            resolve(drawSampleArt("sample-room", findArt(id)?.palette ?? palette));
+          };
+          img.src = url;
         });
-    cache.set(id, p);
   }
+  cache.set(url, p);
+  if (cache.size > 6) cache.delete(cache.keys().next().value!);
   return p;
 }
 

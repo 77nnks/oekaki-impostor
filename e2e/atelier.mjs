@@ -61,6 +61,7 @@ export async function run() {
     }
     await p.keyboard.press("Escape");
     await p.click(".to-solo");
+    if (await p.isVisible(".practice .dismiss")) await p.click(".practice .dismiss");
     await p.waitForSelector('.player.me [data-body="fox"][data-hat="bow"]');
     check(errs.length === 0, `画面のエラーなし ${errs.join(" / ")}`);
   } finally {

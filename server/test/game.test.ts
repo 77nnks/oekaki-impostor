@@ -585,6 +585,31 @@ describe("進行設定と再戦", () => {
     expect(g.phaseKind).toBe("finale");
   });
 
+  it("答え合わせ中にだけ次の絵を予告し、最終回では先読みしない", () => {
+    const f = fakeIO();
+    const g = new Game("ABCD", f.io, FAST_RULES);
+    const a = g.join("あ") as string;
+    g.join("い");
+    g.join("う");
+    g.handle(a, { t: "start" });
+    const phase = () => {
+      const msg = f.last(a, "room");
+      if (msg?.t !== "room" || msg.phase.kind !== "playing") throw new Error("対戦中ではありません");
+      return msg.phase;
+    };
+    for (let i = 0; i < 3; i++) {
+      expect(phase().nextArtId).toBeUndefined();
+      f.advance(ROUND_MS(FAST_RULES) - FAST_RULES.roundEndMs);
+      const next = phase().nextArtId;
+      if (i === 2) expect(next).toBeUndefined();
+      else {
+        expect(next).toBeTruthy();
+        f.advance(FAST_RULES.roundEndMs);
+        expect(phase().artId).toBe(next);
+      }
+    }
+  });
+
   it("再戦しても全種類を使い切るまで同じ絵は出ず、周回の境目も試合内では重複しない", () => {
     const f = fakeIO();
     const g = new Game("ABCD", { ...f.io, rng: () => 0 }, FAST_RULES);

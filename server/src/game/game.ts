@@ -6,7 +6,7 @@ import { cleanAvatar, type Avatar } from "../../../shared/src/avatar";
 // 加筆の場所(升目)と線は、公開まで見つける人に送らない。
 import type { ClientMsg, FinaleResult, JudgeResult, Phase, PlayerInfo, RoundAnswer, RoundInfo, ServerMsg, Stroke } from "../../../shared/src/protocol";
 import { DEFAULT_SETTINGS, SETTING_CHOICES, STAMPS, STAMP_INTERVAL_MS, type GameSettings } from "../../../shared/src/protocol";
-import { pickArt } from "../../../shared/src/art";
+import { findArt, pickArt } from "../../../shared/src/art";
 import { awardsFor, emptyStats } from "./awards";
 import { cpuFind, cpuStrokes } from "./cpu";
 import { countByCycle, hitCycle, newGrid, paintStroke, validStroke, type Grid } from "./paint";
@@ -311,8 +311,7 @@ export class Game {
     this.startRound(0);
   }
 
-  private startRound(index: number) {
-    const art = pickArt(this.io.rng, this.usedArt, this.matchArt);
+  private startRound(index: number, art = pickArt(this.io.rng, this.usedArt, this.matchArt)) {
     this.matchArt.add(art.id);
     const grid = newGrid();
     this.round = {
@@ -440,6 +439,8 @@ export class Game {
       cycles: r.cyclePoints.map((points, c) => ({ points, found: r.found.has(c) })),
       deltas: this.players.map((p) => ({ playerId: p.id, delta: p.score - (r.scoresAtStart.get(p.id) ?? 0) })),
     };
+    const next = r.info.round + 1 < r.info.rounds ? pickArt(this.io.rng, this.usedArt, this.matchArt) : undefined;
+    r.info.nextArtId = next?.id;
     this.setStep("roundEnd", this.rules.roundEndMs, () => this.afterAnswer());
     for (const id of this.audience()) this.io.send(id, { t: "answer", answer: this.lastAnswer });
   }
@@ -448,7 +449,7 @@ export class Game {
     this.cancelTimer?.();
     this.cancelTimer = null;
     const { round, rounds } = this.round!.info;
-    if (round + 1 < rounds) this.startRound(round + 1);
+    if (round + 1 < rounds) this.startRound(round + 1, findArt(this.round!.info.nextArtId!));
     else this.finish();
   }
 

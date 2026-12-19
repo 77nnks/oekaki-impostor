@@ -11,6 +11,7 @@ export async function run() {
     await p.goto(`${URL}?fast=1`);
     await p.fill(".name", "ひとり");
     await p.click(".to-solo");
+    if (await p.isVisible(".practice .dismiss")) await p.click(".practice .dismiss");
     await p.waitForSelector(".lobby .solo-lobby");
     check((await p.$$(".player")).length === 2, "自分とCPUが待合室にいる");
     check((await p.$$("select.setting[data-k=cpuLevel] option")).length === 3, "1人モードではCPUの強さを選べる");

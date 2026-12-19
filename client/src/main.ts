@@ -4,7 +4,8 @@
 import "./style.css";
 import { challenge } from "./challenge";
 import { bond, level } from "./bond";
-import { ART } from "../../shared/src/art";
+import { loadArt } from "./paint";
+import { ART, findArt } from "../../shared/src/art";
 import type { ClientMsg, FinaleResult, GameSettings, ServerMsg } from "../../shared/src/protocol";
 import { DEFAULT_SETTINGS, SETTING_CHOICES } from "../../shared/src/protocol";
 import { APP_BUILD, IS_APP, Connection, createRoom, forgetLastRoom, getServerUrl, inviteUrl, lastRoom, prepareRejoin, setServerUrl } from "./net";
@@ -152,7 +153,10 @@ function bindTitle() {
     localStorage.setItem(NAME_KEY, myName());
     enterSolo(myName());
   };
-  ui.querySelector(".to-solo")?.addEventListener("click", playSolo);
+  ui.querySelector(".to-solo")?.addEventListener("click", () => {
+    if (localStorage.getItem("oi.tutorial") || localStorage.getItem("oi.soloArt")) return playSolo();
+    openPractice(playSolo, true);
+  });
   ui.querySelector(".open-practice")?.addEventListener("click", () => openPractice(playSolo));
   ui.querySelector(".open-records")?.addEventListener("click", () => openRecords());
   ui.querySelector(".join-invite")?.addEventListener("click", () => {
@@ -287,7 +291,7 @@ function showConnStatus(st: "connecting" | "open" | "closed" | "lost") {
     document.body.appendChild(bar);
   }
   bar.textContent = "回線が切れました。つなぎ直しています…";
-  bar.hidden = st !== "closed";
+  bar.hidden = st !== "closed" && !(st === "connecting" && state.playerId);
 }
 
 function leaveRoom(opts: { keepRejoin?: boolean } = {}) {
@@ -337,6 +341,8 @@ function onMessage(msg: ServerMsg) {
       if (msg.phase.kind !== "lobby") document.querySelector<HTMLDialogElement>(".copy-invite[open]")?.close();
       if (msg.phase.kind === "playing") {
         document.querySelector<HTMLDialogElement>(".atelier[open]")?.close();
+        const next = msg.phase.nextArtId && findArt(msg.phase.nextArtId);
+        if (next) void loadArt(next.id, next.palette, true);
         state.played = msg.players.some((p) => p.id === state.playerId);
       } else {
         document.querySelector<HTMLDialogElement>(".exit-game[open]")?.close();
@@ -456,7 +462,7 @@ function winnerHtml(): string {
 
 function roomHtml(): string {
   const room = state.room;
-  if (!room) return `<div class="room waiting"><p>部屋につないでいます…</p><button class="leave">タイトルへ</button></div>`;
+  if (!room) return `<div class="room waiting"><div class="loading-pet">${portrait(myAvatar(),"focus")}</div><p>部屋につないでいます…</p><button class="leave">タイトルへ</button></div>`;
   const me = room.players.find((p) => p.id === state.playerId);
   const ph = room.phase;
   const solo = state.code === "1人";
@@ -589,8 +595,10 @@ function render(force = false) {
   if (state.screen === "title") {
     clearBook?.();
     clearBook = undefined;
+    const returning = !!shownKey;
     shownKey = "";
     ui.innerHTML = titleHtml();
+    if (returning) ui.firstElementChild?.classList.add("arriving");
     bindTitle();
     afterRender();
     return;
@@ -600,9 +608,11 @@ function render(force = false) {
   if (!force && key === shownKey && ph?.kind === "playing") return renderSoft();
   if (ph?.kind === "playing" && key !== shownKey) enterStep(ph);
   if (ph?.kind !== "playing") resetPlay();
+  const changed = key !== shownKey;
   const keepPage = shownKey === key && !!ui.querySelector(".second-page");
   shownKey = key;
   ui.innerHTML = roomHtml();
+  if (changed) ui.firstElementChild?.classList.add("arriving");
   const book = ui.querySelector<HTMLElement>(".room.lobby, .room.finale");
   clearBook?.();
   clearBook = book ? bookTabs(book, keepPage) : undefined;

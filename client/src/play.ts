@@ -252,6 +252,7 @@ export function playHtml(room: Room, myId: string | null, secs: number): string 
   const avatar = room.players.find(p=>p.id===myId)?.avatar;
   const compact = ph.step === "draw" || ph.step === "memorize" || play.solo;
   const stage = `<div class="stage">
+      ${amDrawer || ph.step !== "draw" ? `<div class="loading-pet art-loading" role="status">${portrait(myAvatar(),"focus")}絵を準備中…</div>` : ""}
       <div class="viewport">
       <canvas class="art" width="${ART_WIDTH}" height="${ART_HEIGHT}"></canvas>
       <canvas class="ink" width="${ART_WIDTH}" height="${ART_HEIGHT}"></canvas>
@@ -431,7 +432,10 @@ function judgeOverlay(room: Room, myId: string | null, amDrawer: boolean): strin
     })
     .join("");
   const perfect = j.cyclePoints>0 && j.finds.length && j.finds.every(f=>!f.hit);
-  return `<div class="judge-card${perfect?" perfect":""}"><h2 class="judge-title">${title}</h2><p>${esc(detail)}</p><ul>${others}</ul></div>`;
+  const success = amDrawer && j.drawerGain > 0 && !j.forfeitedCycles.length;
+  const confetti = success ? `<div class="burst" aria-hidden="true">${Array.from({length:24}, (_,i) =>
+    `<i style="--angle:${i*15}deg;--delay:${i%4*45}ms;--color:${["#ef685e","#39bfab","#ffcf37","#a880ef","#fff"][i%5]}"></i>`).join("")}</div>` : "";
+  return `${confetti}<div class="judge-card${perfect?" perfect":""}"><h2 class="judge-title">${title}</h2><p>${esc(detail)}</p><ul>${others}</ul></div>`;
 }
 
 /** 部分だけの書き換え(段階が同じ間) */
@@ -518,6 +522,7 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
     if (!showArt) return;
     void loadArt(ph.artId, ph.palette).then((img) => {
       if (signal.aborted || !artCanvas.isConnected) return;
+      root.querySelector(".art-loading")?.remove();
       ag.drawImage(img, 0, 0, ART_WIDTH, ART_HEIGHT);
       if (ph.step === "roundEnd" && play.answer) {
         return bindReplay(root, ag, img, play.answer, drawMarks, signal, focus);

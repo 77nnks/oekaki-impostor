@@ -13,7 +13,7 @@ import type { Avatar } from "./avatar";
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 12;
+export const PROTOCOL_VERSION = 13;
 
 /** 最新版のアプリを置いている場所(版が古いときに案内する) */
 export const RELEASES_URL = "https://github.com/77nnks/oekaki-impostor/releases/latest";
@@ -81,6 +81,7 @@ export interface RoundInfo {
   rounds: number;
   drawerId: string;
   artId: string;
+  nextArtId?: string; // 答え合わせ中の先読み用
   palette: string[];
   step: Step;
   cycle: number; // 何回目の加筆か(0 から)

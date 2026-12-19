@@ -446,3 +446,32 @@
   .challenge-controls select { font-size:12px; }
   .challenge-controls .advance { padding-inline:9px; }
 }
+
+.loading-pet { display:grid; justify-items:center; font-weight:bold; color:#693810; }
+.loading-pet .portrait { width:clamp(52px,10vmin,104px); }
+.art-loading { position:absolute; inset:0; z-index:4; align-content:center; background:#fff3d8; }
+.burst { display:none; }
+@media (prefers-reduced-motion:no-preference) {
+  .loading-pet .portrait { animation:pet-wait .55s ease-in-out alternate infinite; }
+  button:active:not(:disabled) { scale:.94; }
+  button:not(:active):not(:disabled) { transition:scale .27s cubic-bezier(.15,2,.5,1); }
+  .arriving, dialog.panel[open] { animation:enter-screen .2s ease-out; }
+  .burst { display:block; position:absolute; inset:0; pointer-events:none; overflow:hidden; z-index:4; background:repeating-conic-gradient(#ffdf641f 0deg 3deg,transparent 4deg 14deg); animation:ray-fade 1s forwards; }
+  .burst i { position:absolute; top:50%; left:50%; width:8px; height:14px; background:var(--color); animation:paper-flight .92s var(--delay) both ease-out; }
+}
+.still .burst { display:none; }
+.still button:active:not(:disabled) { scale:1; }
+@keyframes pet-wait { to { translate:0 -10%; rotate:5deg; } }
+@keyframes enter-screen { from { opacity:.3; translate:0 6px; } }
+@keyframes ray-fade { 70% { opacity:1; } to { opacity:0; } }
+@keyframes paper-flight {
+  from { opacity:0; transform:rotate(var(--angle)) translateY(-7vmin); }
+  20% { opacity:1; }
+  to { transform:rotate(var(--angle)) translateY(-47vmin) rotate(310deg); }
+}
+@media (min-height:501px) and (max-height:740px) {
+  .panel.practice canvas { width:min(100%,calc((100dvh - 390px)*1.5)); margin-inline:auto; }
+}
+/* 短い公開時間でもタップ座標が動かないようにする */
+@media (prefers-reduced-motion:no-preference) { .playing.arriving { animation-name:play-fade; animation-duration:.12s; } }
+@keyframes play-fade { from { opacity:.65; } }
