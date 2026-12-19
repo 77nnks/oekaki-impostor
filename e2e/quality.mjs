@@ -36,6 +36,13 @@ export async function run() {
     check(await p.evaluate(()=>localStorage.getItem("oi.tutorial")==="done"),"初回練習を完了");
     await p.click(".practice .next");
     await sizes(".lobby");
+    await p.click(".stage-pick");
+    await p.selectOption(".stage-picker .world","5");
+    await p.selectOption(".stage-picker .difficulty","3");
+    await sizes(".stage-picker");
+    await p.click(".apply-stage");
+    await p.waitForFunction(() => document.querySelector(".stage-pick")?.textContent.includes("暮らしと工房・むずかしい"));
+    await sizes(".lobby");
     await p.goto(URL);
     await p.click(".to-solo");
     await p.waitForSelector(".lobby");

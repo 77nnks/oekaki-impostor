@@ -5,9 +5,9 @@ import "./style.css";
 import { challenge } from "./challenge";
 import { bond, level } from "./bond";
 import { loadArt } from "./paint";
-import { ART, findArt } from "../../shared/src/art";
+import { ART, findArt, stagePool } from "../../shared/src/art";
 import type { ClientMsg, FinaleResult, GameSettings, ServerMsg } from "../../shared/src/protocol";
-import { DEFAULT_SETTINGS, SETTING_CHOICES } from "../../shared/src/protocol";
+import { DEFAULT_SETTINGS, SETTING_CHOICES, WORLDS, DIFFICULTIES } from "../../shared/src/protocol";
 import { APP_BUILD, IS_APP, Connection, createRoom, forgetLastRoom, getServerUrl, inviteUrl, lastRoom, prepareRejoin, setServerUrl } from "./net";
 import { clearGallery, galleryButton, openGallery, rememberAnswer } from "./gallery";
 import { setupLayout } from "./layout";
@@ -328,6 +328,7 @@ function onMessage(msg: ServerMsg) {
       return;
     case "room":
       if (state.room?.phase.kind !== msg.phase.kind) {
+        document.querySelector<HTMLDialogElement>(".stage-picker[open]")?.close();
         document.querySelector<HTMLDialogElement>(".preferences[open]")?.close();
         document.querySelector(".stamp-layer")?.remove();
       }
@@ -399,7 +400,8 @@ function playersHtml(room: Room): string {
   }`;
 }
 
-const SETTING_LABELS: { [K in keyof GameSettings]: [string, string] } = {
+type RuleKey = Exclude<keyof GameSettings, "world" | "difficulty">;
+const SETTING_LABELS: { [K in RuleKey]: [string, string] } = {
   memorizeSec: ["覚える時間", "秒"],
   drawSec: ["加筆の時間", "秒"],
   revealSec: ["公開の時間", "秒"],
@@ -410,7 +412,7 @@ const SETTING_LABELS: { [K in keyof GameSettings]: [string, string] } = {
 const CPU_LEVEL_NAMES = ["かんたん", "ふつう", "むずかしい"];
 
 /** 選択肢の見せ方(CPUの強さだけは名前で出す) */
-function settingText(k: keyof GameSettings, v: number): string {
+function settingText(k: RuleKey, v: number): string {
   if ((k === "drawSec" || k === "revealSec") && v >= 60) {
     return Math.floor(v / 60) + "分" + (v % 60 ? (v % 60) + "秒" : "");
   }
@@ -431,7 +433,7 @@ const presets = [
 function settingsHtml(room: Room, isHost: boolean): string {
   const s = room.settings;
   // CPUの強さは、CPUがいる部屋(1人モード)だけに出す
-  const keys = (Object.keys(SETTING_LABELS) as (keyof GameSettings)[]).filter((k) => k !== "cpuLevel" || state.code === "1人");
+  const keys = (Object.keys(SETTING_LABELS) as RuleKey[]).filter((k) => k !== "cpuLevel" || state.code === "1人");
   const rows = keys
     .map((k) => {
       const [label] = SETTING_LABELS[k];
@@ -448,7 +450,8 @@ function settingsHtml(room: Room, isHost: boolean): string {
   const duration = room.players.length < 2 ? "2人以上で開始できます" :
     `${room.players.length}人で1試合 ・ ${s.quick ? "最長" : "約"}${Math.floor(room.matchSeconds / 60)}分${room.matchSeconds % 60}秒`;
   return `<div class="settings">
-    <h4>ルール ・ ${presets[active]?.label ?? "カスタム"}</h4>
+    <h4 class="stage-heading"><span>${presets[active]?.label ?? "カスタム"}</span>
+      <button class="stage-pick" title="ステージ設定" ${isHost ? "" : "disabled"}>${WORLDS[s.world]}・${DIFFICULTIES[s.difficulty]}${isHost ? " ▾" : ""}</button></h4>
     ${isHost ? `<div class="presets">${buttons}</div>` : ""}
     ${rows}
     ${s.quick ? '<p class="sub">描き終わったら公開でき、全員の指摘・見送りで判定に進みます。</p>' : ""}
@@ -554,7 +557,34 @@ async function copyInvite(btn: HTMLButtonElement, value: string, done: string) {
   }
 }
 
+function chooseStage(s: GameSettings) {
+  const options = (names: readonly string[], value: number) => names.map((name, i) =>
+    `<option value="${i}" ${i === value ? "selected" : ""}>${name}</option>`).join("");
+  const dialog = panel("stage-picker", "ステージ設定", `
+    <label>ワールド<select class="world">${options(WORLDS, s.world)}</select></label>
+    <label>絵の難易度<select class="difficulty">${options(DIFFICULTIES, s.difficulty)}</select></label>
+    <p role="status"></p><button class="primary apply-stage">決定</button>`);
+  const world = dialog.querySelector<HTMLSelectElement>(".world")!;
+  const difficulty = dialog.querySelector<HTMLSelectElement>(".difficulty")!;
+  const apply = dialog.querySelector<HTMLButtonElement>(".apply-stage")!;
+  function update() {
+    const pool = stagePool(Number(world.value), Number(difficulty.value));
+    const hint = ["すべての難易度", "余白が多く覚えやすい絵", "ほどよい描き込みの絵", "細かい模様や小物が多い絵"][Number(difficulty.value)];
+    dialog.querySelector("p")!.textContent = `${hint} ・ ${pool.length}枚`;
+    apply.disabled = !pool.length;
+  }
+  dialog.onchange = update;
+  update();
+  apply.onclick = () => {
+    state.conn?.send({ t: "settings", settings: { world: Number(world.value), difficulty: Number(difficulty.value) } });
+    dialog.close();
+  };
+}
+
 function bindRoom() {
+  ui.querySelector(".stage-pick:not(:disabled)")?.addEventListener("click", () => {
+    if (state.room) chooseStage(state.room.settings);
+  });
   ui.querySelector(".leave-game")?.addEventListener("click", confirmExit);
   ui.querySelector(".open-records")?.addEventListener("click", () => openRecords(state.code === "1人" ? "solo" : "online"));
   ui.querySelector(".start")?.addEventListener("click", () => state.conn?.send({ t: "start" }));

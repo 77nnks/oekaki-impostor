@@ -36,6 +36,12 @@ export async function run() {
     await B.waitForFunction(() => document.querySelector(".settings").textContent.includes("時間まで待つ"));
     await A.selectOption('[data-k="quick"]', "1");
     await B.waitForFunction(() => document.querySelector(".settings").textContent.includes("完了したら進む"));
+    await A.click(".stage-pick");
+    await A.selectOption(".stage-picker .world", "5");
+    await A.selectOption(".stage-picker .difficulty", "2");
+    await A.click(".apply-stage");
+    await B.waitForFunction(() => document.querySelector(".stage-pick")?.textContent.includes("暮らしと工房・ふつう"));
+    check(await B.isDisabled(".stage-pick"), "部屋主だけがステージを変更でき、参加者にも条件が見える");
     await B.click(".open-atelier");
     await B.click('[data-item="bunny"]');
     await B.click(".apply-look");

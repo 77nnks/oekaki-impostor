@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ART, PALETTE_SIZE, artKey, parseArtPath, validateArtEntry, validateManifest } from "../../shared/src/art";
+import { stagePool, pickArt, ART, PALETTE_SIZE, artKey, parseArtPath, validateArtEntry, validateManifest } from "../../shared/src/art";
 
 const ok = {
   id: "a1b2c3d4",
@@ -11,6 +11,16 @@ const ok = {
 describe("お題の絵の目録", () => {
   it("リポジトリの目録はすべて正しい形", () => {
     expect(validateManifest(ART)).toEqual([]);
+  });
+  it("全18通りで4人分の絵があり、絞り込みの周回で別ワールドの履歴を消さない", () => {
+    for (let w = 1; w <= 6; w++) for (let d = 1; d <= 3; d++) {
+      const pool = stagePool(w, d);
+      expect(pool.length).toBeGreaterThanOrEqual(4);
+      const used = new Set(ART.map(a => a.id));
+      pickArt(() => 0, used, new Set(), pool);
+      expect(used.size).toBe(ART.length - pool.length + 1);
+    }
+    expect(ART.every(a => a.world && a.difficulty)).toBe(true);
   });
   it("正しい1件は通す", () => {
     expect(validateArtEntry(ok)).toBeNull();

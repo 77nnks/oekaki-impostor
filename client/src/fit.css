@@ -476,3 +476,11 @@
 /* 短い公開時間でもタップ座標が動かないようにする */
 @media (prefers-reduced-motion:no-preference) { .playing.arriving { animation-name:play-fade; animation-duration:.12s; } }
 @keyframes play-fade { from { opacity:.65; } }
+.lobby .settings .stage-heading { display:flex; align-items:center; justify-content:space-between; gap:4px; font-size:clamp(12px,1.3vw,16px); }
+.lobby .settings .stage-heading span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.lobby .settings .stage-heading .stage-pick { flex:none; font-size:clamp(12px,1.1vw,15px); min-height:26px; padding:3px 8px; color:#563217; background:#ffebae; }
+.stage-heading .stage-pick:disabled { opacity:1; }
+.panel.stage-picker { width:min(94vw,420px); text-align:center; }
+.stage-picker label { display:flex; align-items:center; justify-content:space-between; margin:10px 0; font-weight:bold; }
+.stage-picker select { font:inherit; color:inherit; background:#fff6dd; padding:5px; border-radius:8px; min-width:52%; }
+.stage-picker p { font-size:.86rem; margin:10px 0; }

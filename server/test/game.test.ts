@@ -93,8 +93,8 @@ describe("部屋の進行", () => {
       const m = f.last(pid, "room");
       return m?.t === "room" ? m.settings : null;
     };
-    expect(settings(b)).toEqual({ memorizeSec: 15, drawSec: 20, revealSec: 15, cycles: 5, quick: 1, cpuLevel: 1 });
-    const want = { memorizeSec: 30, drawSec: 45, revealSec: 20, cycles: 3, quick: 0, cpuLevel: 1 };
+    expect(settings(b)).toEqual({ world: 0, difficulty: 0, memorizeSec: 15, drawSec: 20, revealSec: 15, cycles: 5, quick: 1, cpuLevel: 1 });
+    const want = { world: 0, difficulty: 0, memorizeSec: 30, drawSec: 45, revealSec: 20, cycles: 3, quick: 0, cpuLevel: 1 };
     g.handle(b, { t: "settings", settings: want });
     expect(settings(b)?.drawSec).toBe(20);
     g.handle(a, { t: "settings", settings: { ...want, drawSec: 7 } });
@@ -685,6 +685,31 @@ describe("進行設定と再戦", () => {
         f.advance(FAST_RULES.roundEndMs);
         expect(phase().artId).toBe(next);
       }
+    }
+  });
+
+  it("部屋主の指定したワールドと難易度を先読みと再戦にも適用する", () => {
+    const f = fakeIO();
+    const g = new Game("ABCD", f.io, FAST_RULES);
+    const host = g.join("あ") as string;
+    const guest = g.join("い") as string;
+    g.join("う"); g.join("え");
+    g.handle(host, { t: "settings", settings: { world: 4, difficulty: 1 } });
+    g.handle(guest, { t: "settings", settings: { world: 1 } });
+    g.handle(host, { t: "settings", settings: { difficulty: 99 } });
+    for (let game = 0; game < 3; game++) {
+      g.handle(host, { t: "start" });
+      const ids = new Set<string>();
+      for (let i = 0; i < 4; i++) {
+        const m = f.last(guest, "room");
+        if (m?.t !== "room" || m.phase.kind !== "playing") throw new Error("未開始");
+        const id = m.phase.artId;
+        expect(ART.find(a => a.id === id)).toMatchObject({ world: 4, difficulty: 1 });
+        ids.add(id);
+        f.advance(ROUND_MS(FAST_RULES));
+      }
+      expect(ids.size).toBe(4);
+      g.handle(host, { t: "rematch" });
     }
   });
 

@@ -6,7 +6,7 @@ import { cleanAvatar, type Avatar } from "../../../shared/src/avatar";
 // 加筆の場所(升目)と線は、公開まで見つける人に送らない。
 import type { ClientMsg, FinaleResult, JudgeResult, Phase, PlayerInfo, RoundAnswer, RoundInfo, ServerMsg, Stroke } from "../../../shared/src/protocol";
 import { DEFAULT_SETTINGS, SETTING_CHOICES, STAMPS, STAMP_INTERVAL_MS, type GameSettings } from "../../../shared/src/protocol";
-import { ART_WIDTH, ART_HEIGHT, findArt, pickArt } from "../../../shared/src/art";
+import { ART_WIDTH, ART_HEIGHT, findArt, pickArt, stagePool } from "../../../shared/src/art";
 import { awardsFor, emptyStats } from "./awards";
 import { cpuFind, cpuStrokes } from "./cpu";
 import { background, Ink, regions, type Region } from "./scoring";
@@ -113,6 +113,8 @@ export class Game {
   private order: string[] = []; // 描く人の順番
   /** 観戦中の人(始まった部屋に入った人。待合室に戻ると空きがあれば参加者になる) */
   private watchers: { id: string; name: string; connected: boolean; avatar: Avatar }[] = [];
+  private world = 0;
+  private difficulty = 0;
   private matchArt = new Set<string>();
 
   constructor(
@@ -248,6 +250,9 @@ export class Game {
             if (!SETTING_CHOICES[k].includes(v as number)) return;
             s[k] = v as number;
           }
+          if (!stagePool(s.world, s.difficulty).length && (s.world || s.difficulty)) return;
+          this.world = s.world;
+          this.difficulty = s.difficulty;
           this.rules = { ...this.rules, memorizeMs: s.memorizeSec * 1000, drawMs: s.drawSec * 1000, revealMs: s.revealSec * 1000, cycles: s.cycles, quick: s.quick, cpuLevel: s.cpuLevel };
           this.broadcastRoom();
         }
@@ -326,7 +331,11 @@ export class Game {
     this.startRound(0);
   }
 
-  private startRound(index: number, art = pickArt(this.io.rng, this.usedArt, this.matchArt)) {
+  private pickStage() {
+    return pickArt(this.io.rng, this.usedArt, this.matchArt, stagePool(this.world, this.difficulty));
+  }
+
+  private startRound(index: number, art = this.pickStage()) {
     this.matchArt.add(art.id);
     const grid = newGrid();
     this.round = {
@@ -476,7 +485,7 @@ export class Game {
       foundRegions: [...r.found],
       deltas: this.players.map((p) => ({ playerId: p.id, delta: p.score - (r.scoresAtStart.get(p.id) ?? 0) })),
     };
-    const next = r.info.round + 1 < r.info.rounds ? pickArt(this.io.rng, this.usedArt, this.matchArt) : undefined;
+    const next = r.info.round + 1 < r.info.rounds ? this.pickStage() : undefined;
     r.info.nextArtId = next?.id;
     this.setStep("roundEnd", this.rules.roundEndMs, () => this.afterAnswer());
     for (const id of this.audience()) this.io.send(id, { t: "answer", answer: this.lastAnswer });
@@ -604,7 +613,7 @@ export class Game {
 
   private settings(): GameSettings {
     const r = this.rules;
-    return { memorizeSec: r.memorizeMs / 1000, drawSec: r.drawMs / 1000, revealSec: r.revealMs / 1000, cycles: r.cycles, quick: r.quick, cpuLevel: r.cpuLevel };
+    return { world: this.world, difficulty: this.difficulty, memorizeSec: r.memorizeMs / 1000, drawSec: r.drawMs / 1000, revealSec: r.revealMs / 1000, cycles: r.cycles, quick: r.quick, cpuLevel: r.cpuLevel };
   }
 
   private roomMsg(): ServerMsg {

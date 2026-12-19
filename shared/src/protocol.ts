@@ -13,7 +13,7 @@ import type { Avatar } from "./avatar";
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 16;
+export const PROTOCOL_VERSION = 17;
 
 /** 最新版のアプリを置いている場所(版が古いときに案内する) */
 export const RELEASES_URL = "https://github.com/77nnks/oekaki-impostor/releases/latest";
@@ -55,7 +55,12 @@ export interface Stroke {
 }
 
 /** 部屋主が待合室で選ぶ時間と回数(秒) */
+export const WORLDS = ["全世界", "森と動物", "海と水辺", "和の風景", "空想と宇宙", "暮らしと工房", "街と旅"] as const;
+export const DIFFICULTIES = ["おまかせ", "やさしい", "ふつう", "むずかしい"] as const;
+
 export interface GameSettings {
+  world: number;
+  difficulty: number;
   memorizeSec: number; // 元の絵を覚える時間
   drawSec: number; // 1回の加筆の時間
   revealSec: number; // 1回の公開の時間
@@ -65,6 +70,8 @@ export interface GameSettings {
 }
 const turnSeconds = Array.from({ length: 60 }, (_, i) => (i + 1) * 5);
 export const SETTING_CHOICES: { readonly [K in keyof GameSettings]: readonly number[] } = {
+  world: WORLDS.map((_, i) => i),
+  difficulty: DIFFICULTIES.map((_, i) => i),
   memorizeSec: [10, 15, 20, 30],
   drawSec: turnSeconds,
   revealSec: turnSeconds,
@@ -72,7 +79,7 @@ export const SETTING_CHOICES: { readonly [K in keyof GameSettings]: readonly num
   quick: [0, 1],
   cpuLevel: [0, 1, 2],
 };
-export const DEFAULT_SETTINGS: GameSettings = { memorizeSec: 15, drawSec: 20, revealSec: 15, cycles: 5, quick: 1, cpuLevel: 1 };
+export const DEFAULT_SETTINGS: GameSettings = { world: 0, difficulty: 0, memorizeSec: 15, drawSec: 20, revealSec: 15, cycles: 5, quick: 1, cpuLevel: 1 };
 
 /** 1ラウンドの中の段階 */
 export type Step = "memorize" | "draw" | "reveal" | "judge" | "roundEnd";

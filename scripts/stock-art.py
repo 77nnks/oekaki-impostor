@@ -38,7 +38,8 @@ def color_map(im):
     # 判定用の4×4升ごとに平均色をRGB565で記録する。
     pixels = im.convert("RGB").resize((60, 40), Image.Resampling.BOX)
     data = bytearray()
-    for r, g, b in pixels.getdata():
+    values = pixels.get_flattened_data() if hasattr(pixels, "get_flattened_data") else pixels.getdata()
+    for r, g, b in values:
         data.extend(((r >> 3) << 11 | (g >> 2) << 5 | (b >> 3)).to_bytes(2, "big"))
     return base64.b64encode(data).decode("ascii")
 
@@ -76,6 +77,8 @@ def palette(im, n=PALETTE_SIZE):
 def main():
     ap = argparse.ArgumentParser(description="お題の絵を目録に加える")
     ap.add_argument("--theme", required=True, help="テーマ名(docs/art-prompts.md の一覧)")
+    ap.add_argument("--world", type=int, choices=range(1, 7), default=6, help="1森 2海 3和 4空想 5暮らし 6街と旅")
+    ap.add_argument("--difficulty", type=int, choices=range(1, 4), default=2, help="1やさしい 2ふつう 3むずかしい")
     ap.add_argument("images", nargs="+")
     args = ap.parse_args()
 
@@ -86,14 +89,21 @@ def main():
     today = datetime.date.today().isoformat()
     added = []
     for path in args.images:
-        im = fit(Image.open(path))
+        with Image.open(path) as source:
+            if source.width < W or source.height < H:
+                print(f"注意: {path} は拡大されます。{W}×{H} 以上の原画を推奨します。", file=sys.stderr)
+            im = fit(source)
         aid = secrets.token_hex(4)
         while aid in known:
             aid = secrets.token_hex(4)
         known.add(aid)
         out = f"{OUT_DIR}/{aid}.webp"
         im.save(out, quality=86, method=6)
-        entry = {"id": aid, "theme": args.theme, "palette": palette(im), "addedAt": today, "colorMap": color_map(Image.open(out))}
+        with Image.open(out) as saved:
+            entry = {
+                "id": aid, "theme": args.theme, "palette": palette(im), "addedAt": today,
+                "colorMap": color_map(saved), "world": args.world, "difficulty": args.difficulty,
+            }
         entries.append(entry)
         added.append(entry)
         print(f"{path} → {out}  パレット: {' '.join(entry['palette'])}")
