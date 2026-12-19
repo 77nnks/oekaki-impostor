@@ -93,8 +93,8 @@ describe("部屋の進行", () => {
       const m = f.last(pid, "room");
       return m?.t === "room" ? m.settings : null;
     };
-    expect(settings(b)).toEqual({ world: 0, difficulty: 0, memorizeSec: 15, drawSec: 20, revealSec: 15, cycles: 5, quick: 1, cpuLevel: 1 });
-    const want = { world: 0, difficulty: 0, memorizeSec: 30, drawSec: 45, revealSec: 20, cycles: 3, quick: 0, cpuLevel: 1 };
+    expect(settings(b)).toEqual({ world: 0, difficulty: 0, lastBoost: 0, rotateTools: 0, secret: 0, memorizeSec: 15, drawSec: 20, revealSec: 15, cycles: 3, quick: 1, cpuLevel: 1 });
+    const want = { lastBoost: 0, rotateTools: 0, secret: 0, world: 0, difficulty: 0, memorizeSec: 30, drawSec: 45, revealSec: 20, cycles: 3, quick: 0, cpuLevel: 1 };
     g.handle(b, { t: "settings", settings: want });
     expect(settings(b)?.drawSec).toBe(20);
     g.handle(a, { t: "settings", settings: { ...want, drawSec: 7 } });
@@ -597,10 +597,49 @@ describe("観戦", () => {
 });
 
 describe("進行設定と再戦", () => {
+  it("10回まで設定でき、最終回だけお題を描き手に送り、筆制限と倍率を適用する", () => {
+    const f = fakeIO();
+    const g = new Game("ABCD", f.io);
+    const a = g.join("描く") as string, b = g.join("探す") as string;
+    g.handle(a, { t: "settings", settings: { cycles: 10, rotateTools: 1, lastBoost: 1, secret: 1 } });
+    g.handle(a, { t: "settings", settings: { cycles: 11 } });
+    g.handle(a, { t: "start" });
+    f.advance(DEFAULT_RULES.memorizeMs);
+    const stroke = line(100, 200, 1100, 200, paletteOf(f,a)[0]);
+    const first = f.last(a,"drawn");
+    expect(first?.t === "drawn" && first.mission).toBeUndefined();
+    g.handle(a, { t: "stroke", stroke });
+    const base = f.last(a,"drawn");
+    if (base?.t !== "drawn") throw new Error("予定点なし");
+    expect(base.cyclePoints).toBeGreaterThan(0);
+    g.handle(a, { t: "undo" });
+    const turn = DEFAULT_RULES.drawMs + DEFAULT_RULES.revealMs + DEFAULT_RULES.judgeMs;
+    f.advance(turn);
+    g.handle(a, { t: "stroke", stroke });
+    expect(f.last(a,"drawn")).toMatchObject({ totalStrokes: 0 });
+    f.advance(8 * turn);
+    const last = f.last(a,"drawn");
+    if (last?.t !== "drawn") throw new Error("お題なし");
+    expect(last.mission).toBeTruthy();
+    g.resendState(a);
+    expect(f.last(a,"drawn")).toEqual(last);
+    g.resendState(b);
+    expect(f.last(b,"drawn")).toBeUndefined();
+    expect(JSON.stringify(f.last(b,"room"))).not.toContain(last.mission!);
+    g.handle(a, { t: "stroke", stroke });
+    expect(f.last(a,"drawn")).toMatchObject({ cyclePoints: Math.floor(1.5 * base.cyclePoints) });
+    f.advance(DEFAULT_RULES.drawMs);
+    g.handle(b, { t: "tap", x: 500, y: 200 });
+    expect(g.scoreOf(b)).toBe(45);
+    expect(g.scoreOf(a)).toBe(0);
+    f.advance(DEFAULT_RULES.judgeMs);
+    expect(f.last(b,"answer")).toMatchObject({ answer: { mission: last.mission } });
+  });
+
   it("時間制では描き終わりや全員の回答で早送りしない", () => {
     const { f, g, a, b } = twoPlayers({ ...DEFAULT_RULES, quick: 0 });
     const room = f.last(a, "room");
-    expect(room?.t === "room" && room.matchSeconds).toBe(440);
+    expect(room?.t === "room" && room.matchSeconds).toBe(284);
     f.advance(DEFAULT_RULES.memorizeMs);
     g.handle(a, { t: "finishDraw", round: 0, cycle: 0 });
     expect(g.step).toBe("draw");

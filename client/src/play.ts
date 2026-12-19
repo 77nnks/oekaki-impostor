@@ -9,7 +9,7 @@ import { portrait, type Mood } from "./portrait";
 // 段階が変わったときだけ画面を作り直し、それ以外(点数・残り秒・塗った量)は部分だけ書き換える
 // (描いている途中の線や、選んだ色を消さないため)。
 import type { Brush, BrushSize, ClientMsg, JudgeResult, PlayerInfo, RoundAnswer, ServerMsg, Stroke } from "../../shared/src/protocol";
-import { BRUSHES, STAMPS, STAMP_INTERVAL_MS } from "../../shared/src/protocol";
+import { cycleBrushes, STAMPS, STAMP_INTERVAL_MS } from "../../shared/src/protocol";
 import { ART_HEIGHT, ART_WIDTH } from "../../shared/src/art";
 import { drawEraserTrail, drawStroke, drawStrokes, loadArt } from "./paint";
 import { bindReplay, replayControls } from "./replay";
@@ -31,6 +31,7 @@ export const play = {
   cycleStart: 0,
   /** 前の回までの、各回の始まりの位置(消しゴムを回ごとに効かせるため) */
   starts: [] as number[],
+  mission: "",
   bonus: 0,
   cyclePoints: 0,
   /** 線をまとめて受け取った直後(再接続など)。次の drawn で「この回の線」の境目を合わせる */
@@ -132,6 +133,7 @@ export function enterStep(ph: Playing) {
   }
   if (ph.step === "draw") {
     play.cycleStart = play.strokes.length;
+    play.mission = "";
     play.bonus = 0;
     play.cyclePoints = 0;
     play.syncCycleStart = false;
@@ -163,6 +165,7 @@ export function onPlayMsg(msg: ServerMsg): boolean {
       play.syncCycleStart = true;
       return true;
     case "drawn":
+      play.mission = msg.mission ?? "";
       play.bonus = msg.bonus;
       play.cyclePoints = msg.cyclePoints;
       if (play.syncCycleStart) {
@@ -231,7 +234,7 @@ function cyclesBar(ph: Playing): string {
   return Array.from({ length: ph.cycles }, (_, i) => {
     const cls = i < ph.cycle || (i === ph.cycle && (ph.step === "judge" || ph.step === "roundEnd")) ? "done" : i === ph.cycle && ph.step !== "memorize" ? "now" : "";
     const label = i < ph.cycle ? `公開${i + 1} 済み` : i === ph.cycle && ph.step === "draw" ? `加筆中 → 公開${i + 1}` : `公開${i + 1}`;
-    return `<div class="cyc ${cls}">${label}</div>`;
+    return `<div class="cyc ${cls}" title="${label}">${ph.cycles > 5 ? i + 1 : label}</div>`;
   }).join("");
 }
 
@@ -240,16 +243,17 @@ export function playHtml(room: Room, myId: string | null, secs: number): string 
   const drawer = room.players.find((p) => p.id === ph.drawerId);
   const amDrawer = ph.drawerId === myId;
   const watcher = watching(room, myId);
+  const boost = room.settings.lastBoost && ph.cycle + 1 === ph.cycles && ph.step !== "memorize" && ph.step !== "roundEnd";
   const role = amDrawer
-    ? `<span class="role draw">あなたは描く番</span>`
+    ? `<span class="role draw">${ph.step === "draw" && play.mission ? "秘密：" + esc(play.mission) : "あなたは描く番"}</span>`
     : watcher
       ? `<span class="role watch">観戦中</span>`
       : `<span class="role find">あなたは見つける番</span>`;
   const dark = !amDrawer && ph.step !== "memorize" && ph.step !== "roundEnd";
   const head = `<header class="play-head">
       <span class="logo">お絵描きインポスター</span>
-      <span class="badge">ラウンド ${ph.round + 1} / ${ph.rounds}${ph.step === "memorize" || ph.step === "roundEnd" ? "" : ` ・ 公開 ${ph.cycle + 1} / ${ph.cycles}`}</span>
-      ${ph.step === "roundEnd" ? `<span class="role end">答え合わせ</span>` : role}
+      <span class="badge">${boost ? `最終回 ×1.5 ・ ${ph.cycle + 1}/${ph.cycles}` : `ラウンド ${ph.round + 1} / ${ph.rounds}${ph.step === "memorize" || ph.step === "roundEnd" ? "" : ` ・ 公開 ${ph.cycle + 1} / ${ph.cycles}`}`}</span>
+      ${ph.step === "roundEnd" ? `<span class="role end">${play.answer?.mission ? "お題：" + esc(play.answer.mission) : "答え合わせ"}</span>` : role}
       <span class="grow"></span>
       <div class="members">${chips(room, myId)}</div>
       ${menuButton}<button class="mute help" aria-label="すべての音" aria-pressed="${!isMuted()}" title="すべての音のオン/オフ">${icon(isMuted() ? "silent" : "sound")}</button>
@@ -357,7 +361,7 @@ function side(room: Room, ph: Playing, amDrawer: boolean, drawer: PlayerInfo | u
   if (amDrawer && ph.step === "reveal") return `<p class="acted">みんなが探しています…</p>${actedCard(room, ph)}`;
   if (amDrawer) return drawerSide(room, ph);
   if (ph.step === "reveal") {
-    return `${guideCard(STEP_IMAGES.find, "指摘は1回だけ", `○は置き直しOK。時間切れで自動確定。<br>当たり: +30点 / 発見済み: ±0<br>前の回の加筆を見つけてもOK<br>はずれ: -10点 / 見送り: ±0${memosFor(ph).length ? "<br>黄色の点線 = 自分のメモ" : ""}`)}
+    return `${guideCard(STEP_IMAGES.find, "指摘は1回だけ", `○は置き直しOK。時間切れで自動確定。<br>当たり: +${room.settings.lastBoost && ph.cycle + 1 === ph.cycles ? 45 : 30}点 / 発見済み: ±0<br>前の回の加筆を見つけてもOK<br>はずれ: -10点 / 見送り: ±0${memosFor(ph).length ? "<br>黄色の点線 = 自分のメモ" : ""}`)}
       ${
         play.acted
           ? `<p class="acted">${play.pendingTap ? "指摘しました" : "今回は見送りました"}。結果を待っています</p>`
@@ -374,7 +378,9 @@ function drawerSide(room: Room, ph: Playing): string {
   const colors = ph.palette
     .map((c, i) => `<button class="color${i === play.color ? " on" : ""}" data-i="${i}" style="background:${c}" aria-label="色${i + 1}" aria-pressed="${i === play.color}"></button>`)
     .join("");
-  const brushes = BRUSHES.map((b) => `<button class="brush${b === play.brush ? " on" : ""}" data-b="${b}" aria-pressed="${b === play.brush}">${icon(b)}${BRUSH_NAMES[b]}</button>`).join("");
+  const allowed = cycleBrushes(room.settings.rotateTools, ph.cycle);
+  if (!allowed.includes(play.brush)) play.brush = allowed[0];
+  const brushes = allowed.map((b) => `<button class="brush${b === play.brush ? " on" : ""}" data-b="${b}" aria-pressed="${b === play.brush}">${icon(b)}${BRUSH_NAMES[b]}</button>`).join("");
   const sizes = [0, 1, 2].map((s) => `<button class="size${s === play.size ? " on" : ""}" data-s="${s}" aria-label="${SIZE_NAMES[s]}" aria-pressed="${s === play.size}"><span style="width:${[6, 12, 22][s]}px;height:${[6, 12, 22][s]}px"></span></button>`).join("");
   const canDraw = ph.step === "draw";
   return `<div class="tools${canDraw ? "" : " idle"}">
@@ -411,7 +417,10 @@ function answerSide(room: Room, ph: Playing): string {
   const a = play.answer;
   if (!a) return "";
   const chips = a.cycles
-    .map((c, i) => `<button class="cyc-chip ${c.found ? "found" : c.points ? "safe" : "none"}">公開${i + 1} ${c.found ? (c.kept ? `一部見破られ +${c.kept}` : "見破られ ±0") : c.points ? `ばれず +${c.points}` : "±0"}</button>`)
+    .map((c, i) => {
+      const label = `公開${i + 1} ${c.found ? (c.kept ? `一部見破られ +${c.kept}` : "見破られ ±0") : c.points ? `ばれず +${c.points}` : "±0"}`;
+      return `<button class="cyc-chip ${c.found ? "found" : c.points ? "safe" : "none"}" title="${label}" aria-label="${label}">${a.cycles.length > 5 ? i + 1 : label}</button>`;
+    })
     .join("");
   const rows = [...room.players]
     .sort((x, y) => y.score - x.score)
@@ -421,7 +430,7 @@ function answerSide(room: Room, ph: Playing): string {
     })
     .join("");
   const next = ph.round + 1 < ph.rounds ? room.players[(ph.round + 1) % room.players.length] : null;
-  return `${replayControls()}<div class="cyc-chips">${chips}</div>
+  return `${replayControls()}<div class="cyc-chips${a.cycles.length > 5 ? " many" : ""}">${chips}</div>
     <table class="answer-table"><thead><tr><th>名前</th><th>今回</th><th>合計</th></tr></thead><tbody>${rows}</tbody></table>
     <div class="card next-card">${next ? "次のラウンドに進みます。全員が1回ずつ描いたら試合終了です。" : "これで全員が描きました。まもなく結果発表です。"}</div>
     ${play.solo ? `<button class="skip-answer primary">${next ? "次のラウンドへ" : "結果を見る"}</button>` : ""}`;
@@ -481,6 +490,8 @@ export function updatePlay(root: HTMLElement, room: Room, secs: number) {
   if (counting && secs !== play.lastSecs && secs > 0 && secs <= 3 && play.lastSecs !== -1) sfx.tick();
   if (ph0.kind==="playing" && ph0.step==="reveal" && secs===1 && play.lastSecs!==1) sfx.drum();
   play.lastSecs = secs;
+  const role = root.querySelector(".step-draw .role.draw");
+  if (role && play.mission) role.textContent = "秘密：" + play.mission;
   const bonus = root.querySelector(".bonus");
   if (bonus) bonus.textContent = bonusText();
   const d = root.querySelector(".drawn-points");

@@ -328,6 +328,7 @@ function onMessage(msg: ServerMsg) {
       return;
     case "room":
       if (state.room?.phase.kind !== msg.phase.kind) {
+        document.querySelector<HTMLDialogElement>(".extra-rules[open]")?.close();
         document.querySelector<HTMLDialogElement>(".stage-picker[open]")?.close();
         document.querySelector<HTMLDialogElement>(".preferences[open]")?.close();
         document.querySelector(".stamp-layer")?.remove();
@@ -400,7 +401,7 @@ function playersHtml(room: Room): string {
   }`;
 }
 
-type RuleKey = Exclude<keyof GameSettings, "world" | "difficulty">;
+type RuleKey = Exclude<keyof GameSettings, "world" | "difficulty" | "lastBoost" | "rotateTools" | "secret">;
 const SETTING_LABELS: { [K in RuleKey]: [string, string] } = {
   memorizeSec: ["覚える時間", "秒"],
   drawSec: ["加筆の時間", "秒"],
@@ -450,7 +451,7 @@ function settingsHtml(room: Room, isHost: boolean): string {
   const duration = room.players.length < 2 ? "2人以上で開始できます" :
     `${room.players.length}人で1試合 ・ ${s.quick ? "最長" : "約"}${Math.floor(room.matchSeconds / 60)}分${room.matchSeconds % 60}秒`;
   return `<div class="settings">
-    <h4 class="stage-heading"><span>${presets[active]?.label ?? "カスタム"}</span>
+    <h4 class="stage-heading"><button class="extras-open" title="特殊ルール">特殊ルール${s.lastBoost + s.rotateTools + s.secret || ""}<span class="preset-caption"> ・ ${presets[active]?.label ?? "カスタム"}</span></button>
       <button class="stage-pick" title="ステージ設定" ${isHost ? "" : "disabled"}>${WORLDS[s.world]}・${DIFFICULTIES[s.difficulty]}${isHost ? " ▾" : ""}</button></h4>
     ${isHost ? `<div class="presets">${buttons}</div>` : ""}
     ${rows}
@@ -581,7 +582,29 @@ function chooseStage(s: GameSettings) {
   };
 }
 
+function chooseExtras(s: GameSettings, host: boolean) {
+  const items = [
+    ["lastBoost", "最終回は得点1.5倍", "最後の加筆点と正解点が対象。減点はそのまま。"],
+    ["rotateTools", "毎回ちがう筆", "毎回2種類の筆を用意。消しゴムはいつでも使えます。"],
+    ["secret", "秘密のミッション", "最終回に描く人だけにお題。達成は自由で、答え合わせで公開。CPUは対象外。"],
+  ] as const;
+  const dialog = panel("extra-rules", "特殊ルール", items.map(([key, title, hint]) =>
+    `<label><input type="checkbox" name="${key}" ${s[key] ? "checked" : ""} ${host ? "" : "disabled"}>
+      <span>${title}<small>${hint}</small></span></label>`).join("") +
+    (host ? '<button class="primary apply-extras">決定</button>' : '<small>部屋主が変更できます</small>'));
+  dialog.querySelector(".apply-extras")?.addEventListener("click", () => {
+    const settings = Object.fromEntries(items.map(([key]) =>
+      [key, Number(dialog.querySelector<HTMLInputElement>(`[name="${key}"]`)!.checked)]));
+    state.conn?.send({ t: "settings", settings });
+    dialog.close();
+  });
+}
+
 function bindRoom() {
+  ui.querySelector(".extras-open")?.addEventListener("click", () => {
+    const room = state.room;
+    if (room) chooseExtras(room.settings, room.players.some(p => p.id === state.playerId && p.isHost));
+  });
   ui.querySelector(".stage-pick:not(:disabled)")?.addEventListener("click", () => {
     if (state.room) chooseStage(state.room.settings);
   });

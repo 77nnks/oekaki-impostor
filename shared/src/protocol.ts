@@ -13,7 +13,7 @@ import type { Avatar } from "./avatar";
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 17;
+export const PROTOCOL_VERSION = 18;
 
 /** 最新版のアプリを置いている場所(版が古いときに案内する) */
 export const RELEASES_URL = "https://github.com/77nnks/oekaki-impostor/releases/latest";
@@ -59,6 +59,9 @@ export const WORLDS = ["全世界", "森と動物", "海と水辺", "和の風�
 export const DIFFICULTIES = ["おまかせ", "やさしい", "ふつう", "むずかしい"] as const;
 
 export interface GameSettings {
+  lastBoost: number;
+  rotateTools: number;
+  secret: number;
   world: number;
   difficulty: number;
   memorizeSec: number; // 元の絵を覚える時間
@@ -75,14 +78,23 @@ export const SETTING_CHOICES: { readonly [K in keyof GameSettings]: readonly num
   memorizeSec: [10, 15, 20, 30],
   drawSec: turnSeconds,
   revealSec: turnSeconds,
-  cycles: [3, 4, 5, 6],
+  cycles: Array.from({ length: 10 }, (_, i) => i + 1),
+  lastBoost: [0, 1],
+  rotateTools: [0, 1],
+  secret: [0, 1],
   quick: [0, 1],
   cpuLevel: [0, 1, 2],
 };
-export const DEFAULT_SETTINGS: GameSettings = { world: 0, difficulty: 0, memorizeSec: 15, drawSec: 20, revealSec: 15, cycles: 5, quick: 1, cpuLevel: 1 };
+export const DEFAULT_SETTINGS: GameSettings = { world: 0, difficulty: 0, memorizeSec: 15, drawSec: 20, revealSec: 15, cycles: 3, lastBoost: 0, rotateTools: 0, secret: 0, quick: 1, cpuLevel: 1 };
 
 /** 1ラウンドの中の段階 */
 export type Step = "memorize" | "draw" | "reveal" | "judge" | "roundEnd";
+
+export function cycleBrushes(rotate: number, cycle: number): readonly Brush[] {
+  if (!rotate) return BRUSHES;
+  const n = PAINT_BRUSHES.length;
+  return [PAINT_BRUSHES[cycle % n], PAINT_BRUSHES[(cycle + 1) % n], "eraser"];
+}
 
 export interface RoundInfo {
   round: number; // 0 から
@@ -135,6 +147,7 @@ export interface FinalScore {
 
 /** ラウンドの答え合わせ(ラウンドが終わってから全員に送る) */
 export interface RoundAnswer {
+  mission?: string;
   round: number;
   drawerId: string;
   /** 加筆の線と、何回目の加筆か */
@@ -175,7 +188,7 @@ export type ServerMsg =
   /** cycleStarts[c] は c 回目の加筆が strokes の何本目から始まるか(消しゴムを回ごとに効かせるため) */
   | { t: "strokes"; round: number; strokes: Stroke[]; cycleStarts: number[] }
   /** 描く人だけに: この回の加筆でいま何点分塗ったか */
-  | { t: "drawn"; cyclePoints: number; bonus: number; totalStrokes: number }
+  | { t: "drawn"; mission?: string; cyclePoints: number; bonus: number; totalStrokes: number }
   | { t: "myTap"; tap: { x: number; y: number } | null; acted: boolean } // 再接続時に本人だけへ
   | { t: "judge"; result: JudgeResult }
   | { t: "answer"; answer: RoundAnswer }

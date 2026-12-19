@@ -484,3 +484,14 @@
 .stage-picker label { display:flex; align-items:center; justify-content:space-between; margin:10px 0; font-weight:bold; }
 .stage-picker select { font:inherit; color:inherit; background:#fff6dd; padding:5px; border-radius:8px; min-width:52%; }
 .stage-picker p { font-size:.86rem; margin:10px 0; }
+.lobby .settings .stage-heading .extras-open { min-height:26px; padding:3px 7px; background:#ddf4ee; color:#185c56; font-size:12px; white-space:nowrap; }
+@media(max-width:1150px) { .stage-heading .preset-caption { display:none; } }
+.panel.extra-rules { width:min(94vw,460px); text-align:center; }
+.extra-rules label { display:flex; text-align:left; gap:10px; align-items:center; padding:9px 4px; cursor:pointer; font-weight:bold; }
+.extra-rules input { width:20px; height:20px; flex:none; accent-color:#197c69; }
+.extra-rules small { display:block; font-weight:normal; line-height:1.35; }
+.cyc-chips.many { display:grid; grid-template-columns:repeat(5,1fr); gap:4px; }
+.cyc-chips.many .cyc-chip { min-width:0; min-height:26px; padding:2px; }
+@media(max-height:450px) {
+  .extra-rules label { padding:3px; font-size:.84rem; }
+}

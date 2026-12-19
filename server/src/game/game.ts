@@ -5,7 +5,7 @@ import { cleanAvatar, type Avatar } from "../../../shared/src/avatar";
 // 1ラウンド: 覚える → [加筆 → 公開 → 判定] × cycles → 答え合わせ
 // 加筆の場所(升目)と線は、公開まで見つける人に送らない。
 import type { ClientMsg, FinaleResult, JudgeResult, Phase, PlayerInfo, RoundAnswer, RoundInfo, ServerMsg, Stroke } from "../../../shared/src/protocol";
-import { DEFAULT_SETTINGS, SETTING_CHOICES, STAMPS, STAMP_INTERVAL_MS, type GameSettings } from "../../../shared/src/protocol";
+import { cycleBrushes, DEFAULT_SETTINGS, SETTING_CHOICES, STAMPS, STAMP_INTERVAL_MS, type GameSettings } from "../../../shared/src/protocol";
 import { ART_WIDTH, ART_HEIGHT, findArt, pickArt, stagePool } from "../../../shared/src/art";
 import { awardsFor, emptyStats } from "./awards";
 import { cpuFind, cpuStrokes } from "./cpu";
@@ -89,6 +89,7 @@ interface RoundState {
   strokeCycles: number[]; // strokes と同じ並びで、何回目の加筆か
   cycleStrokeStart: number;
   cyclePoints: number[];
+  mission?: string;
   ink: Ink;
   estimate: ReturnType<typeof regions>;
   ids: Int32Array;
@@ -113,6 +114,7 @@ export class Game {
   private order: string[] = []; // 描く人の順番
   /** 観戦中の人(始まった部屋に入った人。待合室に戻ると空きがあれば参加者になる) */
   private watchers: { id: string; name: string; connected: boolean; avatar: Avatar }[] = [];
+  private extras = { lastBoost: 0, rotateTools: 0, secret: 0 };
   private world = 0;
   private difficulty = 0;
   private matchArt = new Set<string>();
@@ -251,6 +253,7 @@ export class Game {
             s[k] = v as number;
           }
           if (!stagePool(s.world, s.difficulty).length && (s.world || s.difficulty)) return;
+          this.extras = { lastBoost: s.lastBoost, rotateTools: s.rotateTools, secret: s.secret };
           this.world = s.world;
           this.difficulty = s.difficulty;
           this.rules = { ...this.rules, memorizeMs: s.memorizeSec * 1000, drawMs: s.drawSec * 1000, revealMs: s.revealSec * 1000, cycles: s.cycles, quick: s.quick, cpuLevel: s.cpuLevel };
@@ -379,10 +382,18 @@ export class Game {
     r.cleared = undefined;
     r.cycleStrokeStart = r.strokes.length;
     const drawer = this.players.find((p) => p.id === r.info.drawerId);
+    if (this.extras.secret && !drawer?.cpu && r.info.cycle + 1 === r.info.cycles) {
+      const prompts = ["星", "ハート", "バナナ", "きのこ", "おばけ", "王冠", "メガネ", "音符", "UFO", "ちょうちょ"];
+      r.mission = prompts[Math.floor(this.io.rng() * prompts.length)];
+    }
     const ms = this.drawTime(!!drawer?.cpu);
     this.setStep("draw", ms, () => this.startReveal());
-    if (drawer?.cpu) for (const s of cpuStrokes(this.io.rng, r.info.palette, this.rules.cpuLevel)) this.addStroke(r, s);
-    else this.sendDrawn(r);
+    if (drawer?.cpu) {
+      const brushes = cycleBrushes(this.extras.rotateTools, r.info.cycle);
+      for (const s of cpuStrokes(this.io.rng, r.info.palette, this.rules.cpuLevel)) {
+        this.addStroke(r, brushes.includes(s.brush) ? s : { ...s, brush: brushes[0] });
+      }
+    } else this.sendDrawn(r);
   }
 
   private startReveal() {
@@ -425,7 +436,7 @@ export class Game {
         alreadyFound = !hit && hitCycle(r.ids, tap.x, tap.y, this.rules.hitRadiusCells, new Set()) !== null;
         if (!alreadyFound) {
           p.attempts++;
-          delta = hit ? this.rules.findPoints : -this.rules.missPenalty;
+          delta = hit ? this.boost(r, this.rules.findPoints) : -this.rules.missPenalty;
         }
       }
       p.score += delta;
@@ -477,6 +488,7 @@ export class Game {
     const affected = new Set([...r.found].map(id => r.parts.get(id)!.cycle));
     drawer.bestCycle = Math.max(0, ...r.cyclePoints.filter((_, i) => !affected.has(i)));
     this.lastAnswer = {
+      mission: r.mission,
       round: r.info.round,
       drawerId: r.info.drawerId,
       strokes: r.strokes.map((stroke, i) => ({ stroke, cycle: r.strokeCycles[i] })),
@@ -527,6 +539,7 @@ export class Game {
   private addStroke(r: RoundState, stroke: unknown) {
     if (r.strokes.length - r.cycleStrokeStart >= this.rules.maxStrokesPerCycle) return;
     if (!validStroke(stroke, r.info.palette)) return;
+    if (!cycleBrushes(this.extras.rotateTools, r.info.cycle).includes(stroke.brush)) return;
     const s: Stroke = { color: stroke.color, opacity: stroke.opacity, brush: stroke.brush, size: stroke.size, points: [...stroke.points] };
     r.strokes.push(s);
     r.strokeCycles.push(r.info.cycle);
@@ -551,13 +564,24 @@ export class Game {
     this.sendDrawn(r);
   }
 
+  private boost(r: RoundState, points: number) {
+    return this.extras.lastBoost && r.info.cycle + 1 === r.info.cycles ? Math.floor(points * 1.5) : points;
+  }
+
   private recount(r: RoundState) {
     r.estimate = regions(r.grid, r.info.cycle, r.ink, this.rules.cellsPerPoint);
-    r.cyclePoints[r.info.cycle] = r.estimate.points;
+    // 各まとまりの没収額が表示合計と一致するよう、端数を次へ繰り越す。
+    let total = 0;
+    for (const part of r.estimate.parts.values()) {
+      const next = total + part.points;
+      part.points = this.boost(r, next) - this.boost(r, total);
+      total = next;
+    }
+    r.cyclePoints[r.info.cycle] = this.boost(r, total);
   }
 
   private sendDrawn(r: RoundState) {
-    this.io.send(r.info.drawerId, { t: "drawn", bonus: r.estimate.bonus, cyclePoints: r.cyclePoints[r.info.cycle], totalStrokes: r.strokes.length - r.cycleStrokeStart });
+    this.io.send(r.info.drawerId, { t: "drawn", mission: r.mission, bonus: this.boost(r, r.estimate.bonus), cyclePoints: r.cyclePoints[r.info.cycle], totalStrokes: r.strokes.length - r.cycleStrokeStart });
   }
 
   private finish() {
@@ -613,7 +637,7 @@ export class Game {
 
   private settings(): GameSettings {
     const r = this.rules;
-    return { world: this.world, difficulty: this.difficulty, memorizeSec: r.memorizeMs / 1000, drawSec: r.drawMs / 1000, revealSec: r.revealMs / 1000, cycles: r.cycles, quick: r.quick, cpuLevel: r.cpuLevel };
+    return { ...this.extras, world: this.world, difficulty: this.difficulty, memorizeSec: r.memorizeMs / 1000, drawSec: r.drawMs / 1000, revealSec: r.revealMs / 1000, cycles: r.cycles, quick: r.quick, cpuLevel: r.cpuLevel };
   }
 
   private roomMsg(): ServerMsg {
