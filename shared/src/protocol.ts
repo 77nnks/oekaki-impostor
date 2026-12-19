@@ -13,7 +13,7 @@ import type { Avatar } from "./avatar";
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 15;
+export const PROTOCOL_VERSION = 16;
 
 /** 最新版のアプリを置いている場所(版が古いときに案内する) */
 export const RELEASES_URL = "https://github.com/77nnks/oekaki-impostor/releases/latest";
@@ -104,7 +104,7 @@ export interface JudgeResult {
   round: number;
   cycle: number;
   /** 見つける人それぞれの指摘(tap が null なら指摘しなかった) */
-  finds: { playerId: string; tap: { x: number; y: number } | null; hit: boolean; delta: number }[];
+  finds: { playerId: string; tap: { x: number; y: number } | null; hit: boolean; alreadyFound?: boolean; delta: number }[];
   /** 描く人の点の増減(この回の加筆分。前の回の加筆が見破られたらその分を引く) */
   drawerGain: number;
   /** この回の加筆で塗った分の点(見破られて没収した分も含む) */
@@ -135,7 +135,9 @@ export interface RoundAnswer {
   /** 再接続・途中観戦でも指摘位置を再生できるよう、答え合わせでまとめて送る */
   judges: JudgeResult[];
   /** 回ごとの結果 */
-  cycles: { points: number; found: boolean }[];
+  cycles: { points: number; found: boolean; kept: number }[];
+  /** 発見されたまとまりの先頭升 */
+  foundRegions: number[];
   /** このラウンドでの点の増減 */
   deltas: { playerId: string; delta: number }[];
 }
@@ -166,7 +168,7 @@ export type ServerMsg =
   /** cycleStarts[c] は c 回目の加筆が strokes の何本目から始まるか(消しゴムを回ごとに効かせるため) */
   | { t: "strokes"; round: number; strokes: Stroke[]; cycleStarts: number[] }
   /** 描く人だけに: この回の加筆でいま何点分塗ったか */
-  | { t: "drawn"; cyclePoints: number; totalStrokes: number }
+  | { t: "drawn"; cyclePoints: number; bonus: number; totalStrokes: number }
   | { t: "myTap"; tap: { x: number; y: number } | null; acted: boolean } // 再接続時に本人だけへ
   | { t: "judge"; result: JudgeResult }
   | { t: "answer"; answer: RoundAnswer }

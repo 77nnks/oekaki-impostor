@@ -68,7 +68,7 @@ export function bindReplay(
     shownJudge = cycle;
     const judge = judges[cycle];
     marks(judge);
-    const lost = judge.forfeitedCycles.reduce((n, i) => n + cycles[i].points, 0);
+    const lost = judge.cyclePoints - judge.drawerGain;
     label.textContent = `公開${cycle + 1} ・ 加筆 +${judge.cyclePoints}点` +
       (judge.forfeitedCycles.length ? ` ・ 没収 −${lost}点` : "");
     if (autoplay && judge.forfeitedCycles.length) sfx.bad();

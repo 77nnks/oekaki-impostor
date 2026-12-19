@@ -180,6 +180,41 @@ function twoPlayers(rules = DEFAULT_RULES) {
 const line = (x0: number, y0: number, x1: number, y1: number, color = "#000000"): Stroke => ({ color, brush: "pen", size: 1, points: [x0, y0, x1, y1] });
 
 describe("ラウンドの流れ", () => {
+  it("離れた加筆を個別に没収し、同時正解では重複して引かず、既発見の再指摘は±0", () => {
+    const f = fakeIO();
+    const g = new Game("ABCD", f.io, { ...DEFAULT_RULES, quick: 0, cycles: 3 });
+    const a = g.join("描く") as string, b = g.join("い") as string, c = g.join("う") as string;
+    g.handle(a, { t: "start" });
+    f.advance(DEFAULT_RULES.memorizeMs);
+    for (const y of [200, 700]) {
+      g.handle(a, { t: "stroke", stroke: { ...line(100, y, 1400, y, paletteOf(f, a)[0]), size: 2 } });
+    }
+    const estimate = f.last(a, "drawn");
+    if (estimate?.t !== "drawn") throw new Error("予定点がありません");
+    f.advance(DEFAULT_RULES.drawMs);
+    for (const p of [b, c]) g.handle(p, { t: "tap", x: 500, y: 200 });
+    f.advance(DEFAULT_RULES.revealMs);
+    const kept = g.scoreOf(a);
+    expect(kept).toBeGreaterThan(0);
+    expect(kept).toBeLessThan(estimate.cyclePoints);
+    expect(g.scoreOf(b)).toBe(30);
+    expect(g.scoreOf(c)).toBe(30);
+    f.advance(DEFAULT_RULES.judgeMs + DEFAULT_RULES.drawMs);
+    g.handle(b, { t: "tap", x: 500, y: 200 });
+    f.advance(DEFAULT_RULES.revealMs);
+    expect(g.scoreOf(b)).toBe(30);
+    expect(g.scoreOf(a)).toBe(kept);
+    f.advance(DEFAULT_RULES.judgeMs + DEFAULT_RULES.drawMs);
+    g.handle(c, { t: "tap", x: 500, y: 700 });
+    f.advance(DEFAULT_RULES.revealMs + DEFAULT_RULES.judgeMs);
+    expect(g.scoreOf(c)).toBe(60);
+    expect(g.scoreOf(a)).toBe(0);
+    const answer = f.last(a, "answer");
+    if (answer?.t !== "answer") throw new Error("答え合わせがありません");
+    expect(answer.answer.foundRegions).toHaveLength(2);
+    expect(answer.answer.cycles[0].kept).toBe(0);
+  });
+
   it("覚える → 加筆 → 公開 → 判定 をくり返し、全員が1回ずつ描く", () => {
     const { f, g, a, b } = twoPlayers();
     expect(g.step).toBe("memorize");

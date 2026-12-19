@@ -1,4 +1,4 @@
-// お題のイラストの目録。絵そのものは R2 に置き、ここには名前・テーマ・パレットだけを持つ。
+// お題のイラストの目録。絵そのものは R2 に置き、ここには名前・テーマ・パレットと採点用の縮小色データを持つ。
 // 目録は scripts/stock-art.py が書き足す(手で編集しない)。
 import manifest from "./art-manifest.json";
 
@@ -17,6 +17,7 @@ export interface ArtEntry {
   palette: string[];
   /** 目録に加えた日(YYYY-MM-DD) */
   addedAt: string;
+  colorMap?: string; // 60×40 RGB565、試しの絵は省略
 }
 
 export const ART: readonly ArtEntry[] = manifest as ArtEntry[];

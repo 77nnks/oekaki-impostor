@@ -4,7 +4,7 @@
 #   - 絵から 12 色のパレットを抜き出し、shared/src/art-manifest.json に1件ずつ書き足す
 #   - 最後に R2 へ上げるコマンドを表示する(上げるのは手で。docs/art-prompts.md 参照)
 # 必要なもの: Python 3 と Pillow(pip install pillow)
-import argparse, datetime, json, os, secrets, sys
+import base64, argparse, datetime, json, os, secrets, sys
 from PIL import Image
 
 W, H = 1536, 1024
@@ -32,6 +32,15 @@ def fit(im):
 def dist2(a, b):
     # 人の目に近づけるため、緑を重く見る簡易な重み
     return 2 * (a[0] - b[0]) ** 2 + 4 * (a[1] - b[1]) ** 2 + 3 * (a[2] - b[2]) ** 2
+
+
+def color_map(im):
+    # 判定用の4×4升ごとに平均色をRGB565で記録する。
+    pixels = im.convert("RGB").resize((60, 40), Image.Resampling.BOX)
+    data = bytearray()
+    for r, g, b in pixels.getdata():
+        data.extend(((r >> 3) << 11 | (g >> 2) << 5 | (b >> 3)).to_bytes(2, "big"))
+    return base64.b64encode(data).decode("ascii")
 
 
 def palette(im, n=PALETTE_SIZE):
@@ -84,7 +93,7 @@ def main():
         known.add(aid)
         out = f"{OUT_DIR}/{aid}.webp"
         im.save(out, quality=86, method=6)
-        entry = {"id": aid, "theme": args.theme, "palette": palette(im), "addedAt": today}
+        entry = {"id": aid, "theme": args.theme, "palette": palette(im), "addedAt": today, "colorMap": color_map(Image.open(out))}
         entries.append(entry)
         added.append(entry)
         print(f"{path} → {out}  パレット: {' '.join(entry['palette'])}")

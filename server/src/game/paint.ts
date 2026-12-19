@@ -37,7 +37,7 @@ export function validStroke(s: unknown, palette: readonly string[]): s is Stroke
  * 線を升目に塗る。まだ塗られていない升目だけに cycle を書き、新しく塗った升目の数を返す。
  * 消しゴムは、その回(cycle)に塗った升目だけを元に戻し、戻した升目の数を負の数で返す
  */
-export function paintStroke(grid: Grid, s: Stroke, cycle: number): number {
+export function paintStroke(grid: Grid, s: Stroke, cycle: number, colorCell?: (i: number) => void): number {
   const erase = s.brush === "eraser";
   const r = BRUSH_RADII[s.size];
   const r2 = (r + CELL / 2) ** 2; // 升目の中心が線の太さ+半升以内なら塗ったとみなす
@@ -58,9 +58,12 @@ export function paintStroke(grid: Grid, s: Stroke, cycle: number): number {
             grid[i] = -1;
             added--;
           }
-        } else if (grid[i] === -1) {
-          grid[i] = cycle;
-          added++;
+        } else if (grid[i] === -1 || grid[i] === cycle) {
+          colorCell?.(i);
+          if (grid[i] === -1) {
+            grid[i] = cycle;
+            added++;
+          }
         }
       }
     }
@@ -86,7 +89,7 @@ export function countByCycle(grid: Grid, cycles: number): number[] {
  * 指摘の当たり判定。指摘した位置から radiusCells 升以内に、まだ見破られていない加筆があれば当たり。
  * 当たったら、いちばん近い升目を塗った回を返す。外れなら null
  */
-export function hitCycle(grid: Grid, x: number, y: number, radiusCells: number, found: ReadonlySet<number>): number | null {
+export function hitCycle(grid: Grid | Int32Array, x: number, y: number, radiusCells: number, found: ReadonlySet<number>): number | null {
   const col = Math.floor(x / CELL);
   const row = Math.floor(y / CELL);
   let best: { d: number; cycle: number } | null = null;

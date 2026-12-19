@@ -9,7 +9,8 @@ import { DEFAULT_SETTINGS, SETTING_CHOICES, STAMPS, STAMP_INTERVAL_MS, type Game
 import { ART_WIDTH, ART_HEIGHT, findArt, pickArt } from "../../../shared/src/art";
 import { awardsFor, emptyStats } from "./awards";
 import { cpuFind, cpuStrokes } from "./cpu";
-import { countByCycle, hitCycle, newGrid, paintStroke, validStroke, type Grid } from "./paint";
+import { background, Ink, regions, type Region } from "./scoring";
+import { countByCycle, hitCycle, newGrid, validStroke, type Grid } from "./paint";
 import type { Rng } from "./rng";
 
 export interface GameIO {
@@ -88,7 +89,12 @@ interface RoundState {
   strokeCycles: number[]; // strokes と同じ並びで、何回目の加筆か
   cycleStrokeStart: number;
   cyclePoints: number[];
-  found: Set<number>; // 見破られた回
+  ink: Ink;
+  estimate: ReturnType<typeof regions>;
+  ids: Int32Array;
+  parts: Map<number, Region>;
+  found: Set<number>; // 発見済みのまとまり
+  lost: number[];
   taps: Map<string, { x: number; y: number } | null>; // 今回の公開での指摘
   judges: JudgeResult[];
   scoresAtStart: Map<string, number>; // ラウンド開始時の点(答え合わせの増減に使う)
@@ -342,7 +348,12 @@ export class Game {
       strokeCycles: [],
       cycleStrokeStart: 0,
       cyclePoints: new Array<number>(this.rules.cycles).fill(0),
+      ink: new Ink(background(art.colorMap)),
+      estimate: regions(grid),
+      ids: new Int32Array(grid.length).fill(-1),
+      parts: new Map(),
       found: new Set(),
+      lost: new Array<number>(this.rules.cycles).fill(0),
       taps: new Map(),
       judges: [],
       scoresAtStart: new Map(this.players.map((p) => [p.id, p.score])),
@@ -355,6 +366,7 @@ export class Game {
   private startDraw() {
     const r = this.round!;
     r.gridAtCycleStart = r.grid.slice();
+    r.estimate = regions(r.grid, r.info.cycle);
     r.cleared = undefined;
     r.cycleStrokeStart = r.strokes.length;
     const drawer = this.players.find((p) => p.id === r.info.drawerId);
@@ -366,6 +378,8 @@ export class Game {
 
   private startReveal() {
     const r = this.round!;
+    for (const [id, part] of r.estimate.parts) r.parts.set(id, part);
+    r.estimate.ids.forEach((id, i) => { if (id >= 0) r.ids[i] = id; });
     r.taps = new Map();
     r.info.acted = [];
     // CPUだけが探すときも、描いた絵を確認する時間は残す。
@@ -376,7 +390,8 @@ export class Game {
     for (const id of this.audience()) this.io.send(id, strokes);
     for (const p of this.players) {
       if (p.cpu && p.id !== r.info.drawerId) {
-        r.taps.set(p.id, cpuFind(this.io.rng, r.grid, r.info.cycle, r.found, this.rules.cpuLevel));
+        const visible = r.grid.map((cycle, i) => r.found.has(r.ids[i]) ? -1 : cycle);
+        r.taps.set(p.id, cpuFind(this.io.rng, visible, r.info.cycle, new Set(), this.rules.cpuLevel));
         this.markActed(r, p.id);
       }
     }
@@ -391,25 +406,33 @@ export class Game {
     for (const p of this.players) {
       if (p.id === drawer.id) continue;
       const tap = r.taps.get(p.id) ?? null;
-      let hit = false;
+      let hit = false, alreadyFound = false;
       let delta = 0;
       if (tap) {
-        p.attempts++;
-        // 同じ公開で2人が同じ回を見破ったら、どちらも当たり(r.found に入れるのは全員の判定の後)
-        const c = hitCycle(r.grid, tap.x, tap.y, this.rules.hitRadiusCells, r.found);
-        hit = c !== null;
-        if (c !== null && !newlyFound.includes(c)) newlyFound.push(c);
-        delta = hit ? this.rules.findPoints : -this.rules.missPenalty;
+        // 同じ公開で複数人が当てても全員正解。描き手の減点はまとまりごとに一度だけ。
+        const id = hitCycle(r.ids, tap.x, tap.y, this.rules.hitRadiusCells, r.found);
+        hit = id !== null;
+        if (id !== null && !newlyFound.includes(id)) newlyFound.push(id);
+        alreadyFound = !hit && hitCycle(r.ids, tap.x, tap.y, this.rules.hitRadiusCells, new Set()) !== null;
+        if (!alreadyFound) {
+          p.attempts++;
+          delta = hit ? this.rules.findPoints : -this.rules.missPenalty;
+        }
       }
       p.score += delta;
       p.findPoints += delta;
       if (hit) p.hits++;
-      finds.push({ playerId: p.id, tap, hit, delta });
+      finds.push({ playerId: p.id, tap, hit, delta, ...(alreadyFound ? { alreadyFound } : {}) });
     }
-    // 描く人: この回の分を足し、見破られた回の分は引く(この回が見破られたら足さない)
-    let gain = newlyFound.includes(cycle) ? 0 : r.cyclePoints[cycle];
-    for (const c of newlyFound) if (c !== cycle) gain -= r.cyclePoints[c];
-    for (const c of newlyFound) r.found.add(c);
+    let gain = r.cyclePoints[cycle];
+    const affected = new Set<number>();
+    for (const id of newlyFound) {
+      const part = r.parts.get(id)!;
+      affected.add(part.cycle);
+      gain -= part.points;
+      r.lost[part.cycle] += part.points;
+      r.found.add(id);
+    }
     drawer.score += gain;
     drawer.drawPoints += gain;
     this.lastJudge = {
@@ -418,7 +441,7 @@ export class Game {
       finds,
       drawerGain: gain,
       cyclePoints: r.cyclePoints[cycle],
-      forfeitedCycles: newlyFound.sort((a, b) => a - b),
+      forfeitedCycles: [...affected].sort((a, b) => a - b),
     };
     r.judges.push(this.lastJudge);
     this.setStep("judge", this.rules.judgeMs, () => this.afterJudge());
@@ -442,13 +465,15 @@ export class Game {
     const drawer = this.players.find((p) => p.id === r.info.drawerId)!;
     drawer.cells = countByCycle(r.grid, r.info.cycles).reduce((sum, n) => sum + n, 0);
     drawer.caught = r.found.size > 0;
-    drawer.bestCycle = Math.max(0, ...r.cyclePoints.filter((_, i) => !r.found.has(i)));
+    const affected = new Set([...r.found].map(id => r.parts.get(id)!.cycle));
+    drawer.bestCycle = Math.max(0, ...r.cyclePoints.filter((_, i) => !affected.has(i)));
     this.lastAnswer = {
       round: r.info.round,
       drawerId: r.info.drawerId,
       strokes: r.strokes.map((stroke, i) => ({ stroke, cycle: r.strokeCycles[i] })),
       judges: r.judges,
-      cycles: r.cyclePoints.map((points, c) => ({ points, found: r.found.has(c) })),
+      cycles: r.cyclePoints.map((points, c) => ({ points, found: affected.has(c), kept: points - r.lost[c] })),
+      foundRegions: [...r.found],
       deltas: this.players.map((p) => ({ playerId: p.id, delta: p.score - (r.scoresAtStart.get(p.id) ?? 0) })),
     };
     const next = r.info.round + 1 < r.info.rounds ? pickArt(this.io.rng, this.usedArt, this.matchArt) : undefined;
@@ -496,7 +521,7 @@ export class Game {
     const s: Stroke = { color: stroke.color, opacity: stroke.opacity, brush: stroke.brush, size: stroke.size, points: [...stroke.points] };
     r.strokes.push(s);
     r.strokeCycles.push(r.info.cycle);
-    paintStroke(r.grid, s, r.info.cycle);
+    r.ink.draw(r.grid, s, r.info.cycle);
     this.recount(r);
     this.sendDrawn(r);
   }
@@ -512,18 +537,18 @@ export class Game {
       this.io.send(r.info.drawerId, this.strokesMsg(r));
     } else return;
     r.grid = r.gridAtCycleStart.slice();
-    for (const s of r.strokes.slice(r.cycleStrokeStart)) paintStroke(r.grid, s, r.info.cycle);
+    for (const s of r.strokes.slice(r.cycleStrokeStart)) r.ink.draw(r.grid, s, r.info.cycle);
     this.recount(r);
     this.sendDrawn(r);
   }
 
   private recount(r: RoundState) {
-    const cells = countByCycle(r.grid, r.info.cycles)[r.info.cycle];
-    r.cyclePoints[r.info.cycle] = Math.floor(cells / this.rules.cellsPerPoint);
+    r.estimate = regions(r.grid, r.info.cycle, r.ink, this.rules.cellsPerPoint);
+    r.cyclePoints[r.info.cycle] = r.estimate.points;
   }
 
   private sendDrawn(r: RoundState) {
-    this.io.send(r.info.drawerId, { t: "drawn", cyclePoints: r.cyclePoints[r.info.cycle], totalStrokes: r.strokes.length - r.cycleStrokeStart });
+    this.io.send(r.info.drawerId, { t: "drawn", bonus: r.estimate.bonus, cyclePoints: r.cyclePoints[r.info.cycle], totalStrokes: r.strokes.length - r.cycleStrokeStart });
   }
 
   private finish() {

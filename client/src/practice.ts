@@ -1,7 +1,8 @@
 import { ART_HEIGHT, ART_WIDTH, findArt } from "../../shared/src/art";
 import type { Stroke } from "../../shared/src/protocol";
 import { DEFAULT_RULES } from "../../server/src/game/game";
-import { hitCycle, MAX_POINTS, newGrid, paintStroke } from "../../server/src/game/paint";
+import { GRID_W, GRID_H, hitCycle, MAX_POINTS, newGrid, paintStroke } from "../../server/src/game/paint";
+import { Ink, regions } from "../../server/src/game/scoring";
 import { drawSampleArt } from "./sampleArt";
 import { drawStroke } from "./paint";
 import { panel } from "./panel";
@@ -79,13 +80,19 @@ export function openPractice(startSolo: () => void, first = false) {
 
   function score() {
     grid.fill(-1);
-    let cells = 0;
-    for (const stroke of strokes) cells += paintStroke(grid, stroke, 0);
-    const points = Math.floor(cells / DEFAULT_RULES.cellsPerPoint);
+    const sample = document.createElement("canvas");
+    sample.width = GRID_W;
+    sample.height = GRID_H;
+    const g = sample.getContext("2d")!;
+    g.drawImage(original, 0, 0, GRID_W, GRID_H);
+    const rgb = g.getImageData(0, 0, GRID_W, GRID_H).data.filter((_, i) => i % 4 !== 3);
+    const ink = new Ink(rgb);
+    for (const stroke of strokes) ink.draw(grid, stroke, 0);
+    const { points } = regions(grid, 0, ink, DEFAULT_RULES.cellsPerPoint);
     next.disabled = undo.disabled = strokes.length === 0;
     feedback.textContent = strokes.length
-      ? `今の加筆は ${points} 点。${points ? "見破られると、この回の点を失います。" : "もう少し長い線を引いてみよう。"}`
-      : "広く塗るほど高得点。時間制限はありません。";
+      ? `今の加筆は ${points} 点。${points ? "見つかった部分だけ点を失います。" : "もう少し長い線を引いてみよう。"}`
+      : "広く目立つ色ほど高得点。時間制限はありません。";
     redraw();
   }
 

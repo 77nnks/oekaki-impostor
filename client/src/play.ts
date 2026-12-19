@@ -31,6 +31,7 @@ export const play = {
   cycleStart: 0,
   /** 前の回までの、各回の始まりの位置(消しゴムを回ごとに効かせるため) */
   starts: [] as number[],
+  bonus: 0,
   cyclePoints: 0,
   /** 線をまとめて受け取った直後(再接続など)。次の drawn で「この回の線」の境目を合わせる */
   syncCycleStart: false,
@@ -131,6 +132,7 @@ export function enterStep(ph: Playing) {
   }
   if (ph.step === "draw") {
     play.cycleStart = play.strokes.length;
+    play.bonus = 0;
     play.cyclePoints = 0;
     play.syncCycleStart = false;
   }
@@ -161,6 +163,7 @@ export function onPlayMsg(msg: ServerMsg): boolean {
       play.syncCycleStart = true;
       return true;
     case "drawn":
+      play.bonus = msg.bonus;
       play.cyclePoints = msg.cyclePoints;
       if (play.syncCycleStart) {
         // 再接続で線を受け取り直したときは、サーバーが数えた「この回の線の数」から境目を戻す
@@ -172,7 +175,8 @@ export function onPlayMsg(msg: ServerMsg): boolean {
       play.judge = msg.result;
       // 自分に関係する結果を音で知らせる(見つける人: 当たり/はずれ、描く人: ばれた/ばれなかった)
       const mine = msg.result.finds.find((f) => f.playerId === play.me);
-      if (mine?.tap) (mine.hit ? sfx.good : sfx.bad)();
+      if (mine?.alreadyFound) sfx.step();
+      else if (mine?.tap) (mine.hit ? sfx.good : sfx.bad)();
       else if (!mine && msg.result.finds.length) (msg.result.forfeitedCycles.length ? sfx.bad : sfx.good)();
       return true;
     }
@@ -201,7 +205,7 @@ function chips(room: Room, myId: string | null): string {
       } else if (ph.step === "judge" && play.judge) {
         const mine = play.judge.finds.find((f) => f.playerId === id);
         if (id === ph.drawerId) mood = play.judge.forfeitedCycles.length ? "shock" : "proud";
-        else if (mine?.tap) mood = mine.hit ? "happy" : "sad";
+        else if (mine?.tap && !mine.alreadyFound) mood = mine.hit ? "happy" : "sad";
       }
     }
     return portrait(avatar, mood, prop);
@@ -303,7 +307,7 @@ function stepBanner(ph: Playing, amDrawer: boolean, drawer: PlayerInfo | undefin
       break;
     case "draw":
       b = amDrawer
-        ? { img: STEP_IMAGES.draw, title: "こっそり描き足そう!", sub: "塗るほど点。でも目立つと見つかる" }
+        ? { img: STEP_IMAGES.draw, title: "こっそり描き足そう!", sub: "広く目立つ色ほど高得点！" }
         : { img: STEP_IMAGES.memorize, title: "描き足し中…", sub: "覚えた絵を思い出しておこう" };
       break;
     case "reveal":
@@ -346,14 +350,14 @@ function side(room: Room, ph: Playing, amDrawer: boolean, drawer: PlayerInfo | u
   }
   if (ph.step === "memorize") {
     return amDrawer
-      ? guideCard(STEP_IMAGES.draw, "これから描き足す絵です", "ほかの人がこの絵を覚えています。加筆が始まったら、パレットの色でこっそり描き足しましょう。たくさん塗るほど点になりますが、見つかりやすくなります。")
+      ? guideCard(STEP_IMAGES.draw, "これから描き足す絵です", "ほかの人がこの絵を覚えています。加筆が始まったら、パレットの色でこっそり描き足しましょう。広く、背景と違う色で描くほど高得点ですが、見つかりやすくなります。")
       : `${guideCard(STEP_IMAGES.memorize, "この絵を覚えてください", `${esc(drawer?.name ?? "")}さんがこの絵にこっそり描き足します。あとで少しだけ見せるので、変わった所を見つけてください。`)}
         <div class="card memo-card"><h3>メモ <span class="memo-num"><span class="memo-count">${memosFor(ph).length}</span> / ${MAX_MEMOS}</span></h3><p>描き足されそうな所を押すと、自分にだけ見える<b>印</b>を付けられます。公開のときに印が出るので、見比べに使えます(もう一度押すと消えます)。</p></div>`;
   }
   if (amDrawer && ph.step === "reveal") return `<p class="acted">みんなが探しています…</p>${actedCard(room, ph)}`;
   if (amDrawer) return drawerSide(room, ph);
   if (ph.step === "reveal") {
-    return `${guideCard(STEP_IMAGES.find, "指摘は1回だけ", `○は置き直しOK。時間切れで自動確定。<br>当たり: +30点(見つかった線を描いた回の点は没収)<br>前の回の加筆を見つけてもOK<br>はずれ: -10点 / 見送り: ±0${memosFor(ph).length ? "<br>黄色の点線 = 自分のメモ" : ""}`)}
+    return `${guideCard(STEP_IMAGES.find, "指摘は1回だけ", `○は置き直しOK。時間切れで自動確定。<br>当たり: +30点 / 発見済み: ±0<br>前の回の加筆を見つけてもOK<br>はずれ: -10点 / 見送り: ±0${memosFor(ph).length ? "<br>黄色の点線 = 自分のメモ" : ""}`)}
       ${
         play.acted
           ? `<p class="acted">${play.pendingTap ? "指摘しました" : "今回は見送りました"}。結果を待っています</p>`
@@ -384,8 +388,8 @@ function drawerSide(room: Room, ph: Playing): string {
         <button class="redo" disabled>やり直す</button></div>` : ""}
       <div class="row"><button class="undo"${canDraw ? "" : " disabled"}>ひとつ戻す</button><button class="clear"${canDraw ? "" : " disabled"}>この回を全部消す</button></div>
     </div>
-    <div class="card gain"><div class="sub">この回に塗った分</div><div class="big-pts">+<b class="drawn-points">${play.cyclePoints}</b>点</div>
-      <div class="sub">この回の線が見つかると、この分は没収(前の回の線も見つかることがあります)</div></div>
+    <div class="card gain"><div class="sub">成功時の点 <span class="bonus">${bonusText()}</span></div><div class="big-pts">+<b class="drawn-points">${play.cyclePoints}</b>点</div>
+      <div class="sub">広く目立つ加筆にボーナス。見つかった部分だけ没収</div></div>
     ${canDraw && room.settings.quick ? '<button class="finish-draw primary">描き終わった ・ 公開する</button>' : ""}`;
 }
 
@@ -407,7 +411,7 @@ function answerSide(room: Room, ph: Playing): string {
   const a = play.answer;
   if (!a) return "";
   const chips = a.cycles
-    .map((c, i) => `<button class="cyc-chip ${c.found ? "found" : c.points ? "safe" : "none"}">公開${i + 1} ${c.found ? "見破られ ±0" : c.points ? `ばれず +${c.points}` : "加筆なし"}</button>`)
+    .map((c, i) => `<button class="cyc-chip ${c.found ? "found" : c.points ? "safe" : "none"}">公開${i + 1} ${c.found ? (c.kept ? `一部見破られ +${c.kept}` : "見破られ ±0") : c.points ? `ばれず +${c.points}` : "±0"}</button>`)
     .join("");
   const rows = [...room.players]
     .sort((x, y) => y.score - x.score)
@@ -432,7 +436,7 @@ function judgeOverlay(room: Room, myId: string | null, amDrawer: boolean): strin
     const lost = j.forfeitedCycles.length > 0;
     title = lost ? "見破られた!" : "ばれなかった!";
     detail = lost
-      ? `${j.forfeitedCycles.map((c) => `公開${c + 1}`).join("・")}の加筆を没収(${j.drawerGain >= 0 ? "+" : ""}${j.drawerGain}点)`
+      ? `${j.forfeitedCycles.map((c) => `公開${c + 1}`).join("・")}の発見分 −${j.cyclePoints-j.drawerGain}点 (差引 ${j.drawerGain >= 0 ? "+" : ""}${j.drawerGain}点)`
       : `この回の加筆で +${j.drawerGain}点`;
   } else if (watching(room, myId)) {
     const lost = j.forfeitedCycles.length > 0;
@@ -440,13 +444,13 @@ function judgeOverlay(room: Room, myId: string | null, amDrawer: boolean): strin
     detail = lost ? "描いた人の加筆が見つかりました" : "描いた人の加筆はばれませんでした";
   } else {
     const mine = j.finds.find((f) => f.playerId === myId);
-    title = !mine?.tap ? "見送り" : mine.hit ? "見破った!" : "はずれ…";
+    title = !mine?.tap ? "見送り" : mine.alreadyFound ? "発見済み" : mine.hit ? "見破った!" : "はずれ…";
     detail = !mine?.tap ? "今回は指摘しませんでした" : `${mine.delta >= 0 ? "+" : ""}${mine.delta}点`;
   }
   const others = j.finds
     .map((f) => {
       const name = room.players.find((p) => p.id === f.playerId)?.name ?? "";
-      return `<li>${esc(name)}: ${!f.tap ? "見送り" : f.hit ? "当たり" : "はずれ"}</li>`;
+      return `<li>${esc(name)}: ${!f.tap ? "見送り" : f.alreadyFound ? "発見済み" : f.hit ? "当たり" : "はずれ"}</li>`;
     })
     .join("");
   const perfect = j.cyclePoints>0 && j.finds.length && j.finds.every(f=>!f.hit);
@@ -477,6 +481,8 @@ export function updatePlay(root: HTMLElement, room: Room, secs: number) {
   if (counting && secs !== play.lastSecs && secs > 0 && secs <= 3 && play.lastSecs !== -1) sfx.tick();
   if (ph0.kind==="playing" && ph0.step==="reveal" && secs===1 && play.lastSecs!==1) sfx.drum();
   play.lastSecs = secs;
+  const bonus = root.querySelector(".bonus");
+  if (bonus) bonus.textContent = bonusText();
   const d = root.querySelector(".drawn-points");
   if (d && d.textContent !== String(play.cyclePoints)) {
     d.textContent = String(play.cyclePoints);
@@ -610,7 +616,7 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
       for (const f of judge.finds) {
         if (!f.tap) continue;
         const name = room.players.find((p) => p.id === f.playerId)?.name;
-        mark(f.tap.x, f.tap.y, f.hit ? "#2a7f74" : "#c0392b", name);
+        mark(f.tap.x, f.tap.y, f.alreadyFound ? "#64748b" : f.hit ? "#2a7f74" : "#c0392b", name);
       }
     }
   };
@@ -817,4 +823,8 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
       rerender();
     });
   }
+}
+
+function bonusText() {
+  return play.bonus ? `(うち大胆 +${play.bonus})` : "";
 }
