@@ -79,7 +79,9 @@ export function pickArt(rng: () => number, used: Set<string>, inMatch: ReadonlyS
   if (used.size >= pool.length) used.clear();
   const fresh = pool.filter((a) => !used.has(a.id));
   const unique = fresh.filter((a) => !inMatch.has(a.id));
-  const from = unique.length ? unique : fresh;
+  const themes = new Set(pool.filter(a => inMatch.has(a.id)).map(a => a.theme));
+  const different = unique.filter(a => !themes.has(a.theme));
+  const from = different.length ? different : unique.length ? unique : fresh;
   const art = from[Math.floor(rng() * from.length)];
   used.add(art.id);
   return art;

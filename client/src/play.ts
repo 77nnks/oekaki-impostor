@@ -1,3 +1,4 @@
+import { bindZoom } from "./zoom";
 import { menuButton } from "./settings";
 import { icon } from "./artwork";
 import type { Avatar } from "../../shared/src/avatar";
@@ -45,7 +46,7 @@ export const play = {
   /** 見つける人のメモ: 覚える時間に付けた印(自分にだけ見える。ラウンドごとに消す) */
   memos: [] as { x: number; y: number }[],
   memoRound: -1,
-  /** 1人モード(CPU相手なのでスタンプは出さない) */
+  /** 1人モード(スタンプは折りたたみ表示) */
   solo: false,
   /** 最後にスタンプを送った時刻(連打よけ。サーバーでも同じ間隔で止める) */
   lastStampAt: 0,
@@ -78,8 +79,9 @@ export function showStamp(name: string, stamp: number, avatar?: Avatar) {
 }
 
 function stampBar(ph: Playing): string {
-  if (play.solo || (ph.step !== "reveal" && ph.step !== "judge" && ph.step !== "roundEnd")) return "";
-  return `<div class="stamp-bar"><span class="cyc-label">スタンプ</span>${STAMPS.map((s, i) => `<button class="stamp" data-i="${i}"><span aria-hidden="true">${["!?","★","…","♪","泣","✦"][i]}</span>${esc(s)}</button>`).join("")}</div>`;
+  const buttons = STAMPS.map((s, i) => `<button class="stamp" data-i="${i}"><span aria-hidden="true">${["!?","★","…","♪","泣","✦"][i]}</span>${esc(s)}</button>`).join("");
+  if (ph.step === "draw" || ph.step === "memorize" || play.solo) return `<details class="reactions"><summary>スタンプ</summary><div class="choices">${buttons}</div></details>`;
+  return `<div class="stamp-bar"><span class="cyc-label">スタンプ</span>${buttons}</div>`;
 }
 
 /** メモの印は1ラウンドに3つまで */
@@ -245,9 +247,18 @@ export function playHtml(room: Room, myId: string | null, secs: number): string 
       <button class="leave-game">退出</button>
     </header>`;
   const timer = `<div class="timer-box"><b class="secs">${secs}</b><span>${timerLabel(ph, amDrawer)}</span></div>`;
+  const compact = ph.step === "draw" || ph.step === "memorize" || play.solo;
   const stage = `<div class="stage">
+      <div class="viewport">
       <canvas class="art" width="${ART_WIDTH}" height="${ART_HEIGHT}"></canvas>
       <canvas class="ink" width="${ART_WIDTH}" height="${ART_HEIGHT}"></canvas>
+      </div>
+      ${amDrawer || ph.step !== "draw" ? `<div class="zoom">
+        <button class="pan" title="ドラッグで移動" hidden>移動</button>
+        <button class="minus" aria-label="縮小">−</button>
+        <button class="reset" aria-label="全体に戻す" title="全体に戻す">1×</button>
+        <button class="plus" aria-label="拡大">＋</button></div>` : ""}
+      ${compact ? stampBar(ph) : ""}
       ${!amDrawer && ph.step === "draw" ? `<div class="curtain"><img src="${STEP_IMAGES.memorize}" alt="" draggable="false"><p>${esc(drawer?.name ?? "")}さんが描き足しています…</p><p class="sub">覚えた絵を思い出しておきましょう</p></div>` : ""}
       ${timer}
       ${stepBanner(ph, amDrawer, drawer)}
@@ -258,7 +269,7 @@ export function playHtml(room: Room, myId: string | null, secs: number): string 
     ${head}
     <div class="play-body">${stage}<aside class="side">${side(room, ph, amDrawer, drawer, myId)}</aside></div>
     <footer class="cycles"><span class="cyc-label">このラウンド</span>${cyclesBar(ph)}</footer>
-    ${stampBar(ph)}
+    ${compact ? "" : stampBar(ph)}
   </div>`;
 }
 
@@ -457,6 +468,7 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
   const amDrawer = ph.drawerId === myId;
   const artCanvas = root.querySelector<HTMLCanvasElement>("canvas.art")!;
   const ink = root.querySelector<HTMLCanvasElement>("canvas.ink")!;
+  bindZoom(ink);
   const ag = artCanvas.getContext("2d")!;
   const ig = ink.getContext("2d")!;
   play.me = myId;
@@ -477,6 +489,7 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
       const now = Date.now();
       if (now - play.lastStampAt < STAMP_INTERVAL_MS) return;
       play.lastStampAt = now;
+      b.closest("details")?.removeAttribute("open");
       send({ t: "stamp", stamp: Number(b.dataset.i) });
       root.querySelectorAll<HTMLButtonElement>(".stamp").forEach((x) => (x.disabled = true));
       setTimeout(() => root.querySelectorAll<HTMLButtonElement>(".stamp").forEach((x) => (x.disabled = false)), STAMP_INTERVAL_MS);
@@ -632,16 +645,14 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
       else if (k === "p") root.querySelector<HTMLElement>(`.brush[data-b="pen"]`)?.click();
     });
     root.querySelector(".undo")?.addEventListener("click", () => {
-      if (play.strokes.length <= play.cycleStart) return;
-      play.strokes.pop();
+      if (play.strokes.length > play.cycleStart) play.strokes.pop();
       send({ t: "undo" });
       paintAll();
     });
     root.querySelector(".clear")?.addEventListener("click", () => {
-      while (play.strokes.length > play.cycleStart) {
-        play.strokes.pop();
-        send({ t: "undo" });
-      }
+      if (play.strokes.length <= play.cycleStart) return;
+      play.strokes.splice(play.cycleStart);
+      send({ t: "clear" });
       paintAll();
     });
   }

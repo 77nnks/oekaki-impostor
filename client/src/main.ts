@@ -2,6 +2,7 @@
 // タイトル → 部屋(待合室・対戦中・結果)。対戦中の画面は play.ts。
 // PC とスマホで共通。スマホ用の並びは layout.ts が <html> に付ける .mobile で切り替える(ゲームの中身と通信は共通)。
 import "./style.css";
+import { ART } from "../../shared/src/art";
 import type { ClientMsg, FinaleResult, GameSettings, ServerMsg } from "../../shared/src/protocol";
 import { DEFAULT_SETTINGS, SETTING_CHOICES } from "../../shared/src/protocol";
 import { APP_BUILD, IS_APP, Connection, createRoom, forgetLastRoom, getServerUrl, inviteUrl, lastRoom, prepareRejoin, setServerUrl } from "./net";
@@ -246,10 +247,19 @@ function enterSolo(name: string) {
   state.error = "";
   state.screen = "room";
   let n = 0;
+  const historyKey = "oi.soloArt";
+  const history = new Set((localStorage.getItem(historyKey) ?? "").split(","));
+  const usedArt = new Set(ART.filter(a => history.has(a.id)).map(a => a.id));
   const solo = startSolo({
+    usedArt,
     humanName: name,
     avatar: myAvatar(),
-    onHuman: onMessage,
+    onHuman: msg => {
+      if (msg.t === "room" && msg.phase.kind === "playing" && msg.phase.step === "memorize") {
+        localStorage.setItem(historyKey, [...usedArt].join(","));
+      }
+      onMessage(msg);
+    },
     now: () => Date.now(),
     setTimer: (ms, fn) => {
       const h = setTimeout(fn, ms);

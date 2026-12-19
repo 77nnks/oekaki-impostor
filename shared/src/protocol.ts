@@ -13,7 +13,7 @@ import type { Avatar } from "./avatar";
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 10;
+export const PROTOCOL_VERSION = 11;
 
 /** 最新版のアプリを置いている場所(版が古いときに案内する) */
 export const RELEASES_URL = "https://github.com/77nnks/oekaki-impostor/releases/latest";
@@ -178,7 +178,8 @@ export type ClientMsg =
   | { t: "stroke"; stroke: Stroke } // 描く人が加筆中に1本描いた
   | { t: "finishDraw"; round: number; cycle: number }
   | { t: "skipAnswer"; round: number } // 1人モードだけ
-  | { t: "undo" } // 描く人がこの回の最後の1本を取り消す
+  | { t: "clear" } // この回の線をまとめて取り消す
+  | { t: "undo" } // 最後の線または全消去を取り消す
   | { t: "tap"; x: number; y: number } // 見つける人が公開中に指摘(1回だけ)
   | { t: "pass" } // 見つける人が今回は指摘しない
-  | { t: "stamp"; stamp: number }; // 定型スタンプ(公開・判定・答え合わせの間だけ)
+  | { t: "stamp"; stamp: number }; // 試合中の定型スタンプ

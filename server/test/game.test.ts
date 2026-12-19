@@ -260,6 +260,23 @@ describe("ラウンドの流れ", () => {
     expect(j?.t === "judge" && j.result.forfeitedCycles).toEqual([0]);
   });
 
+  it("全消去後の加筆を戻してから、全消去前の絵と点を復元できる", () => {
+    const { f, g, a, b } = twoPlayers();
+    f.advance(DEFAULT_RULES.memorizeMs);
+    const add = (y: number) => g.handle(a, { t: "stroke", stroke: line(100,y,800,y,paletteOf(f,a)[0]) });
+    add(100); add(200);
+    const before = f.last(a, "drawn");
+    g.handle(a, { t: "clear" });
+    expect(f.last(a, "drawn")).toMatchObject({ cyclePoints: 0, totalStrokes: 0 });
+    add(300);
+    g.handle(a, { t: "undo" });
+    g.handle(a, { t: "undo" });
+    expect(f.last(a, "drawn")).toEqual(before);
+    expect(f.last(b, "strokes")).toBeFalsy();
+    g.handle(a, { t: "undo" });
+    expect(f.last(a, "drawn")).toMatchObject({ totalStrokes: 1 });
+  });
+
   it("外したら減点。描く人の取り消しで点が戻る", () => {
     const { f, g, a, b } = twoPlayers();
     f.advance(DEFAULT_RULES.memorizeMs);
@@ -412,14 +429,14 @@ describe("答え合わせと結果の内訳", () => {
 });
 
 describe("スタンプ", () => {
-  it("公開・判定・答え合わせの間だけ全員に届き、連打と範囲外の番号は受け付けない", () => {
+  it("覚える時間・加筆中も全員に届き、連打と範囲外の番号は受け付けない", () => {
     const { f, g, a, b } = twoPlayers();
     const stamps = (pid: string) => (f.last(pid, "stamp") ? 1 : 0);
-    g.handle(b, { t: "stamp", stamp: 1 }); // 覚える時間は不可
-    expect(stamps(a)).toBe(0);
+    g.handle(b, { t: "stamp", stamp: 1 });
+    expect(stamps(a)).toBe(1);
     f.advance(DEFAULT_RULES.memorizeMs);
-    g.handle(b, { t: "stamp", stamp: 1 }); // 加筆中も不可(描く人への合図にならないように)
-    expect(stamps(a)).toBe(0);
+    g.handle(b, { t: "stamp", stamp: 3 });
+    expect(f.last(a, "stamp")).toMatchObject({ stamp: 3 });
     f.advance(DEFAULT_RULES.drawMs);
     g.handle(b, { t: "stamp", stamp: 1 });
     const m = f.last(a, "stamp");

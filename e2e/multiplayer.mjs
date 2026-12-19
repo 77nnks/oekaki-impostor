@@ -55,6 +55,7 @@ export async function run() {
       p.waitForFunction(() => document.querySelector(".step-judge .judge-title")?.textContent?.trim()).then((h) => h.jsonValue());
     const titleB = judgeText(B);
     const titleA = judgeText(A);
+    await B.click(".zoom .plus");
     await tapAt(B, [0.35, 0.3]); // A が描いた線の上
     await C.waitForSelector(".playing.finder.step-reveal .acted-list");
     await C.waitForFunction(() => document.querySelector(".acted-list .done") !== null);
@@ -65,7 +66,7 @@ export async function run() {
     await shot(C, "02-reveal");
     await C.click(".tap-pass");
     const title = await titleB;
-    check(title === "見破った!", `描いた所を指摘すると当たり (${title})`);
+    check(title === "見破った!", `拡大した絵で描いた所を指摘すると当たり (${title})`);
     check((await titleA) === "見破られた!", "描いた人には見破られたと出る");
     await shot(A, "03-judge");
     // 答え合わせ

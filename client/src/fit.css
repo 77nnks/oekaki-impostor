@@ -342,3 +342,26 @@
   .panel.atelier .balance { padding-inline: 4px; }
   .panel.atelier .item-help { margin: 3px 0; }
 }
+
+.stage .viewport { position:relative; overflow:clip; border-radius:12px; touch-action:none; }
+.stage .viewport canvas { transform:var(--view); transform-origin:0 0; border-radius:0; }
+.stage .viewport canvas.ink { top:0; left:0; }
+.stage .moving canvas.ink { cursor:grab; }
+.zoom, .reactions { position:absolute; right:12px; z-index:3; line-height:1; }
+.zoom { top:12px; display:flex; gap:3px; }
+.reactions { bottom:12px; }
+.stage :is(.zoom,.reactions) button, .stage .reactions summary {
+  min-width:32px; min-height:32px; padding:3px 7px; border-radius:12px;
+  background:#fff7de; border:2px solid #714328; color:#543120;
+  font-size:14px; font-weight:bold; box-shadow:0 2px #9c643c; cursor:pointer;
+}
+.stage .zoom button:disabled { opacity:.62; }
+.stage .zoom .pan[aria-pressed=true] { background:#17665d; color:white; }
+.stage .reactions summary { display:grid; place-items:center; box-sizing:border-box; list-style:none; }
+.stage .reactions .choices { position:absolute; bottom:38px; right:0; display:grid; grid-template-columns:repeat(2,1fr); gap:4px; width:192px; }
+.stage .reactions button { white-space:nowrap; font-size:12px; }
+@media(max-width:400px), (max-height:400px) {
+  .stage .zoom { top:7px; right:7px; gap:1px; }
+  .stage .zoom button { min-width:27px; min-height:28px; font-size:12px; padding:2px; }
+  .stage:has(.zoom) .timer-box span { display:none; }
+}

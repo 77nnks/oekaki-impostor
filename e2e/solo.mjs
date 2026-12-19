@@ -38,7 +38,7 @@ export async function run() {
     await shot(p, "03-judge-drawer");
     await p.waitForSelector(".playing.step-roundEnd .answer-table", { timeout: 20000 });
     check((await p.$$(".cyc-chip")).length === 2, "答え合わせに回ごとの結果が出る");
-    check((await p.$(".stamp-bar")) === null, "1人モードではスタンプを出さない");
+    check(await p.isVisible(".reactions summary"), "1人モードでもスタンプを開ける");
     await p.waitForSelector('[data-view="replay"][aria-pressed="true"]');
     await p.waitForFunction(() => document.querySelector(".answer-label")?.textContent.includes("公開1"));
     check(true, "答え合わせが自動再生され、判定が出る");
