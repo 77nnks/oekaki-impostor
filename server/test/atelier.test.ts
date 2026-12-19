@@ -7,8 +7,8 @@ const empty: Totals = { games: 0, online: 0, wins: 0, hits: 0, score: 0, awards:
 describe("マイアトリエ", () => {
   it("パーツのIDが重複せず、全部に解放方法がある", () => {
     expect(byId.size).toBe(catalog.length);
-    expect(keys.map((key) => catalog.filter((i) => i.slot === key).length)).toEqual([12,12,8,8,8,10,5,12]);
-    const veteran = progress({ games: 100, online: 10, wins: 1, hits: 30, score: 1000, awards: medals, earned: 10000 });
+    expect(keys.map((key) => catalog.filter((i) => i.slot === key).length)).toEqual([12,12,8,9,8,10,5,14]);
+    const veteran = progress({ challenge: 600, friendship: 200, games: 100, online: 10, wins: 1, hits: 30, score: 1000, awards: medals, earned: 10000 });
     expect(catalog.every((i) => i.price || veteran.owned.has(i.id))).toBe(true);
     expect(nextGift(veteran)).toBeUndefined();
   });
@@ -50,4 +50,13 @@ describe("マイアトリエ", () => {
     expect(cleanAvatar({ hat: "dog", face: "<script>", title: "__proto__", bg: ["mint"], other: 1 })).toEqual(initial);
     expect(cleanAvatar(null)).toEqual(initial);
   });
+});
+
+it("見破り挑戦と仲良し度の報酬を別々に判定する", () => {
+  const unlocked = (challenge:number,friendship:number) => progress({...empty, challenge, friendship}).owned;
+  expect(unlocked(299,199).has("eagle")).toBe(false);
+  expect(unlocked(300,199).has("eagle")).toBe(true);
+  expect(unlocked(599,200).has("stargazer")).toBe(false);
+  expect(unlocked(599,200).has("soulmate")).toBe(true);
+  expect(unlocked(600,0).has("stargazer")).toBe(true);
 });

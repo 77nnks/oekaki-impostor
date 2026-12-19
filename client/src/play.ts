@@ -1,3 +1,6 @@
+import { level } from "./bond";
+import { myAvatar } from "./wardrobe";
+import { bindZoom, zoomButtons } from "./zoom";
 import { menuButton } from "./settings";
 import { icon } from "./artwork";
 import type { Avatar } from "../../shared/src/avatar";
@@ -45,7 +48,7 @@ export const play = {
   /** 見つける人のメモ: 覚える時間に付けた印(自分にだけ見える。ラウンドごとに消す) */
   memos: [] as { x: number; y: number }[],
   memoRound: -1,
-  /** 1人モード(CPU相手なのでスタンプは出さない) */
+  /** 1人モード(スタンプは折りたたみ表示) */
   solo: false,
   /** 最後にスタンプを送った時刻(連打よけ。サーバーでも同じ間隔で止める) */
   lastStampAt: 0,
@@ -69,17 +72,18 @@ export function showStamp(name: string, stamp: number, avatar?: Avatar) {
   const el = document.createElement("div");
   el.className = "stamp-pop";
   el.dataset.stamp = String(stamp);
-  const moods: Mood[] = ["shock", "happy", "focus", "proud", "sad", "happy"];
+  const moods: Mood[] = ["shock", "happy", "focus", "proud", "sad", "happy", "happy","proud","happy","sad","happy"];
   el.innerHTML = `${avatar ? portrait(avatar, moods[stamp]) : ""}<b>${esc(text)}</b><span>${esc(name)}</span>`;
   if (layer.childElementCount >= 3) layer.firstElementChild?.remove();
   layer.append(el);
-  cheer(stamp, text);
+  cheer(stamp, text, avatar?.body);
   setTimeout(() => el.remove(), 2600);
 }
 
 function stampBar(ph: Playing): string {
-  if (play.solo || (ph.step !== "reveal" && ph.step !== "judge" && ph.step !== "roundEnd")) return "";
-  return `<div class="stamp-bar"><span class="cyc-label">スタンプ</span>${STAMPS.map((s, i) => `<button class="stamp" data-i="${i}"><span aria-hidden="true">${["!?","★","…","♪","泣","✦"][i]}</span>${esc(s)}</button>`).join("")}</div>`;
+  const buttons = STAMPS.slice(0, ph.step==="draw" || ph.step==="memorize" || play.solo ? (level(myAvatar().body)>=2 ? 11 : 10) : 6).map((s, i) => `<button class="stamp" data-i="${i}"><span aria-hidden="true">${["!?","★","…","♪","泣","✦","↑","♫","👏","Z","✋"][i]}</span>${esc(s)}</button>`).join("");
+  if (ph.step === "draw" || ph.step === "memorize" || play.solo) return `<details class="reactions"><summary>スタンプ</summary><div class="choices">${buttons}</div></details>`;
+  return `<div class="stamp-bar"><span class="cyc-label">スタンプ</span>${buttons}</div>`;
 }
 
 /** メモの印は1ラウンドに3つまで */
@@ -245,10 +249,17 @@ export function playHtml(room: Room, myId: string | null, secs: number): string 
       <button class="leave-game">退出</button>
     </header>`;
   const timer = `<div class="timer-box"><b class="secs">${secs}</b><span>${timerLabel(ph, amDrawer)}</span></div>`;
+  const avatar = room.players.find(p=>p.id===myId)?.avatar;
+  const compact = ph.step === "draw" || ph.step === "memorize" || play.solo;
   const stage = `<div class="stage">
+      ${amDrawer || ph.step !== "draw" ? `<div class="loading-pet art-loading" role="status">${portrait(myAvatar(),"focus")}絵を準備中…</div>` : ""}
+      <div class="viewport">
       <canvas class="art" width="${ART_WIDTH}" height="${ART_HEIGHT}"></canvas>
       <canvas class="ink" width="${ART_WIDTH}" height="${ART_HEIGHT}"></canvas>
-      ${!amDrawer && ph.step === "draw" ? `<div class="curtain"><img src="${STEP_IMAGES.memorize}" alt="" draggable="false"><p>${esc(drawer?.name ?? "")}さんが描き足しています…</p><p class="sub">覚えた絵を思い出しておきましょう</p></div>` : ""}
+      </div>
+      ${amDrawer || ph.step !== "draw" ? zoomButtons : ""}
+      ${compact ? stampBar(ph) : ""}
+      ${!amDrawer && ph.step === "draw" ? `<div class="curtain">${avatar?portrait(avatar,"focus"):""}<button class="catch-star" title="星をタップして集めよう">★ 星あつめ 0</button><p>${esc(drawer?.name ?? "")}さんが描き足しています…</p><p class="sub">覚えた絵を思い出しておきましょう</p></div>` : ""}
       ${timer}
       ${stepBanner(ph, amDrawer, drawer)}
       ${ph.step === "judge" ? judgeOverlay(room, myId, amDrawer) : ""}
@@ -258,7 +269,7 @@ export function playHtml(room: Room, myId: string | null, secs: number): string 
     ${head}
     <div class="play-body">${stage}<aside class="side">${side(room, ph, amDrawer, drawer, myId)}</aside></div>
     <footer class="cycles"><span class="cyc-label">このラウンド</span>${cyclesBar(ph)}</footer>
-    ${stampBar(ph)}
+    ${compact ? "" : stampBar(ph)}
   </div>`;
 }
 
@@ -348,7 +359,11 @@ function drawerSide(room: Room, ph: Playing): string {
       <h4>${icon("palette")} パレット　${ph.palette.length}色</h4><div class="colors">${colors}</div>
       <h4>筆のタイプ</h4><div class="brushes">${brushes}</div>
       <h4>太さ</h4><div class="sizes">${sizes}</div>
-      <p class="keys-hint">キー: 1〜3 太さ / E 消しゴム / P ペン / Ctrl+Z ひとつ戻す</p>
+      ${canDraw ? `<div class="extras">
+        <select class="shape" aria-label="線の形"><option value="free">自由線</option><option value="line">直線</option><option value="circle">円</option></select>
+        <select class="opacity" aria-label="濃さ"><option value="100">100%</option><option value="85">85%</option><option value="70">70%</option></select>
+        <button class="sample" aria-pressed="false" title="絵を押して近いパレット色を選択">スポイト</button>
+        <button class="redo" disabled>やり直す</button></div>` : ""}
       <div class="row"><button class="undo"${canDraw ? "" : " disabled"}>ひとつ戻す</button><button class="clear"${canDraw ? "" : " disabled"}>この回を全部消す</button></div>
     </div>
     <div class="card gain"><div class="sub">この回に塗った分</div><div class="big-pts">+<b class="drawn-points">${play.cyclePoints}</b>点</div>
@@ -416,7 +431,11 @@ function judgeOverlay(room: Room, myId: string | null, amDrawer: boolean): strin
       return `<li>${esc(name)}: ${!f.tap ? "見送り" : f.hit ? "当たり" : "はずれ"}</li>`;
     })
     .join("");
-  return `<div class="judge-card"><h2 class="judge-title">${title}</h2><p>${esc(detail)}</p><ul>${others}</ul></div>`;
+  const perfect = j.cyclePoints>0 && j.finds.length && j.finds.every(f=>!f.hit);
+  const success = amDrawer && j.drawerGain > 0 && !j.forfeitedCycles.length;
+  const confetti = success ? `<div class="burst" aria-hidden="true">${Array.from({length:24}, (_,i) =>
+    `<i style="--angle:${i*15}deg;--delay:${i%4*45}ms;--color:${["#ef685e","#39bfab","#ffcf37","#a880ef","#fff"][i%5]}"></i>`).join("")}</div>` : "";
+  return `${confetti}<div class="judge-card${perfect?" perfect":""}"><h2 class="judge-title">${title}</h2><p>${esc(detail)}</p><ul>${others}</ul></div>`;
 }
 
 /** 部分だけの書き換え(段階が同じ間) */
@@ -438,6 +457,7 @@ export function updatePlay(root: HTMLElement, room: Room, secs: number) {
   const counting = ph0.kind === "playing" && (ph0.step === "memorize" || ph0.step === "draw" || ph0.step === "reveal");
   root.querySelector(".timer-box")?.classList.toggle("hurry", counting && secs <= 3);
   if (counting && secs !== play.lastSecs && secs > 0 && secs <= 3 && play.lastSecs !== -1) sfx.tick();
+  if (ph0.kind==="playing" && ph0.step==="reveal" && secs===1 && play.lastSecs!==1) sfx.drum();
   play.lastSecs = secs;
   const d = root.querySelector(".drawn-points");
   if (d && d.textContent !== String(play.cyclePoints)) {
@@ -457,6 +477,17 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
   const amDrawer = ph.drawerId === myId;
   const artCanvas = root.querySelector<HTMLCanvasElement>("canvas.art")!;
   const ink = root.querySelector<HTMLCanvasElement>("canvas.ink")!;
+  const focus = bindZoom(ink);
+  const star = root.querySelector<HTMLButtonElement>(".catch-star");
+  let caught = 0;
+  if (star) star.onclick = () => {
+    star.textContent = "★ "+(++caught);
+    const pet = root.querySelector<HTMLElement>(".curtain .portrait");
+    if (pet) pet.style.left = star.style.left || "36%";
+    star.style.left = (8+Math.random()*70)+"%";
+    star.style.top = (25+Math.random()*33)+"%";
+    sfx.click();
+  };
   const ag = artCanvas.getContext("2d")!;
   const ig = ink.getContext("2d")!;
   play.me = myId;
@@ -477,6 +508,7 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
       const now = Date.now();
       if (now - play.lastStampAt < STAMP_INTERVAL_MS) return;
       play.lastStampAt = now;
+      b.closest("details")?.removeAttribute("open");
       send({ t: "stamp", stamp: Number(b.dataset.i) });
       root.querySelectorAll<HTMLButtonElement>(".stamp").forEach((x) => (x.disabled = true));
       setTimeout(() => root.querySelectorAll<HTMLButtonElement>(".stamp").forEach((x) => (x.disabled = false)), STAMP_INTERVAL_MS);
@@ -490,9 +522,10 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
     if (!showArt) return;
     void loadArt(ph.artId, ph.palette).then((img) => {
       if (signal.aborted || !artCanvas.isConnected) return;
+      root.querySelector(".art-loading")?.remove();
       ag.drawImage(img, 0, 0, ART_WIDTH, ART_HEIGHT);
       if (ph.step === "roundEnd" && play.answer) {
-        return bindReplay(root, ag, img, play.answer, drawMarks, signal);
+        return bindReplay(root, ag, img, play.answer, drawMarks, signal, focus);
       } else if (showStrokes) drawStrokes(ag, play.strokes, [...play.starts, play.cycleStart]);
       drawMarks();
     });
@@ -510,12 +543,24 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
       ig.lineWidth = 6;
       ig.stroke();
       if (label) {
+        const dx=x>ART_WIDTH-280?-1:1;
+        const dy=y<140?1:-1;
+        ig.fillStyle=color;
+        ig.beginPath();
+        ig.moveTo(x,y+dy*32);
+        ig.lineTo(x,y+dy*126);
+        ig.lineTo(x+dx*62,y+dy*100);
+        ig.lineTo(x,y+dy*76);
+        ig.closePath();
+        ig.strokeStyle="white"; ig.lineWidth=5;
+        ig.stroke(); ig.fill();
+        ig.textAlign=dx===1?"left":"right";
         ig.font = "bold 34px sans-serif";
         ig.fillStyle = color;
         ig.strokeStyle = "#fff";
         ig.lineWidth = 8;
-        ig.strokeText(label, x + 40, y - 30);
-        ig.fillText(label, x + 40, y - 30);
+        ig.strokeText(label, x + dx*40, y + dy*32, 236);
+        ig.fillText(label, x + dx*40, y + dy*32, 236);
       }
       ig.restore();
     };
@@ -562,12 +607,28 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
   };
 
   if (amDrawer && ph.step === "draw") {
+    const redo: Stroke[] = [];
+    const restore = root.querySelector<HTMLButtonElement>(".redo")!;
+    const shape = root.querySelector<HTMLSelectElement>(".shape")!;
+    const opacity = root.querySelector<HTMLSelectElement>(".opacity")!;
+    const sample = root.querySelector<HTMLButtonElement>(".sample")!;
+    sample.onclick = () => {
+      sample.setAttribute("aria-pressed", String(sample.getAttribute("aria-pressed")!=="true"));
+    };
     let cur: Stroke | null = null;
     ink.classList.add("drawable");
     ink.addEventListener("pointerdown", (ev) => {
       const p = toArt(ev);
+      if (sample.getAttribute("aria-pressed")==="true") {
+        const rgb = ag.getImageData(Math.min(p.x,ART_WIDTH-1),Math.min(p.y,ART_HEIGHT-1),1,1).data;
+        const distances = ph.palette.map(hex => [0,1,2].reduce((sum,i) =>
+          sum+(parseInt(hex.slice(i*2+1,i*2+3),16)-rgb[i])**2,0));
+        root.querySelector<HTMLButtonElement>(`.color[data-i="${distances.indexOf(Math.min(...distances))}"]`)?.click();
+        sample.setAttribute("aria-pressed","false");
+        return;
+      }
       ink.setPointerCapture(ev.pointerId);
-      cur = { color: ph.palette[play.color], brush: play.brush, size: play.size, points: [p.x, p.y] };
+      cur = { opacity: Number(opacity.value) as Stroke["opacity"], color: ph.palette[play.color], brush: play.brush, size: play.size, points: [p.x, p.y] };
     });
     // 筆の大きさと色が分かる丸を、ポインタの位置に出す
     const cursor = (x: number, y: number) => {
@@ -597,11 +658,22 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
         return;
       }
       const n = cur.points.length;
-      if (Math.hypot(p.x - cur.points[n - 2], p.y - cur.points[n - 1]) < 3 || n >= 8000) return;
-      cur.points.push(p.x, p.y);
+      if (shape.value === "free" && Math.hypot(p.x - cur.points[n - 2], p.y - cur.points[n - 1]) < 3 || n >= 8000) return;
+      if (shape.value === "line") cur.points.splice(2, n, p.x, p.y);
+      else if (shape.value === "circle") {
+        const [x,y] = cur.points;
+        const radius = Math.min(Math.hypot(p.x-x,p.y-y), x,y,ART_WIDTH-x,ART_HEIGHT-y);
+        cur.points = [x,y];
+        // 描き始めは円の中心。次の移動のため中心を保持し、送る線には含めない。
+        for (let i=0;i<=80;i++) {
+          const angle = i*Math.PI/40;
+          cur.points.push(Math.round(x+radius*Math.cos(angle)),Math.round(y+radius*Math.sin(angle)));
+        }
+      } else cur.points.push(p.x, p.y);
       ig.clearRect(0, 0, ART_WIDTH, ART_HEIGHT);
-      if (cur.brush === "eraser") drawEraserTrail(ig, cur);
-      else drawStroke(ig, cur);
+      const preview = shape.value === "circle" ? {...cur, points:cur.points.slice(2)} : cur;
+      if (cur.brush === "eraser") drawEraserTrail(ig, preview);
+      else drawStroke(ig, preview);
       cursor(p.x, p.y);
     });
     ink.addEventListener("pointerleave", () => {
@@ -610,6 +682,9 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
     const end = () => {
       if (!cur) return;
       const s = cur;
+      if (shape.value==="circle" && s.points.length>2) s.points.splice(0,2);
+      redo.length=0;
+      restore.disabled=true;
       cur = null;
       ig.clearRect(0, 0, ART_WIDTH, ART_HEIGHT);
       play.strokes.push(s);
@@ -620,6 +695,11 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
     ink.addEventListener("pointerup", end);
     ink.addEventListener("pointercancel", end);
     onKey((ev) => {
+      if ((ev.ctrlKey || ev.metaKey) && (ev.key.toLowerCase()==="y" || (ev.shiftKey && ev.key.toLowerCase()==="z"))) {
+        ev.preventDefault();
+        restore.click();
+        return;
+      }
       if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z") {
         ev.preventDefault();
         root.querySelector<HTMLButtonElement>(".undo")?.click();
@@ -631,17 +711,30 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
       else if (k === "e") root.querySelector<HTMLElement>(`.brush[data-b="eraser"]`)?.click();
       else if (k === "p") root.querySelector<HTMLElement>(`.brush[data-b="pen"]`)?.click();
     });
+    restore.onclick = () => {
+      if (cur) return;
+      const stroke=redo.pop();
+      if (!stroke) return;
+      play.strokes.push(stroke);
+      restore.disabled=!redo.length;
+      send({t:"stroke",stroke});
+      paintAll();
+    };
     root.querySelector(".undo")?.addEventListener("click", () => {
-      if (play.strokes.length <= play.cycleStart) return;
-      play.strokes.pop();
+      if (cur) return;
+      if (play.strokes.length > play.cycleStart) {
+        redo.push(play.strokes.pop()!);
+        restore.disabled=false;
+      }
       send({ t: "undo" });
       paintAll();
     });
     root.querySelector(".clear")?.addEventListener("click", () => {
-      while (play.strokes.length > play.cycleStart) {
-        play.strokes.pop();
-        send({ t: "undo" });
-      }
+      if (cur || play.strokes.length <= play.cycleStart) return;
+      redo.length=0;
+      restore.disabled=true;
+      play.strokes.splice(play.cycleStart);
+      send({ t: "clear" });
       paintAll();
     });
   }

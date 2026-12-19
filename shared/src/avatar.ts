@@ -9,6 +9,8 @@ export const keys = Object.keys(slots) as Slot[];
 export const initial: Avatar = { body: "cat", hat: "", face: "", coat: "", hand: "", bg: "", fx: "", title: "" };
 
 export interface Totals {
+  challenge?: number;
+  friendship?: number;
   games: number;
   online: number;
   wins: number;
@@ -56,6 +58,7 @@ export const catalog: Item[] = [
     ["star", "星のシール", { price: 100 }], ["paint", "絵の具ペイント", { price: 100 }],
   ]),
   ...group("coat", [
+    ["stargazer", "星探しのマント", { goal: t => (t.challenge ?? 0)>=600, hint: "見破り挑戦で600点" }],
     ["apron", "アトリエのエプロン", 0], ["cape", "怪盗マント", { price: 300 }],
     ["sherlock", "探偵服", sleuth], ["robe", "星のローブ", 15], ["royal", "黄金のマント", 50],
     ["hood", "ミントパーカー", { price: 200 }], ["sailor", "マリンシャツ", { price: 250 }], ["master", "伝説の画家服", 100],
@@ -77,6 +80,8 @@ export const catalog: Item[] = [
   ]),
   ...medals.map((name, i): Item => ({ slot: "title", id: `medal${i}`, name, goal: (t) => t.awards.includes(name), hint: `試合で「${name}」を獲得` })),
   ...group("title", [
+    ["eagle", "星の目", { goal: t => (t.challenge ?? 0)>=300, hint: "見破り挑戦で300点" }],
+    ["soulmate", "名コンビ", { goal: t => (t.friendship ?? 0)>=200, hint: "仲良し度をLv.3にする" }],
     ["rookie", "はじめの一筆", 1], ["champ", "アトリエの王者", win], ["partner", "みんなの相棒", friends],
     ["hawk", "千里眼", sleuth], ["pro", "色彩の達人", gold], ["artist", "伝説の画家", 100],
   ]),

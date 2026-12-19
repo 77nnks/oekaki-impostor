@@ -8,8 +8,10 @@ import { drawSampleArt } from "./sampleArt";
 const cache = new Map<string, Promise<CanvasImageSource>>();
 
 /** お題の絵を読み込む。試しの絵はその場で描く。読み込めなければ試しの絵で代わりにする */
-export function loadArt(id: string, palette: readonly string[]): Promise<CanvasImageSource> {
-  let p = cache.get(id);
+export function loadArt(id: string, palette: readonly string[], prefetch = false): Promise<CanvasImageSource> {
+  const url = `${getServerUrl()}/art/${id}.webp`;
+  let p = cache.get(url);
+  cache.delete(url);
   if (!p) {
     p = id.startsWith("sample-")
       ? Promise.resolve(drawSampleArt(id, palette))
@@ -17,11 +19,16 @@ export function loadArt(id: string, palette: readonly string[]): Promise<CanvasI
           const img = new Image();
           img.crossOrigin = "anonymous";
           img.onload = () => resolve(img);
-          img.onerror = () => resolve(drawSampleArt("sample-room", findArt(id)?.palette ?? palette));
-          img.src = `${getServerUrl()}/art/${id}.webp`;
+          img.onerror = () => {
+            // 先読み失敗時は表示時に再取得。表示中の代替画像は回の途中で変えない。
+            if (prefetch && cache.get(url) === p) cache.delete(url);
+            resolve(drawSampleArt("sample-room", findArt(id)?.palette ?? palette));
+          };
+          img.src = url;
         });
-    cache.set(id, p);
   }
+  cache.set(url, p);
+  if (cache.size > 6) cache.delete(cache.keys().next().value!);
   return p;
 }
 
@@ -144,6 +151,8 @@ export function drawStroke(g: CanvasRenderingContext2D, s: Stroke) {
   g.save();
   g.lineCap = "round";
   g.lineJoin = "round";
+  const strength = s.brush === "eraser" ? 1 : (s.opacity ?? 100)/100;
+  g.globalAlpha = strength;
   g.strokeStyle = s.color;
   g.fillStyle = s.color;
   switch (s.brush) {
@@ -154,7 +163,7 @@ export function drawStroke(g: CanvasRenderingContext2D, s: Stroke) {
       break;
     case "marker":
       // 平たく半透明。1本の中で重なっても濃くならない
-      g.globalAlpha = 0.55;
+      g.globalAlpha = strength*0.55;
       // 点を1つ打っただけのときは端を伸ばさないと見えないので、四角い印にする(升目の数え方と同じ太さ)
       g.lineCap = s.points.length === 2 ? "square" : "butt";
       g.lineWidth = r * 2;
@@ -171,11 +180,11 @@ export function drawStroke(g: CanvasRenderingContext2D, s: Stroke) {
     case "watercolor":
       // にじむ: ぼかした太い線を薄く重ねる
       g.filter = `blur(${Math.max(1, r * 0.35)}px)`;
-      g.globalAlpha = 0.45;
+      g.globalAlpha = strength*0.45;
       g.lineWidth = r * 2.2;
       path(g, s.points);
       g.stroke();
-      g.globalAlpha = 0.35;
+      g.globalAlpha = strength*0.35;
       g.lineWidth = r * 1.4;
       path(g, s.points);
       g.stroke();
@@ -185,7 +194,7 @@ export function drawStroke(g: CanvasRenderingContext2D, s: Stroke) {
       g.lineWidth = Math.max(1.2, r / 4);
       const n = Math.max(3, Math.round(r / 2));
       for (let k = 0; k < n; k++) {
-        g.globalAlpha = 0.35 + rnd() * 0.45;
+        g.globalAlpha = strength*(0.35 + rnd()*0.45);
         const off = (k / (n - 1 || 1) - 0.5) * r * 1.6;
         path(g, s.points, off * 0.6 + (rnd() - 0.5) * 2, off + (rnd() - 0.5) * 2);
         g.stroke();

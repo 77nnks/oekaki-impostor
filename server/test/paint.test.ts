@@ -87,3 +87,9 @@ describe("CPUの強さ", () => {
     expect(hits(1)).toBeLessThan(hits(2));
   });
 });
+
+it("見えなくなる濃さや指定外の値を受け付けない", () => {
+  const line=s([1,2,3,4]);
+  for(const opacity of [70,85,100]) expect(validStroke({...line,opacity},[line.color])).toBe(true);
+  for(const opacity of [0,69,101,"70",null]) expect(validStroke({...line,opacity},[line.color])).toBe(false);
+});

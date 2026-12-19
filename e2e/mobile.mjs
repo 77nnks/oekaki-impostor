@@ -63,6 +63,7 @@ export async function run() {
     await p.tap(".practice .dismiss");
     await p.fill(".name", "スマホ");
     await p.click(".to-solo");
+    if (await p.isVisible(".practice .dismiss")) await p.click(".practice .dismiss");
     // 端末の描画速度によっては2秒ではタッチ操作が間に合わないため、公開は通常の最短設定で確認する。
     await p.tap(".turn-page");
     await p.selectOption('[data-k="revealSec"]', "10");

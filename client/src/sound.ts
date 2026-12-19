@@ -96,9 +96,10 @@ function tone(from: number, to: number, sec: number, at = 0, type: OscillatorTyp
 }
 
 // スタンプごとの声の抑揚。日本語音声は端末内で使える場合だけ利用する。
-const chants = [[520,830], [392,523,659], [350,330,293,370], [440,494,440,330], [590,520,390,255], [392,523,659,784]];
-export function cheer(index: number, text: string) {
+const chants = [[520,830], [392,523,659], [350,330,293,370], [440,494,440,330], [590,520,390,255], [392,523,659,784],[360,890],[440,660,554,880],[680,680,920],[330,280,196],[523,784,1046]];
+export function cheer(index: number, text: string, body = 'cat') {
   if (!ctx || muted || !sound.voice || document.hidden) return;
+  const pitch = ["bear","dragon","dog"].includes(body) ? .8 : ["bunny","ghost","frog"].includes(body) ? 1.22 : 1;
   const speech = window.speechSynthesis;
   const ja = sound.speech && speech?.getVoices().find(v => v.localService && /^ja\b/i.test(v.lang));
   if (ja) {
@@ -106,15 +107,16 @@ export function cheer(index: number, text: string) {
     const line = new SpeechSynthesisUtterance(text);
     line.voice = ja;
     line.lang = "ja-JP";
-    line.pitch = 1.32;
+    line.pitch = 1.32*pitch;
     line.rate = 1.2;
     line.volume = sound.voice / 100;
-    line.onerror = e => { if (!["interrupted","canceled"].includes(e.error)) chirp(index); };
+    line.onerror = e => { if (!["interrupted","canceled"].includes(e.error)) chirp(index,pitch); };
     speech.speak(line);
-  } else chirp(index);
+  } else chirp(index,pitch);
 }
-function chirp(index: number) {
+function chirp(index: number, pitch: number) {
   chants[index]?.forEach((f, i) => {
+    f *= pitch;
     const end = f * (i%2 ? 1.13 : .86);
     tone(f, end, .22, i*.105, "triangle", .15, true);
     tone(f*2, end*2, .16, i*.105, "sine", .075, true);
@@ -132,6 +134,9 @@ export const sfx = {
     tone(880, 880, 0.18, 0.1, "triangle");
   },
   /** 残り数秒の秒読み */
+  drum() {
+    for (let i=0;i<6;i++) tone(175,62,.085,i*.065,"triangle",.12);
+  },
   tick() {
     tone(1000, 1000, 0.06, 0, "square", 0.05);
   },

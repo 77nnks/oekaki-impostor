@@ -9,12 +9,12 @@ import park from "./assets/ui/park.webp";
 
 const colors = [[6, "白"], [3, "黄色"], [7, "青"]] as const;
 
-export function openPractice(startSolo: () => void) {
+export function openPractice(startSolo: () => void, first = false) {
   const { id, palette } = findArt("sample-park")!;
   const original = drawSampleArt(id, palette);
   const bird: Stroke = { brush: "pen", size: 1, color: palette[7], points: [610, 322, 635, 315, 668, 324, 700, 350, 724, 320, 755, 304, 784, 307] };
   const grid = newGrid();
-  const dialog = panel("practice", "おためし練習", `
+  const dialog = panel("practice", first ? "はじめての遊び方" : "おためし練習", `
     <ol class="steps"><li>① 描く</li><li>② 覚える</li><li>③ 見つける</li></ol>
     <p class="task" aria-live="polite"></p>
     <canvas width="${ART_WIDTH}" height="${ART_HEIGHT}" aria-label="練習用の公園の絵"></canvas>
@@ -24,6 +24,14 @@ export function openPractice(startSolo: () => void) {
     </div>
     <p class="feedback" role="status"></p>
     <div class="actions"><button class="hint">ヒント</button><button class="next primary"></button></div>`);
+  if (first) {
+    const skip = dialog.querySelector<HTMLButtonElement>(".dismiss")!;
+    skip.textContent = "スキップ";
+    skip.addEventListener("click", () => {
+      localStorage.setItem("oi.tutorial", "skip");
+      startSolo();
+    });
+  }
   const canvas = dialog.querySelector("canvas")!;
   const ctx = canvas.getContext("2d")!;
   const task = dialog.querySelector<HTMLElement>(".task")!;
@@ -197,6 +205,7 @@ export function openPractice(startSolo: () => void) {
         next.disabled = true;
         return;
       }
+      localStorage.setItem("oi.tutorial", "done");
       step = "done";
     } else {
       dialog.close();

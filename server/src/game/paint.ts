@@ -22,6 +22,7 @@ export function validStroke(s: unknown, palette: readonly string[]): s is Stroke
   if (typeof st.color !== "string" || !palette.includes(st.color)) return false;
   if (!BRUSHES.includes(st.brush as Stroke["brush"])) return false;
   if (st.size !== 0 && st.size !== 1 && st.size !== 2) return false;
+  if (st.opacity !== undefined && ![70,85,100].includes(st.opacity)) return false;
   const pts = st.points;
   if (!Array.isArray(pts) || pts.length < 2 || pts.length % 2 !== 0 || pts.length > MAX_POINTS * 2) return false;
   for (let i = 0; i < pts.length; i += 2) {

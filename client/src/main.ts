@@ -2,6 +2,10 @@
 // タイトル → 部屋(待合室・対戦中・結果)。対戦中の画面は play.ts。
 // PC とスマホで共通。スマホ用の並びは layout.ts が <html> に付ける .mobile で切り替える(ゲームの中身と通信は共通)。
 import "./style.css";
+import { challenge } from "./challenge";
+import { bond, level } from "./bond";
+import { loadArt } from "./paint";
+import { ART, findArt } from "../../shared/src/art";
 import type { ClientMsg, FinaleResult, GameSettings, ServerMsg } from "../../shared/src/protocol";
 import { DEFAULT_SETTINGS, SETTING_CHOICES } from "../../shared/src/protocol";
 import { APP_BUILD, IS_APP, Connection, createRoom, forgetLastRoom, getServerUrl, inviteUrl, lastRoom, prepareRejoin, setServerUrl } from "./net";
@@ -120,7 +124,7 @@ function titleHtml(): string {
       <div class="player-info">
         <label class="name-row"><span>プレイヤー名</span>
           <input class="name" maxlength="12" value="${saved}" placeholder="えかき">${icon("pencil")}</label>
-        ${progress ? `<div class="wallet">${icon("palette")}<b>${progress.balance.toLocaleString("ja-JP")}</b> pt</div>` : ""}
+        ${progress ? `<div class="wallet">${icon("palette")}<b>${progress.balance.toLocaleString("ja-JP")}</b> pt ・ Lv.${level(progress.avatar.body)}</div>` : ""}
       </div>
     </div>
     ${err}
@@ -129,6 +133,7 @@ function titleHtml(): string {
     <button class="to-solo mode">${icon("solo")}<span>1人で遊ぶ<small>CPUと対戦</small></span></button>
     <button class="to-online mode">${icon("group")}<span>みんなで遊ぶ<small>オンライン ・ 2〜4人</small></span></button>
     <div class="menu-tools">
+      <button class="to-challenge">${icon("trophy")}見破り挑戦</button>
       <button class="open-practice">${icon("paint")}おためし練習</button>
       <button class="open-howto howto-btn">${icon("book")}遊び方</button>
       <button class="open-records">${icon("trophy")}戦績・称号</button>
@@ -142,12 +147,16 @@ function titleHtml(): string {
 }
 
 function bindTitle() {
+  ui.querySelector(".to-challenge")?.addEventListener("click", () => challenge().addEventListener("close", () => render(), { once:true }));
   ui.querySelector(".name")?.addEventListener("change", () => localStorage.setItem(NAME_KEY, myName()));
   const playSolo = () => {
     localStorage.setItem(NAME_KEY, myName());
     enterSolo(myName());
   };
-  ui.querySelector(".to-solo")?.addEventListener("click", playSolo);
+  ui.querySelector(".to-solo")?.addEventListener("click", () => {
+    if (localStorage.getItem("oi.tutorial") || localStorage.getItem("oi.soloArt")) return playSolo();
+    openPractice(playSolo, true);
+  });
   ui.querySelector(".open-practice")?.addEventListener("click", () => openPractice(playSolo));
   ui.querySelector(".open-records")?.addEventListener("click", () => openRecords());
   ui.querySelector(".join-invite")?.addEventListener("click", () => {
@@ -246,10 +255,19 @@ function enterSolo(name: string) {
   state.error = "";
   state.screen = "room";
   let n = 0;
+  const historyKey = "oi.soloArt";
+  const history = new Set((localStorage.getItem(historyKey) ?? "").split(","));
+  const usedArt = new Set(ART.filter(a => history.has(a.id)).map(a => a.id));
   const solo = startSolo({
+    usedArt,
     humanName: name,
     avatar: myAvatar(),
-    onHuman: onMessage,
+    onHuman: msg => {
+      if (msg.t === "room" && msg.phase.kind === "playing" && msg.phase.step === "memorize") {
+        localStorage.setItem(historyKey, [...usedArt].join(","));
+      }
+      onMessage(msg);
+    },
     now: () => Date.now(),
     setTimer: (ms, fn) => {
       const h = setTimeout(fn, ms);
@@ -273,7 +291,7 @@ function showConnStatus(st: "connecting" | "open" | "closed" | "lost") {
     document.body.appendChild(bar);
   }
   bar.textContent = "回線が切れました。つなぎ直しています…";
-  bar.hidden = st !== "closed";
+  bar.hidden = st !== "closed" && !(st === "connecting" && state.playerId);
 }
 
 function leaveRoom(opts: { keepRejoin?: boolean } = {}) {
@@ -323,6 +341,8 @@ function onMessage(msg: ServerMsg) {
       if (msg.phase.kind !== "lobby") document.querySelector<HTMLDialogElement>(".copy-invite[open]")?.close();
       if (msg.phase.kind === "playing") {
         document.querySelector<HTMLDialogElement>(".atelier[open]")?.close();
+        const next = msg.phase.nextArtId && findArt(msg.phase.nextArtId);
+        if (next) void loadArt(next.id, next.palette, true);
         state.played = msg.players.some((p) => p.id === state.playerId);
       } else {
         document.querySelector<HTMLDialogElement>(".exit-game[open]")?.close();
@@ -336,6 +356,7 @@ function onMessage(msg: ServerMsg) {
       if (state.played) {
         state.played = false;
         state.beforeMatch = readProgress();
+        bond(myAvatar(), 25);
         state.recordNotice = recordMatch(state.code === "1人" ? "solo" : "online", msg.result.scores, state.playerId);
       }
       state.finale = msg.result;
@@ -441,7 +462,7 @@ function winnerHtml(): string {
 
 function roomHtml(): string {
   const room = state.room;
-  if (!room) return `<div class="room waiting"><p>部屋につないでいます…</p><button class="leave">タイトルへ</button></div>`;
+  if (!room) return `<div class="room waiting"><div class="loading-pet">${portrait(myAvatar(),"focus")}</div><p>部屋につないでいます…</p><button class="leave">タイトルへ</button></div>`;
   const me = room.players.find((p) => p.id === state.playerId);
   const ph = room.phase;
   const solo = state.code === "1人";
@@ -574,8 +595,10 @@ function render(force = false) {
   if (state.screen === "title") {
     clearBook?.();
     clearBook = undefined;
+    const returning = !!shownKey;
     shownKey = "";
     ui.innerHTML = titleHtml();
+    if (returning) ui.firstElementChild?.classList.add("arriving");
     bindTitle();
     afterRender();
     return;
@@ -585,9 +608,11 @@ function render(force = false) {
   if (!force && key === shownKey && ph?.kind === "playing") return renderSoft();
   if (ph?.kind === "playing" && key !== shownKey) enterStep(ph);
   if (ph?.kind !== "playing") resetPlay();
+  const changed = key !== shownKey;
   const keepPage = shownKey === key && !!ui.querySelector(".second-page");
   shownKey = key;
   ui.innerHTML = roomHtml();
+  if (changed) ui.firstElementChild?.classList.add("arriving");
   const book = ui.querySelector<HTMLElement>(".room.lobby, .room.finale");
   clearBook?.();
   clearBook = book ? bookTabs(book, keepPage) : undefined;

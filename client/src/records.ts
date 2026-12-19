@@ -1,5 +1,6 @@
 import { paginate } from "./pages";
-import type { Totals } from "../../shared/src/avatar";
+import { best, xp } from "./bond";
+import { catalog as items, type Totals } from "../../shared/src/avatar";
 import type { FinalScore } from "../../shared/src/protocol";
 import { panel } from "./panel";
 
@@ -48,6 +49,7 @@ export function totals(): Totals {
   const games = solo.games + online.games;
   const wins = solo.wins + online.wins;
   return {
+    challenge: best(), friendship: Math.max(...items.filter(i=>i.slot==="body").map(i=>xp(i.id))),
     games, wins, online: online.games, hits: solo.hits + online.hits,
     score: solo.positiveScore + online.positiveScore,
     awards: [...new Set([...solo.awards, ...online.awards])],

@@ -7,6 +7,7 @@ import type { Rng } from "./rng";
 
 export interface SoloOptions {
   humanName: string;
+  usedArt?: Set<string>;
   avatar?: Avatar;
   onHuman: (msg: ServerMsg) => void;
   now: () => number;
@@ -47,7 +48,7 @@ export function startSolo(o: SoloOptions): SoloGame {
     rng: o.rng,
     newId: o.newId,
   };
-  const game = new Game("SOLO", io, { ...(o.rules ?? DEFAULT_RULES), quick: 1 });
+  const game = new Game("SOLO", io, { ...(o.rules ?? DEFAULT_RULES), quick: 1 }, undefined, o.usedArt);
   humanId = game.join(o.humanName, undefined, false, o.avatar) as string;
   game.join(CPU_NAME, undefined, true, { ...initial, body: o.avatar?.body === "dog" ? "cat" : "dog", hat: "detective", coat: "sherlock" });
   game.resendState(humanId);

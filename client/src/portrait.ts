@@ -85,13 +85,14 @@ const hats: Record<string, string> = {
   flower: [0,1,2,3,4].map(i=>oval(81+9*Math.cos(i*1.257),30+9*Math.sin(i*1.257),6,6,pink,true)).join("") + oval(81,30,6,6,gold,true),
 };
 const coats: Record<string, string> = {
-  apron: "#439b91", cape: "#81336d", sherlock: "#bb814c", robe: "#5a4489", royal: "#cb4752", hood: "#64cbbb", sailor: "#f7fbfe", master: "#313c68",
+  stargazer: "#1b6096", apron: "#439b91", cape: "#81336d", sherlock: "#bb814c", robe: "#5a4489", royal: "#cb4752", hood: "#64cbbb", sailor: "#f7fbfe", master: "#313c68",
 };
 function outfit(id: string, color: string) {
   const base = path("M40 74 Q26 104 45 107 H75 Q94 104 80 74Z", coats[id] ?? color);
-  const cape = ["cape","royal","robe","master"].includes(id);
+  const cape = ["cape","royal","robe","master","stargazer"].includes(id);
   const back = cape ? path("M41 74 L22 107 Q60 95 98 107 L79 74Z", coats[id]) : "";
   const details: Record<string,string> = {
+    stargazer: star(60,91,10) + star(46,96,4) + star(74,96,4),
     apron: path("M48 90 H72 V95 Q60 105 48 95Z", "#8dd4bf") + oval(64,94,3,2,gold),
     sherlock: path("M45 79 L60 91 75 79 M60 91 V105 M43 99 H77", "none", "#694033"),
     hood: both(path("M52 80 V91", "none", paper)) + path("M49 101 L54 95 H66 L71 101"),

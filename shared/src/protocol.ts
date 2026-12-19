@@ -13,7 +13,7 @@ import type { Avatar } from "./avatar";
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 10;
+export const PROTOCOL_VERSION = 13;
 
 /** 最新版のアプリを置いている場所(版が古いときに案内する) */
 export const RELEASES_URL = "https://github.com/77nnks/oekaki-impostor/releases/latest";
@@ -47,6 +47,7 @@ export type BrushSize = 0 | 1 | 2;
 
 /** 1本の線。points は [x0, y0, x1, y1, ...] の絵の画素座標(整数) */
 export interface Stroke {
+  opacity?: 70 | 85 | 100;
   color: string; // パレットの色(#rrggbb)
   brush: Brush;
   size: BrushSize;
@@ -80,6 +81,7 @@ export interface RoundInfo {
   rounds: number;
   drawerId: string;
   artId: string;
+  nextArtId?: string; // 答え合わせ中の先読み用
   palette: string[];
   step: Step;
   cycle: number; // 何回目の加筆か(0 から)
@@ -140,7 +142,7 @@ export interface FinaleResult {
 }
 
 /** 公開・判定・答え合わせの間に送れる定型スタンプ(自由入力のチャットは無し) */
-export const STAMPS = ["えっ!", "うまい!", "あやしい…", "なるほど", "くやしい!", "おみごと!"] as const;
+export const STAMPS = ["えっ!", "うまい!", "あやしい…", "なるほど", "くやしい!", "おみごと!", "ぴょん！", "ダンス♪", "パチパチ", "すやすや", "ハイタッチ！"] as const;
 /** 同じ人が続けてスタンプを送れる間隔 */
 export const STAMP_INTERVAL_MS = 1500;
 
@@ -178,7 +180,8 @@ export type ClientMsg =
   | { t: "stroke"; stroke: Stroke } // 描く人が加筆中に1本描いた
   | { t: "finishDraw"; round: number; cycle: number }
   | { t: "skipAnswer"; round: number } // 1人モードだけ
-  | { t: "undo" } // 描く人がこの回の最後の1本を取り消す
+  | { t: "clear" } // この回の線をまとめて取り消す
+  | { t: "undo" } // 最後の線または全消去を取り消す
   | { t: "tap"; x: number; y: number } // 見つける人が公開中に指摘(1回だけ)
   | { t: "pass" } // 見つける人が今回は指摘しない
-  | { t: "stamp"; stamp: number }; // 定型スタンプ(公開・判定・答え合わせの間だけ)
+  | { t: "stamp"; stamp: number }; // 試合中の定型スタンプ

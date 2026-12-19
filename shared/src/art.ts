@@ -74,12 +74,14 @@ export const SAMPLE_ART: readonly ArtEntry[] = [
 ];
 
 /** 同じ部屋では全種類を使い切ってから次の一巡へ。周回の境目でも同じ試合の絵は避ける。 */
-export function pickArt(rng: () => number, used: Set<string>, inMatch: ReadonlySet<string>): ArtEntry {
-  const pool = ART.length ? ART : SAMPLE_ART;
+export function pickArt(rng: () => number, used: Set<string>, inMatch: ReadonlySet<string>, pool = ART.length ? ART : SAMPLE_ART): ArtEntry {
+  if (!pool.length) pool = SAMPLE_ART;
   if (used.size >= pool.length) used.clear();
   const fresh = pool.filter((a) => !used.has(a.id));
   const unique = fresh.filter((a) => !inMatch.has(a.id));
-  const from = unique.length ? unique : fresh;
+  const themes = new Set(pool.filter(a => inMatch.has(a.id)).map(a => a.theme));
+  const different = unique.filter(a => !themes.has(a.theme));
+  const from = different.length ? different : unique.length ? unique : fresh;
   const art = from[Math.floor(rng() * from.length)];
   used.add(art.id);
   return art;

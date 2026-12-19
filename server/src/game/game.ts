@@ -6,7 +6,7 @@ import { cleanAvatar, type Avatar } from "../../../shared/src/avatar";
 // 加筆の場所(升目)と線は、公開まで見つける人に送らない。
 import type { ClientMsg, FinaleResult, JudgeResult, Phase, PlayerInfo, RoundAnswer, RoundInfo, ServerMsg, Stroke } from "../../../shared/src/protocol";
 import { DEFAULT_SETTINGS, SETTING_CHOICES, STAMPS, STAMP_INTERVAL_MS, type GameSettings } from "../../../shared/src/protocol";
-import { pickArt } from "../../../shared/src/art";
+import { findArt, pickArt } from "../../../shared/src/art";
 import { awardsFor, emptyStats } from "./awards";
 import { cpuFind, cpuStrokes } from "./cpu";
 import { countByCycle, hitCycle, newGrid, paintStroke, validStroke, type Grid } from "./paint";
@@ -83,6 +83,7 @@ interface RoundState {
   grid: Grid;
   /** この回の加筆を始める前の升目(取り消しで描き直すため) */
   gridAtCycleStart: Grid;
+  cleared?: Stroke[];
   strokes: Stroke[];
   strokeCycles: number[]; // strokes と同じ並びで、何回目の加筆か
   cycleStrokeStart: number;
@@ -106,7 +107,6 @@ export class Game {
   private order: string[] = []; // 描く人の順番
   /** 観戦中の人(始まった部屋に入った人。待合室に戻ると空きがあれば参加者になる) */
   private watchers: { id: string; name: string; connected: boolean; avatar: Avatar }[] = [];
-  private usedArt = new Set<string>();
   private matchArt = new Set<string>();
 
   constructor(
@@ -114,6 +114,7 @@ export class Game {
     private io: GameIO,
     private rules: Rules = DEFAULT_RULES,
     private minPlayers = MIN_PLAYERS,
+    private usedArt = new Set<string>(),
   ) {}
 
   // --- 参加と退出 ---
@@ -257,6 +258,15 @@ export class Game {
           this.afterAnswer();
         }
         return;
+      case "clear":
+        if (r && r.info.step === "draw" && r.info.drawerId === p.id && r.strokes.length > r.cycleStrokeStart) {
+          r.cleared = r.strokes.splice(r.cycleStrokeStart);
+          r.strokeCycles.length = r.cycleStrokeStart;
+          r.grid = r.gridAtCycleStart.slice();
+          this.recount(r);
+          this.sendDrawn(r);
+        }
+        return;
       case "undo":
         if (r && r.info.step === "draw" && r.info.drawerId === p.id) this.undo(r);
         return;
@@ -278,7 +288,7 @@ export class Game {
   /** スタンプ: 公開・判定・答え合わせの間だけ。連打は間隔をあけさせる */
   private stamp(from: string, stamp: number) {
     const r = this.round;
-    if (!r || (r.info.step !== "reveal" && r.info.step !== "judge" && r.info.step !== "roundEnd")) return;
+    if (!r) return;
     if (!Number.isInteger(stamp) || stamp < 0 || stamp >= STAMPS.length) return;
     const now = this.io.now();
     if (now - (this.lastStamp.get(from) ?? -Infinity) < STAMP_INTERVAL_MS) return;
@@ -301,8 +311,7 @@ export class Game {
     this.startRound(0);
   }
 
-  private startRound(index: number) {
-    const art = pickArt(this.io.rng, this.usedArt, this.matchArt);
+  private startRound(index: number, art = pickArt(this.io.rng, this.usedArt, this.matchArt)) {
     this.matchArt.add(art.id);
     const grid = newGrid();
     this.round = {
@@ -337,6 +346,7 @@ export class Game {
   private startDraw() {
     const r = this.round!;
     r.gridAtCycleStart = r.grid.slice();
+    r.cleared = undefined;
     r.cycleStrokeStart = r.strokes.length;
     const drawer = this.players.find((p) => p.id === r.info.drawerId);
     const ms = this.drawTime(!!drawer?.cpu);
@@ -429,6 +439,8 @@ export class Game {
       cycles: r.cyclePoints.map((points, c) => ({ points, found: r.found.has(c) })),
       deltas: this.players.map((p) => ({ playerId: p.id, delta: p.score - (r.scoresAtStart.get(p.id) ?? 0) })),
     };
+    const next = r.info.round + 1 < r.info.rounds ? pickArt(this.io.rng, this.usedArt, this.matchArt) : undefined;
+    r.info.nextArtId = next?.id;
     this.setStep("roundEnd", this.rules.roundEndMs, () => this.afterAnswer());
     for (const id of this.audience()) this.io.send(id, { t: "answer", answer: this.lastAnswer });
   }
@@ -437,7 +449,7 @@ export class Game {
     this.cancelTimer?.();
     this.cancelTimer = null;
     const { round, rounds } = this.round!.info;
-    if (round + 1 < rounds) this.startRound(round + 1);
+    if (round + 1 < rounds) this.startRound(round + 1, findArt(this.round!.info.nextArtId!));
     else this.finish();
   }
 
@@ -469,7 +481,7 @@ export class Game {
   private addStroke(r: RoundState, stroke: unknown) {
     if (r.strokes.length - r.cycleStrokeStart >= this.rules.maxStrokesPerCycle) return;
     if (!validStroke(stroke, r.info.palette)) return;
-    const s: Stroke = { color: stroke.color, brush: stroke.brush, size: stroke.size, points: [...stroke.points] };
+    const s: Stroke = { color: stroke.color, opacity: stroke.opacity, brush: stroke.brush, size: stroke.size, points: [...stroke.points] };
     r.strokes.push(s);
     r.strokeCycles.push(r.info.cycle);
     paintStroke(r.grid, s, r.info.cycle);
@@ -478,9 +490,15 @@ export class Game {
   }
 
   private undo(r: RoundState) {
-    if (r.strokes.length <= r.cycleStrokeStart) return;
-    r.strokes.pop();
-    r.strokeCycles.pop();
+    if (r.strokes.length > r.cycleStrokeStart) {
+      r.strokes.pop();
+      r.strokeCycles.pop();
+    } else if (r.cleared) {
+      r.strokes.push(...r.cleared);
+      r.strokeCycles.push(...r.cleared.map(() => r.info.cycle));
+      r.cleared = undefined;
+      this.io.send(r.info.drawerId, this.strokesMsg(r));
+    } else return;
     r.grid = r.gridAtCycleStart.slice();
     for (const s of r.strokes.slice(r.cycleStrokeStart)) paintStroke(r.grid, s, r.info.cycle);
     this.recount(r);

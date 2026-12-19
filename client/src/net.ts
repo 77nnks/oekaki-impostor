@@ -56,6 +56,20 @@ export class Connection {
   private ws: WebSocket | null = null;
   private closedByUser = false;
   private retry = 0;
+  private retryTimer = 0;
+  private handshake = 0;
+  private offline = () => {
+    if (!this.welcomed || this.closedByUser) return;
+    clearTimeout(this.retryTimer);
+    clearTimeout(this.handshake);
+    const old = this.ws;
+    this.ws = null;
+    old?.close();
+    this.onStatus("closed");
+  };
+  private online = () => {
+    if (this.welcomed && !this.ws) this.connect();
+  };
 
   constructor(
     private code: string,
@@ -65,15 +79,21 @@ export class Connection {
   ) {}
 
   connect() {
-    if (this.closedByUser) return;
+    if (this.closedByUser || this.ws) return;
+    clearTimeout(this.retryTimer);
+    if (this.welcomed && !navigator.onLine) return;
     const base = getServerUrl().replace(/^http/, "ws");
     this.onStatus("connecting");
     const ws = new WebSocket(`${base}/rooms/${this.code}/ws`);
     this.ws = ws;
+    window.addEventListener("online", this.online);
+    window.addEventListener("offline", this.offline);
+    this.handshake = window.setTimeout(() => {
+      if (this.ws === ws) ws.close();
+    }, 10000);
     ws.onopen = () => {
       if (this.closedByUser || this.ws !== ws) return;
-      this.retry = 0;
-      this.onStatus("open");
+
       const playerId = sessionStorage.getItem(`oi.player.${this.code}`) ?? undefined;
       this.send({ t: "hello", name: this.name, avatar: myAvatar(), playerId, protocol: PROTOCOL_VERSION });
     };
@@ -81,6 +101,9 @@ export class Connection {
       if (this.closedByUser || this.ws !== ws) return;
       const msg = JSON.parse(ev.data as string) as ServerMsg;
       if (msg.t === "welcome") {
+        clearTimeout(this.handshake);
+        this.retry = 0;
+        this.onStatus("open");
         this.welcomed = true;
         sessionStorage.setItem(`oi.player.${this.code}`, msg.playerId);
         // アプリを閉じてしまっても、タイトルの「ゲームに戻る」から同じ席に戻れるように覚えておく
@@ -91,6 +114,8 @@ export class Connection {
     };
     ws.onclose = () => {
       if (this.ws !== ws) return;
+      clearTimeout(this.handshake);
+      this.ws = null;
       if (this.closedByUser) return this.onStatus("closed");
       // 一度も入れないまま切れた(部屋がない・サーバーにつながらない)ときは、待たせずにタイトルへ戻す
       if (!this.welcomed && ++this.failedBeforeWelcome >= 2) {
@@ -103,7 +128,7 @@ export class Connection {
         // 回線が一瞬切れても同じプレイヤーとして戻れるよう、少し待って再接続する(最大でおよそ40秒)
         this.onStatus("closed");
         this.retry++;
-        setTimeout(() => this.connect(), Math.min(5000, 1000 * this.retry));
+        this.retryTimer = window.setTimeout(() => this.connect(), Math.min(5000, 500 * 2 ** (this.retry - 1)));
       } else this.onStatus("lost");
     };
   }
@@ -117,6 +142,10 @@ export class Connection {
 
   close() {
     this.closedByUser = true;
+    clearTimeout(this.retryTimer);
+    clearTimeout(this.handshake);
+    window.removeEventListener("online", this.online);
+    window.removeEventListener("offline", this.offline);
     this.ws?.close();
   }
 }
