@@ -2,6 +2,8 @@
 // タイトル → 部屋(待合室・対戦中・結果)。対戦中の画面は play.ts。
 // PC とスマホで共通。スマホ用の並びは layout.ts が <html> に付ける .mobile で切り替える(ゲームの中身と通信は共通)。
 import "./style.css";
+import { challenge } from "./challenge";
+import { bond, level } from "./bond";
 import { ART } from "../../shared/src/art";
 import type { ClientMsg, FinaleResult, GameSettings, ServerMsg } from "../../shared/src/protocol";
 import { DEFAULT_SETTINGS, SETTING_CHOICES } from "../../shared/src/protocol";
@@ -121,7 +123,7 @@ function titleHtml(): string {
       <div class="player-info">
         <label class="name-row"><span>プレイヤー名</span>
           <input class="name" maxlength="12" value="${saved}" placeholder="えかき">${icon("pencil")}</label>
-        ${progress ? `<div class="wallet">${icon("palette")}<b>${progress.balance.toLocaleString("ja-JP")}</b> pt</div>` : ""}
+        ${progress ? `<div class="wallet">${icon("palette")}<b>${progress.balance.toLocaleString("ja-JP")}</b> pt ・ Lv.${level(progress.avatar.body)}</div>` : ""}
       </div>
     </div>
     ${err}
@@ -130,6 +132,7 @@ function titleHtml(): string {
     <button class="to-solo mode">${icon("solo")}<span>1人で遊ぶ<small>CPUと対戦</small></span></button>
     <button class="to-online mode">${icon("group")}<span>みんなで遊ぶ<small>オンライン ・ 2〜4人</small></span></button>
     <div class="menu-tools">
+      <button class="to-challenge">${icon("trophy")}見破り挑戦</button>
       <button class="open-practice">${icon("paint")}おためし練習</button>
       <button class="open-howto howto-btn">${icon("book")}遊び方</button>
       <button class="open-records">${icon("trophy")}戦績・称号</button>
@@ -143,6 +146,7 @@ function titleHtml(): string {
 }
 
 function bindTitle() {
+  ui.querySelector(".to-challenge")?.addEventListener("click", () => challenge().addEventListener("close", () => render(), { once:true }));
   ui.querySelector(".name")?.addEventListener("change", () => localStorage.setItem(NAME_KEY, myName()));
   const playSolo = () => {
     localStorage.setItem(NAME_KEY, myName());
@@ -346,6 +350,7 @@ function onMessage(msg: ServerMsg) {
       if (state.played) {
         state.played = false;
         state.beforeMatch = readProgress();
+        bond(myAvatar(), 25);
         state.recordNotice = recordMatch(state.code === "1人" ? "solo" : "online", msg.result.scores, state.playerId);
       }
       state.finale = msg.result;

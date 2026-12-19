@@ -1,3 +1,8 @@
+export const zoomButtons = `<div class="zoom">
+        <button class="pan" title="ドラッグで移動" hidden>移動</button>
+        <button class="minus" aria-label="縮小">−</button>
+        <button class="reset" aria-label="全体に戻す" title="全体に戻す">1×</button>
+        <button class="plus" aria-label="拡大">＋</button></div>`;
 // 絵と入力面を一緒に動かす。座標変換は変形後の ink の矩形を使う。
 export function bindZoom(ink: HTMLCanvasElement) {
   const frame = ink.parentElement!;
@@ -18,13 +23,13 @@ export function bindZoom(ink: HTMLCanvasElement) {
     pan.hidden = level === 1;
     pan.setAttribute("aria-pressed", String(moving));
     frame.classList.toggle("moving", moving);
-    reset.textContent = level+"×";
+    reset.textContent = Math.round(level*10)/10+"×";
     minus.disabled = level === 1;
     plus.disabled = level === 4;
   }
   function zoom(next:number, cx=.5, cy=.5) {
     if (drag || ink.matches(":active")) return;
-    next = Math.max(1, Math.min(4, next));
+    next = Math.max(1, Math.min(4, Math.round(next)));
     x = cx - (cx-x)*next/level;
     y = cy - (cy-y)*next/level;
     level = next;
@@ -57,4 +62,12 @@ export function bindZoom(ink: HTMLCanvasElement) {
   });
   frame.addEventListener("lostpointercapture", e => { if (drag?.id===e.pointerId) drag=undefined; });
   apply();
+  // 自動再生時だけ注目する加筆を中央に寄せる。
+  return (scale:number, cx=.5, cy=.5) => {
+    level = scale;
+    x = .5-cx*level;
+    y = .5-cy*level;
+    moving = false;
+    apply();
+  };
 }

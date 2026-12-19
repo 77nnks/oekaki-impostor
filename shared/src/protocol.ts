@@ -13,7 +13,7 @@ import type { Avatar } from "./avatar";
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 11;
+export const PROTOCOL_VERSION = 12;
 
 /** 最新版のアプリを置いている場所(版が古いときに案内する) */
 export const RELEASES_URL = "https://github.com/77nnks/oekaki-impostor/releases/latest";
@@ -47,6 +47,7 @@ export type BrushSize = 0 | 1 | 2;
 
 /** 1本の線。points は [x0, y0, x1, y1, ...] の絵の画素座標(整数) */
 export interface Stroke {
+  opacity?: 70 | 85 | 100;
   color: string; // パレットの色(#rrggbb)
   brush: Brush;
   size: BrushSize;
@@ -140,7 +141,7 @@ export interface FinaleResult {
 }
 
 /** 公開・判定・答え合わせの間に送れる定型スタンプ(自由入力のチャットは無し) */
-export const STAMPS = ["えっ!", "うまい!", "あやしい…", "なるほど", "くやしい!", "おみごと!"] as const;
+export const STAMPS = ["えっ!", "うまい!", "あやしい…", "なるほど", "くやしい!", "おみごと!", "ぴょん！", "ダンス♪", "パチパチ", "すやすや", "ハイタッチ！"] as const;
 /** 同じ人が続けてスタンプを送れる間隔 */
 export const STAMP_INTERVAL_MS = 1500;
 

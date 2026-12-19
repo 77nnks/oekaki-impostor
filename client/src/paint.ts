@@ -144,6 +144,8 @@ export function drawStroke(g: CanvasRenderingContext2D, s: Stroke) {
   g.save();
   g.lineCap = "round";
   g.lineJoin = "round";
+  const strength = s.brush === "eraser" ? 1 : (s.opacity ?? 100)/100;
+  g.globalAlpha = strength;
   g.strokeStyle = s.color;
   g.fillStyle = s.color;
   switch (s.brush) {
@@ -154,7 +156,7 @@ export function drawStroke(g: CanvasRenderingContext2D, s: Stroke) {
       break;
     case "marker":
       // 平たく半透明。1本の中で重なっても濃くならない
-      g.globalAlpha = 0.55;
+      g.globalAlpha = strength*0.55;
       // 点を1つ打っただけのときは端を伸ばさないと見えないので、四角い印にする(升目の数え方と同じ太さ)
       g.lineCap = s.points.length === 2 ? "square" : "butt";
       g.lineWidth = r * 2;
@@ -171,11 +173,11 @@ export function drawStroke(g: CanvasRenderingContext2D, s: Stroke) {
     case "watercolor":
       // にじむ: ぼかした太い線を薄く重ねる
       g.filter = `blur(${Math.max(1, r * 0.35)}px)`;
-      g.globalAlpha = 0.45;
+      g.globalAlpha = strength*0.45;
       g.lineWidth = r * 2.2;
       path(g, s.points);
       g.stroke();
-      g.globalAlpha = 0.35;
+      g.globalAlpha = strength*0.35;
       g.lineWidth = r * 1.4;
       path(g, s.points);
       g.stroke();
@@ -185,7 +187,7 @@ export function drawStroke(g: CanvasRenderingContext2D, s: Stroke) {
       g.lineWidth = Math.max(1.2, r / 4);
       const n = Math.max(3, Math.round(r / 2));
       for (let k = 0; k < n; k++) {
-        g.globalAlpha = 0.35 + rnd() * 0.45;
+        g.globalAlpha = strength*(0.35 + rnd()*0.45);
         const off = (k / (n - 1 || 1) - 0.5) * r * 1.6;
         path(g, s.points, off * 0.6 + (rnd() - 0.5) * 2, off + (rnd() - 0.5) * 2);
         g.stroke();

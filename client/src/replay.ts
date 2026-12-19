@@ -13,7 +13,7 @@ export function replayControls() {
 
 export function bindReplay(
   root: HTMLElement, g: CanvasRenderingContext2D, image: CanvasImageSource, answer: RoundAnswer,
-  marks: (judge?: JudgeResult) => void, signal: AbortSignal,
+  marks: (judge?: JudgeResult) => void, signal: AbortSignal, focus?: (scale:number,x?:number,y?:number)=>void,
 ) {
   const { strokes, cycles, judges } = answer;
   const groups = cycles.map((_, c) => strokes.filter((s) => s.cycle === c));
@@ -29,6 +29,7 @@ export function bindReplay(
   let shownJudge = -1;
   const reset = (view?: View) => {
     clearTimeout(timer);
+    focus?.(1);
     marks();
     current = shownJudge = -1;
     controls.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === view)));
@@ -42,6 +43,20 @@ export function bindReplay(
       bg.drawImage(image, 0, 0, base.width, base.height);
       for (let i = 0; i < cycle; i++) drawStrokes(bg, groups[i].map((x) => x.stroke), []);
       current = cycle;
+      // 線が離れて描かれた回は全体を見せ、まとまっているときだけ寄る。
+      let left = base.width, right = 0, top = base.height, bottom = 0;
+      for (const {stroke} of groups[cycle]) {
+        if (stroke.brush === "eraser") continue;
+        const p = stroke.points;
+        for (let i=0; i<p.length; i+=2) {
+          left=Math.min(left,p[i]); right=Math.max(right,p[i]);
+          top=Math.min(top,p[i+1]); bottom=Math.max(bottom,p[i+1]);
+        }
+      }
+      if (right>=left && !reduced) {
+        const scale=Math.min(1.7,base.width/(right-left+230),base.height/(bottom-top+230));
+        focus?.(Math.max(1,scale),(left+right)/(2*base.width),(top+bottom)/(2*base.height));
+      } else focus?.(1);
       marks();
       chips.forEach((b, i) => b.setAttribute("aria-pressed", String(i === cycle)));
       label.textContent = `${cycle + 1}回目の加筆`;
@@ -83,5 +98,6 @@ export function bindReplay(
     frame(i, 1, false);
   });
   const secs = Number(root.querySelector(".secs")?.textContent);
-  show(secs >= 7 && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "replay" : "answer");
+  const reduced = document.documentElement.classList.contains("still") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  show(secs >= 7 && !reduced ? "replay" : "answer");
 }

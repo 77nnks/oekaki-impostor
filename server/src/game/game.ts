@@ -480,7 +480,7 @@ export class Game {
   private addStroke(r: RoundState, stroke: unknown) {
     if (r.strokes.length - r.cycleStrokeStart >= this.rules.maxStrokesPerCycle) return;
     if (!validStroke(stroke, r.info.palette)) return;
-    const s: Stroke = { color: stroke.color, brush: stroke.brush, size: stroke.size, points: [...stroke.points] };
+    const s: Stroke = { color: stroke.color, opacity: stroke.opacity, brush: stroke.brush, size: stroke.size, points: [...stroke.points] };
     r.strokes.push(s);
     r.strokeCycles.push(r.info.cycle);
     paintStroke(r.grid, s, r.info.cycle);

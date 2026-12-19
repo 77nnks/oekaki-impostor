@@ -1,3 +1,4 @@
+import { level, xp } from "./bond";
 import { paginate } from "./pages";
 import { icon as artIcon } from "./artwork";
 import { byId, catalog, keys, slots, type Avatar, type Item, type Slot } from "../../shared/src/avatar";
@@ -71,7 +72,7 @@ function openAtelier(start: Progress, apply: (a: Avatar) => void) {
     <div class="item-help" role="status"></div>
     <div class="actions"><button class="revert">元に戻す</button><button class="apply-look primary"></button></div>
     <button class="about-points">ポイントの集め方と保存先</button><template>
-    1試合完走で100 pt、優勝でさらに30 pt、試合で獲得した称号1つにつき10 pt。1人とオンラインは共通です。練習・観戦は対象外です。試着は無料で、交換に実際のお金はかかりません。記録と装備はこの端末のブラウザ・アプリ内に保存されます。</template>`);
+    1試合完走で仲良し度＋25 XP、100 XPごとにレベルアップします。Lv.2でハイタッチ、Lv.3で称号「名コンビ」を解放。1試合完走で100 pt、優勝でさらに30 pt、試合で獲得した称号1つにつき10 pt。1人とオンラインは共通です。練習・観戦は対象外です。試着は無料で、交換に実際のお金はかかりません。記録と装備はこの端末のブラウザ・アプリ内に保存されます。</template>`);
   dialog.querySelector(".about-points")!.addEventListener("click", () => {
     panel("point-info", "絵の具ポイント", dialog.querySelector("template")!.innerHTML);
   });
@@ -93,7 +94,7 @@ function openAtelier(start: Progress, apply: (a: Avatar) => void) {
     const look = trial ? { ...draft, [slot]: trial.id } : draft;
     balance.innerHTML = `${artIcon("palette")} ${p.balance} pt`;
     mirror.innerHTML = `<div class="canvas-scene">${portrait(look)}</div>
-      <div class="look-caption">${byId.get(look.body)!.name} <b>${titleOf(look)}</b></div>
+      <div class="look-caption">${byId.get(look.body)!.name} <small title="仲良し度">Lv.${level(look.body)} ・ ${xp(look.body)%100}/100 XP</small> <b>${titleOf(look)}</b></div>
       <div class="next-gift">${goal(p)}</div>`;
     dialog.querySelectorAll<HTMLButtonElement>("[data-slot]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.slot === slot)));
     if (rebuild) {

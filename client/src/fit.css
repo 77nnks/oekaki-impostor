@@ -365,3 +365,84 @@
   .stage .zoom button { min-width:27px; min-height:28px; font-size:12px; padding:2px; }
   .stage:has(.zoom) .timer-box span { display:none; }
 }
+
+.title .menu-tools { grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; }
+.title .menu-tools button { font-size:clamp(10px,1vw,14px); white-space:normal; line-height:1.25; }
+.title .menu-tools .to-challenge { background:#ffe18b; color:#733820; }
+.panel.challenge { width:min(97vw,1050px); padding:14px; }
+.challenge .stage { width:fit-content; margin:auto; }
+.challenge .stage canvas { width:min(87vw,930px,(100dvh - 236px)*1.5); }
+.challenge .run-stats { display:flex; justify-content:space-around; align-items:center; margin:0 0 9px; font-weight:bold; }
+.challenge .run-stats b { color:#cb4139; font-size:1.4rem; }
+.challenge .mission { margin:15px auto 6px; font-weight:bold; }
+.challenge-hero { position:absolute; inset:8% 0 36%; }
+.challenge-hero .portrait { width:auto; height:100%; }
+.challenge .advance { padding:3px 22px; }
+.challenge:has(.challenge-hero) .zoom { display:none; }
+@media(max-height:520px) and (orientation:landscape){
+  .challenge[open] { display:grid; grid-template-columns:56% 1fr; column-gap:16px; align-items:center; font-size:.78rem; }
+  .challenge .stage { grid-area:1/1/5; }
+  .challenge .stage canvas { width:min(48vw,(100dvh - 82px)*1.5); }
+  .challenge .run-stats { flex-wrap:wrap; }
+}
+.tools .extras { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:3px; }
+.playing .tools .extras :is(select,button) { min-width:0; min-height:30px; font-size:12px; padding:2px; border:1px solid #a5754e; border-radius:9px; background:#fffaea; color:#582f1a; }
+.playing .tools .extras [aria-pressed=true] { color:white; background:#206e67; }
+.playing .tools .extras button:disabled { opacity:.55; }
+.mobile .playing .side .tools { gap:4px; }
+.mobile .playing.step-draw.drawer .stage canvas { max-width:max(145px, (100dvh - 453px)*1.5); }
+.mobile .playing .side .tools .extras :is(button,select) { font-size:11px; min-height:26px; }
+@media(max-height:500px) and (min-width:550px) {
+  .mobile .playing.step-draw.drawer .stage canvas { max-width:none; }
+  .mobile .playing .side .tools :is(.color,.size,.brush,.row button) { height:24px; min-height:24px; }
+}
+@media(max-width:700px) {
+  .title .menu-tools button { font-size:10px; }
+  .title .menu-tools .art-icon { width:22px; height:22px; }
+}
+.stage .curtain { justify-content:flex-end; padding-bottom:10%; }
+.curtain .catch-star { position:absolute; top:32%; left:36%; padding:5px 10px; min-height:30px; color:#673614; background:#ffe577; border:2px solid #fff5ba; box-shadow:0 3px #ac5c20; }
+.stage .reactions .choices { width:min(285px,85vw); grid-template-columns:repeat(3,1fr); }
+.stage .reactions .choices button { min-height:28px; padding:2px; font-size:11px; }
+.mobile .stage .reactions .choices { gap:2px; width:min(240px,77vw); }
+.mobile .stage .reactions .choices button { min-height:24px; }
+.mobile .stage .curtain .sub { display:none; }
+.judge-card.perfect { border-color:#dc9a2b; box-shadow:0 0 0 5px #ffda74,0 8px 32px #57301485; }
+.judge-card.perfect::before { content:"★ 全員をだました！ ★"; font-family:var(--pop); color:#ac4e17; }
+@media(prefers-reduced-motion:no-preference){
+  .stamp-pop[data-stamp="10"] .portrait,.stamp-pop[data-stamp="6"] .portrait,.stand.rank-1 .portrait { animation:hop .52s ease-in-out 3; }
+  .stamp-pop[data-stamp="7"] .portrait { animation:twist .26s ease-in-out alternate 8; }
+  .stamp-pop[data-stamp="8"] .av-paw { animation:clap .17s ease-in-out alternate 12; }
+  .stamp-pop[data-stamp="9"] .portrait { animation:nap 1s ease-in-out alternate infinite; }
+  .lobby .player .portrait { animation:walk 3s ease-in-out alternate infinite; }
+  .lobby .player:nth-child(even) .portrait { animation-delay:-2s; }
+  .step-roundEnd .viewport canvas { transition:transform .45s ease-out; }
+  .judge-card.perfect::before { animation:twist .4s alternate 2; display:inline-block; }
+}
+@keyframes hop { 45% { translate:0 -15%; rotate:-7deg; } }
+@keyframes twist { from {rotate:-12deg} to { rotate:12deg; translate:0 -8%; } }
+@keyframes clap { to {translate:-34px -4px} }
+@keyframes nap { to {rotate:22deg;translate:0 7%} }
+@keyframes walk { 30% {translate:5px -4px; rotate:5deg} 65% {translate:-3px 0;rotate:-4deg} }
+.challenge .stage canvas { width:min(calc(100vw - 76px),930px,(100dvh - 294px)*1.5); }
+@media(max-height:520px) and (orientation:landscape){
+  .challenge .stage canvas { width:min(47vw,(100dvh - 82px)*1.5); }
+}
+@media(max-height:400px) and (orientation:landscape) {
+  .panel.atelier .look-caption { font-size:.78rem; gap:2px; }
+  .panel.atelier .look-caption small { font-size:.68rem; }
+  .panel.atelier .actions { gap:3px; }
+  .panel.atelier .actions button { padding-inline:2px; }
+  .mobile .playing .side .tools { padding:4px; gap:2px; }
+  .mobile .playing .tools .colors { row-gap:2px; }
+  .mobile .playing .side .tools .extras :is(button,select) { font-size:10px; padding:0; }
+}
+.curtain .portrait { position:absolute; top:48%; left:36%; width:clamp(32px,9vw,88px); transform:translate(-50%,-50%); transition:left .35s; pointer-events:none; }
+.curtain .catch-star { z-index:1; }
+.stage .reactions { z-index:6; }
+.challenge-controls { display:flex; justify-content:center; align-items:center; gap:5px; flex-wrap:wrap; }
+.challenge-controls select { font:inherit; color:inherit; background:#fff6d8; padding:4px; border-radius:10px; }
+@media(max-width:600px),(max-height:480px) {
+  .challenge-controls select { font-size:12px; }
+  .challenge-controls .advance { padding-inline:9px; }
+}
