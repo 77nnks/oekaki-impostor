@@ -13,7 +13,7 @@ import type { Avatar } from "./avatar";
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 18;
+export const PROTOCOL_VERSION = 19;
 
 /** 最新版のアプリを置いている場所(版が古いときに案内する) */
 export const RELEASES_URL = "https://github.com/77nnks/oekaki-impostor/releases/latest";
@@ -62,6 +62,7 @@ export interface GameSettings {
   lastBoost: number;
   rotateTools: number;
   secret: number;
+  mode: number; // 0 通常、1 描き手推理、2 同時加筆
   world: number;
   difficulty: number;
   memorizeSec: number; // 元の絵を覚える時間
@@ -73,6 +74,7 @@ export interface GameSettings {
 }
 const turnSeconds = Array.from({ length: 60 }, (_, i) => (i + 1) * 5);
 export const SETTING_CHOICES: { readonly [K in keyof GameSettings]: readonly number[] } = {
+  mode: [0, 1, 2],
   world: WORLDS.map((_, i) => i),
   difficulty: DIFFICULTIES.map((_, i) => i),
   memorizeSec: [10, 15, 20, 30],
@@ -85,7 +87,7 @@ export const SETTING_CHOICES: { readonly [K in keyof GameSettings]: readonly num
   quick: [0, 1],
   cpuLevel: [0, 1, 2],
 };
-export const DEFAULT_SETTINGS: GameSettings = { world: 0, difficulty: 0, memorizeSec: 15, drawSec: 20, revealSec: 15, cycles: 3, lastBoost: 0, rotateTools: 0, secret: 0, quick: 1, cpuLevel: 1 };
+export const DEFAULT_SETTINGS: GameSettings = { mode: 0, world: 0, difficulty: 0, memorizeSec: 15, drawSec: 20, revealSec: 15, cycles: 3, lastBoost: 0, rotateTools: 0, secret: 0, quick: 1, cpuLevel: 1 };
 
 /** 1ラウンドの中の段階 */
 export type Step = "memorize" | "draw" | "reveal" | "judge" | "roundEnd";
@@ -97,6 +99,10 @@ export function cycleBrushes(rotate: number, cycle: number): readonly Brush[] {
 }
 
 export interface RoundInfo {
+  simultaneous?: boolean;
+  ready?: boolean;
+  myGuess?: string;
+  liked?: boolean;
   round: number; // 0 から
   rounds: number;
   drawerId: string;
@@ -120,6 +126,7 @@ export type Phase =
 
 /** 公開1回分の判定 */
 export interface JudgeResult {
+  correctGuesses?: string[];
   round: number;
   cycle: number;
   /** 見つける人それぞれの指摘(tap が null なら指摘しなかった) */
@@ -133,6 +140,8 @@ export interface JudgeResult {
 }
 
 export interface FinalScore {
+  likes?: number;
+  deductions?: number;
   playerId: string;
   name: string;
   score: number;
@@ -204,6 +213,8 @@ export type ClientMsg =
   /** 時間と回数を変える(部屋主・待合室のみ)。変えた項目だけを送り、ほかは今の値のまま */
   | { t: "settings"; settings: Partial<GameSettings> }
   | { t: "stroke"; stroke: Stroke } // 描く人が加筆中に1本描いた
+  | { t: "like"; round: number }
+  | { t: "guess"; round: number; suspect: string }
   | { t: "finishDraw"; round: number; cycle: number }
   | { t: "skipAnswer"; round: number } // 1人モードだけ
   | { t: "clear" } // この回の線をまとめて取り消す

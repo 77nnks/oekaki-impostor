@@ -119,7 +119,7 @@ export function resetPlay() {
 
 /** 段階が変わったら画面を作り直す目印 */
 export function playKey(ph: Playing): string {
-  return `${ph.round}-${ph.cycle}-${ph.step}`;
+  return `${ph.round}-${ph.cycle}-${ph.step}-${ph.ready ? "ready" : ""}`;
 }
 
 /** 段階が変わったときに呼ぶ(ラウンドや回の始まりで手元の状態を整える) */
@@ -131,7 +131,7 @@ export function enterStep(ph: Playing) {
     play.judge = null;
     play.answer = null;
   }
-  if (ph.step === "draw") {
+  if (ph.step === "draw" && !ph.ready) {
     play.cycleStart = play.strokes.length;
     play.mission = "";
     play.bonus = 0;
@@ -252,7 +252,7 @@ export function playHtml(room: Room, myId: string | null, secs: number): string 
   const dark = !amDrawer && ph.step !== "memorize" && ph.step !== "roundEnd";
   const head = `<header class="play-head">
       <span class="logo">お絵描きインポスター</span>
-      <span class="badge">${boost ? `最終回 ×1.5 ・ ${ph.cycle + 1}/${ph.cycles}` : `ラウンド ${ph.round + 1} / ${ph.rounds}${ph.step === "memorize" || ph.step === "roundEnd" ? "" : ` ・ 公開 ${ph.cycle + 1} / ${ph.cycles}`}`}</span>
+      <span class="badge">${ph.simultaneous ? "全員で同時加筆" : boost ? `最終回 ×1.5 ・ ${ph.cycle + 1}/${ph.cycles}` : `ラウンド ${ph.round + 1} / ${ph.rounds}${ph.step === "memorize" || ph.step === "roundEnd" ? "" : ` ・ 公開 ${ph.cycle + 1} / ${ph.cycles}`}`}</span>
       ${ph.step === "roundEnd" ? `<span class="role end">${play.answer?.mission ? "お題：" + esc(play.answer.mission) : "答え合わせ"}</span>` : role}
       <span class="grow"></span>
       <div class="members">${chips(room, myId)}</div>
@@ -285,9 +285,9 @@ export function playHtml(room: Room, myId: string | null, secs: number): string 
       </div>
       ${amDrawer || ph.step !== "draw" ? zoomButtons : ""}
       ${compact ? stampBar(ph) : ""}
-      ${!amDrawer && ph.step === "draw" ? `<div class="curtain">${avatar?portrait(avatar,"focus"):""}<button class="catch-star" title="星をタップして集めよう">★ 星あつめ 0</button><p>${esc(drawer?.name ?? "")}さんが描き足しています…</p><p class="sub">覚えた絵を思い出しておきましょう</p></div>` : ""}
+      ${!amDrawer && ph.step === "draw" ? `<div class="curtain">${avatar?portrait(avatar,"focus"):""}<button class="catch-star" title="星をタップして集めよう">★ 星あつめ 0</button><p>${ph.simultaneous ? "全員が加筆中です" : esc(drawer?.name ?? "") + "さんが描き足しています…"}</p><p class="sub">覚えた絵を思い出しておきましょう</p></div>` : ""}
       ${timer}
-      ${stepBanner(ph, amDrawer, drawer)}
+      ${ph.ready ? "" : stepBanner(ph, amDrawer, drawer, room.settings.mode)}
       ${ph.step === "judge" ? judgeOverlay(room, myId, amDrawer) : ""}
       ${ph.step === "roundEnd" ? `<div class="answer-label">${esc(drawer?.name ?? "")}さんの加筆をすべて表示</div>` : ""}
     </div>`;
@@ -300,14 +300,14 @@ export function playHtml(room: Room, myId: string | null, secs: number): string 
 }
 
 /** 段階が変わったときに大きく出す案内(数秒で消える) */
-function stepBanner(ph: Playing, amDrawer: boolean, drawer: PlayerInfo | undefined): string {
-  const who = esc(drawer?.name ?? "");
+function stepBanner(ph: Playing, amDrawer: boolean, drawer: PlayerInfo | undefined, mode: number): string {
+  const who = drawer ? esc(drawer.name) + "さん" : "誰か";
   let b: { img: string; title: string; sub: string } | null = null;
   switch (ph.step) {
     case "memorize":
       b = amDrawer
-        ? { img: STEP_IMAGES.draw, title: "あなたが描く番!", sub: "いまみんながこの絵を覚えています" }
-        : { img: STEP_IMAGES.memorize, title: "この絵を覚えて!", sub: `${who}さんがこのあと描き足します` };
+        ? { img: STEP_IMAGES.draw, title: mode ? "あなたの作品！" : "あなたが描く番!", sub: "いまみんながこの絵を覚えています" }
+        : { img: STEP_IMAGES.memorize, title: "この絵を覚えて!", sub: mode ? `${who}の加筆を見つけよう` : `${who}がこのあと描き足します` };
       break;
     case "draw":
       b = amDrawer
@@ -347,21 +347,26 @@ function timerLabel(ph: Playing, amDrawer: boolean): string {
 }
 
 function side(room: Room, ph: Playing, amDrawer: boolean, drawer: PlayerInfo | undefined, myId: string | null): string {
-  if (ph.step === "roundEnd") return answerSide(room, ph);
+  if (ph.ready) return '<p class="acted">提出しました！<br>みんなが描き終わるまで待とう</p>';
+  if (ph.step === "roundEnd") return answerSide(room, ph, myId);
   if (watching(room, myId)) {
     return `<div class="card watch-card"><h3>👀 観戦中</h3><p>この試合は見るだけです。結果のあと部屋主が待合室に戻すと、次の試合から参加できます。</p><p>公開・判定・答え合わせの間はスタンプを送れます。</p></div>
       ${ph.step === "reveal" ? actedCard(room, ph) : ""}`;
   }
   if (ph.step === "memorize") {
+    if (room.settings.mode && amDrawer) return guideCard(STEP_IMAGES.draw, "あなたの作品です", "みんなが元の絵を覚えています。どこに描いたかはまだ秘密！");
     return amDrawer
       ? guideCard(STEP_IMAGES.draw, "これから描き足す絵です", "ほかの人がこの絵を覚えています。加筆が始まったら、パレットの色でこっそり描き足しましょう。広く、背景と違う色で描くほど高得点ですが、見つかりやすくなります。")
-      : `${guideCard(STEP_IMAGES.memorize, "この絵を覚えてください", `${esc(drawer?.name ?? "")}さんがこの絵にこっそり描き足します。あとで少しだけ見せるので、変わった所を見つけてください。`)}
+      : `${guideCard(STEP_IMAGES.memorize, "この絵を覚えてください", room.settings.mode ? "次は加筆後の絵です。変わった場所を探そう！" : `${esc(drawer?.name ?? "")}さんがこの絵にこっそり描き足します。あとで少しだけ見せるので、変わった所を見つけてください。`)}
         <div class="card memo-card"><h3>メモ <span class="memo-num"><span class="memo-count">${memosFor(ph).length}</span> / ${MAX_MEMOS}</span></h3><p>描き足されそうな所を押すと、自分にだけ見える<b>印</b>を付けられます。公開のときに印が出るので、見比べに使えます(もう一度押すと消えます)。</p></div>`;
   }
   if (amDrawer && ph.step === "reveal") return `<p class="acted">みんなが探しています…</p>${actedCard(room, ph)}`;
   if (amDrawer) return drawerSide(room, ph);
   if (ph.step === "reveal") {
-    return `${guideCard(STEP_IMAGES.find, "指摘は1回だけ", `○は置き直しOK。時間切れで自動確定。<br>当たり: +${room.settings.lastBoost && ph.cycle + 1 === ph.cycles ? 45 : 30}点 / 発見済み: ±0<br>前の回の加筆を見つけてもOK<br>はずれ: -10点 / 見送り: ±0${memosFor(ph).length ? "<br>黄色の点線 = 自分のメモ" : ""}`)}
+    const guess = room.settings.mode === 1 ? `<select class="guess" aria-label="描いた人を予想">
+      <option disabled ${ph.myGuess ? "" : "selected"}>誰が描いた？（指摘前に選択）</option>
+      ${room.players.filter(p => p.id !== myId).map(p => `<option value="${esc(p.id)}" ${ph.myGuess === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : "";
+    return `${guess}${guideCard(STEP_IMAGES.find, "指摘は1回だけ", `○は置き直しOK。時間切れで自動確定。<br>当たり: +${room.settings.lastBoost && ph.cycle + 1 === ph.cycles ? 45 : 30}点 / 発見済み: ±0<br>前の回の加筆を見つけてもOK<br>はずれ: -10点 / 見送り: ±0${memosFor(ph).length ? "<br>黄色の点線 = 自分のメモ" : ""}`)}
       ${
         play.acted
           ? `<p class="acted">${play.pendingTap ? "指摘しました" : "今回は見送りました"}。結果を待っています</p>`
@@ -396,11 +401,12 @@ function drawerSide(room: Room, ph: Playing): string {
     </div>
     <div class="card gain"><div class="sub">成功時の点 <span class="bonus">${bonusText()}</span></div><div class="big-pts">+<b class="drawn-points">${play.cyclePoints}</b>点</div>
       <div class="sub">広く目立つ加筆にボーナス。見つかった部分だけ没収</div></div>
-    ${canDraw && room.settings.quick ? '<button class="finish-draw primary">描き終わった ・ 公開する</button>' : ""}`;
+    ${canDraw && room.settings.quick ? `<button class="finish-draw primary">${ph.simultaneous ? "描き終わった ・ 提出" : "描き終わった ・ 公開する"}</button>` : ""}`;
 }
 
 /** 公開中に、見つける人それぞれが指摘を済ませたか(どこを指したかは出さない) */
 function actedCard(room: Room, ph: Playing): string {
+  if (room.settings.mode === 1) return "";
   return `<div class="card acted-card"><div class="sub">見つける人</div><ul class="acted-list">${actedRows(room, ph)}</ul>
     <div class="sub">どこを指したかは公開が終わるまで見えません</div></div>`;
 }
@@ -413,7 +419,7 @@ function actedRows(room: Room, ph: Playing): string {
 }
 
 /** 答え合わせ: 回ごとの結果と、このラウンドの点 */
-function answerSide(room: Room, ph: Playing): string {
+function answerSide(room: Room, ph: Playing, myId: string | null): string {
   const a = play.answer;
   if (!a) return "";
   const chips = a.cycles
@@ -432,7 +438,9 @@ function answerSide(room: Room, ph: Playing): string {
   const next = ph.round + 1 < ph.rounds ? room.players[(ph.round + 1) % room.players.length] : null;
   return `${replayControls()}<div class="cyc-chips${a.cycles.length > 5 ? " many" : ""}">${chips}</div>
     <table class="answer-table"><thead><tr><th>名前</th><th>今回</th><th>合計</th></tr></thead><tbody>${rows}</tbody></table>
-    <div class="card next-card">${next ? "次のラウンドに進みます。全員が1回ずつ描いたら試合終了です。" : "これで全員が描きました。まもなく結果発表です。"}</div>
+    ${!play.solo && myId !== a.drawerId && !watching(room, myId)
+      ? `<button class="like" ${ph.liked ? "disabled" : ""}>${ph.liked ? "♥ 投票しました" : "♡ 面白い！"}</button>`
+      : `<div class="card next-card">${next ? "次のラウンドに進みます。全員が1回ずつ描いたら試合終了です。" : "これで全員が描きました。まもなく結果発表です。"}</div>`}
     ${play.solo ? `<button class="skip-answer primary">${next ? "次のラウンドへ" : "結果を見る"}</button>` : ""}`;
 }
 
@@ -466,7 +474,9 @@ function judgeOverlay(room: Room, myId: string | null, amDrawer: boolean): strin
   const success = amDrawer && j.drawerGain > 0 && !j.forfeitedCycles.length;
   const confetti = success ? `<div class="burst" aria-hidden="true">${Array.from({length:24}, (_,i) =>
     `<i style="--angle:${i*15}deg;--delay:${i%4*45}ms;--color:${["#ef685e","#39bfab","#ffcf37","#a880ef","#fff"][i%5]}"></i>`).join("")}</div>` : "";
-  return `${confetti}<div class="judge-card${perfect?" perfect":""}"><h2 class="judge-title">${title}</h2><p>${esc(detail)}</p><ul>${others}</ul></div>`;
+  const author = room.phase.kind === "playing" ? room.phase.drawerId : "";
+  const reveal = j.correctGuesses ? `<p>描いたのは ${esc(room.players.find(p => p.id === author)?.name ?? "")} さん！${myId && j.correctGuesses.includes(myId) ? " 推理正解！" : ""}</p>` : "";
+  return `${confetti}<div class="judge-card${perfect?" perfect":""}"><h2 class="judge-title">${title}</h2>${reveal}<p>${esc(detail)}</p><ul>${others}</ul></div>`;
 }
 
 /** 部分だけの書き換え(段階が同じ間) */
@@ -502,6 +512,11 @@ export function updatePlay(root: HTMLElement, room: Room, secs: number) {
     }
   }
   const ph = room.phase;
+  const like = root.querySelector<HTMLButtonElement>(".like");
+  if (like && ph.kind === "playing" && ph.liked) {
+    like.disabled = true;
+    like.textContent = "♥ 投票しました";
+  }
   const list = root.querySelector(".acted-list");
   if (list && ph.kind === "playing") list.innerHTML = actedRows(room, ph);
 }
@@ -510,6 +525,9 @@ export function updatePlay(root: HTMLElement, room: Room, secs: number) {
 export function bindPlay(root: HTMLElement, room: Room, myId: string | null, send: (m: ClientMsg) => void, rerender: () => void) {
   const ph = room.phase as Playing;
   const amDrawer = ph.drawerId === myId;
+  const guess = root.querySelector<HTMLSelectElement>(".guess");
+  if (guess) guess.onchange = () => send({ t: "guess", round: ph.round, suspect: guess.value });
+  root.querySelector(".like")?.addEventListener("click", () => send({ t: "like", round: ph.round }));
   const artCanvas = root.querySelector<HTMLCanvasElement>("canvas.art")!;
   const ink = root.querySelector<HTMLCanvasElement>("canvas.ink")!;
   const focus = bindZoom(ink);
@@ -551,7 +569,7 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
   );
   // 見つける人は、加筆中は絵を見られない(覚えた絵で勝負する)
   const showArt = amDrawer || ph.step !== "draw";
-  const showStrokes = amDrawer || ph.step === "reveal" || ph.step === "judge" || ph.step === "roundEnd";
+  const showStrokes = (amDrawer && !(room.settings.mode && ph.step === "memorize")) || ph.step === "reveal" || ph.step === "judge" || ph.step === "roundEnd";
   const paintAll = () => {
     ag.clearRect(0, 0, ART_WIDTH, ART_HEIGHT);
     if (!showArt) return;
@@ -641,7 +659,7 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
     };
   };
 
-  if (amDrawer && ph.step === "draw") {
+  if (amDrawer && ph.step === "draw" && !ph.ready) {
     const redo: Stroke[] = [];
     const restore = root.querySelector<HTMLButtonElement>(".redo")!;
     const shape = root.querySelector<HTMLSelectElement>(".shape")!;

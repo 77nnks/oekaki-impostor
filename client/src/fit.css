@@ -495,3 +495,16 @@
 @media(max-height:450px) {
   .extra-rules label { padding:3px; font-size:.84rem; }
 }
+
+.match-mode, .playing .guess {
+  max-width:100%; min-width:0; border:2px solid #197c69; border-radius:12px;
+  background:#fffdf4; color:#204342; padding:6px; font:inherit;
+}
+.playing .like { background:#ffdfeb; color:#8d214a; padding:6px 12px; }
+.playing .like:disabled { opacity:1; background:#992b57; color:white; }
+@media (max-height: 440px) {
+  .panel.extra-rules:has(.match-mode) { width:min(96vw,660px); padding:8px; }
+  .extra-rules:has(.match-mode) label { padding:2px; font-size:.77rem; }
+  .extra-rules:has(.match-mode) small { font-size:.68rem; }
+  .extra-rules .match-mode { padding:1px; }
+}
