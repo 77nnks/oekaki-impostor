@@ -419,6 +419,9 @@ export class Game {
   private afterJudge() {
     const r = this.round!;
     if (r.info.cycle + 1 < r.info.cycles) {
+      // 次の加筆から共有し、途中復帰でも同じ目印を出す。
+      r.info.foundMarks = r.judges.flatMap(j =>
+        j.finds.flatMap(f => f.hit && f.tap ? [f.tap] : []));
       r.info.cycle++;
       this.startDraw();
     } else this.roundEnd();

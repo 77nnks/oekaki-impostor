@@ -251,10 +251,24 @@ export function playHtml(room: Room, myId: string | null, secs: number): string 
   const timer = `<div class="timer-box"><b class="secs">${secs}</b><span>${timerLabel(ph, amDrawer)}</span></div>`;
   const avatar = room.players.find(p=>p.id===myId)?.avatar;
   const compact = ph.step === "draw" || ph.step === "memorize" || play.solo;
+  const showFound = ph.step === "reveal" || ph.step === "judge" || (amDrawer && ph.step === "draw");
+  const marks = showFound && ph.foundMarks?.length ? `
+    <svg class="found-marks" viewBox="0 0 ${ART_WIDTH} ${ART_HEIGHT}" role="img" aria-label="緑のチェックは発見済みの場所">
+      ${ph.foundMarks.map(({x,y}) => `
+        <g transform="translate(${x} ${y})">
+          <circle r="36" fill="none" stroke="white" stroke-width="10"/>
+          <circle r="36" fill="none" stroke="#08765d" stroke-width="6"/>
+          <g transform="translate(${x > ART_WIDTH-60 ? -28 : 28} ${y < 60 ? 28 : -28})">
+            <circle r="23" fill="#08765d" stroke="white" stroke-width="4"/>
+            <path d="M-11 0l8 8 15-17" fill="none" stroke="white" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>
+        </g>`).join("")}
+    </svg>` : "";
   const stage = `<div class="stage">
       ${amDrawer || ph.step !== "draw" ? `<div class="loading-pet art-loading" role="status">${portrait(myAvatar(),"focus")}絵を準備中…</div>` : ""}
       <div class="viewport">
       <canvas class="art" width="${ART_WIDTH}" height="${ART_HEIGHT}"></canvas>
+      ${marks}
       <canvas class="ink" width="${ART_WIDTH}" height="${ART_HEIGHT}"></canvas>
       </div>
       ${amDrawer || ph.step !== "draw" ? zoomButtons : ""}
