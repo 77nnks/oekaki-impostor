@@ -1,4 +1,4 @@
-// お題のイラストの目録。絵そのものは R2 に置き、ここには名前・テーマ・パレットだけを持つ。
+// お題のイラストの目録。絵そのものは R2 に置き、ここには名前・テーマ・パレットと採点用の縮小色データを持つ。
 // 目録は scripts/stock-art.py が書き足す(手で編集しない)。
 import manifest from "./art-manifest.json";
 
@@ -17,6 +17,9 @@ export interface ArtEntry {
   palette: string[];
   /** 目録に加えた日(YYYY-MM-DD) */
   addedAt: string;
+  world?: number;
+  difficulty?: number;
+  colorMap?: string; // 60×40 RGB565、試しの絵は省略
 }
 
 export const ART: readonly ArtEntry[] = manifest as ArtEntry[];
@@ -74,10 +77,19 @@ export const SAMPLE_ART: readonly ArtEntry[] = [
 ];
 
 /** 同じ部屋では全種類を使い切ってから次の一巡へ。周回の境目でも同じ試合の絵は避ける。 */
+export function stagePool(world: number, difficulty: number) {
+  return ART.filter(a => (!world || a.world === world) && (!difficulty || a.difficulty === difficulty));
+}
+
 export function pickArt(rng: () => number, used: Set<string>, inMatch: ReadonlySet<string>, pool = ART.length ? ART : SAMPLE_ART): ArtEntry {
   if (!pool.length) pool = SAMPLE_ART;
-  if (used.size >= pool.length) used.clear();
-  const fresh = pool.filter((a) => !used.has(a.id));
+  let fresh = pool.filter(a => !used.has(a.id));
+  // 絞り込みを切り替えても、別のワールドの履歴を消さない。
+  if (!fresh.length || (fresh.every(a => inMatch.has(a.id)) && pool.length > inMatch.size)) {
+    for (const a of pool) used.delete(a.id);
+    fresh = pool.filter(a => !used.has(a.id));
+    if (!fresh.length) fresh = [...pool];
+  }
   const unique = fresh.filter((a) => !inMatch.has(a.id));
   const themes = new Set(pool.filter(a => inMatch.has(a.id)).map(a => a.theme));
   const different = unique.filter(a => !themes.has(a.theme));

@@ -3,6 +3,8 @@
 import { BRUSH_RADII, type RoundAnswer, type Stroke } from "../../shared/src/protocol";
 import { findArt } from "../../shared/src/art";
 import { getServerUrl } from "./net";
+import { GRID_W, GRID_H, newGrid, paintStroke } from "../../server/src/game/paint";
+import { regions } from "../../server/src/game/scoring";
 import { drawSampleArt } from "./sampleArt";
 
 const cache = new Map<string, Promise<CanvasImageSource>>();
@@ -62,7 +64,7 @@ export function drawStrokes(
   g: CanvasRenderingContext2D,
   strokes: readonly Stroke[],
   starts: readonly number[],
-  halo?: (first: number) => string | null,
+  halo?: (first: number) => string | CanvasPattern | null,
 ) {
   if (!halo && !strokes.some((s) => s.brush === "eraser")) {
     for (const s of strokes) drawStroke(g, s);
@@ -123,8 +125,33 @@ export function drawStrokes(
 export function drawAnswerLayer(g: CanvasRenderingContext2D, answer: RoundAnswer, outline: boolean) {
   const { strokes, cycles } = answer;
   const starts = strokes.map((s, i) => i === 0 || s.cycle !== strokes[i - 1].cycle ? i : -1).filter((i) => i >= 0);
-  drawStrokes(g, strokes.map((x) => x.stroke), starts,
-    outline ? (i) => cycles[strokes[i].cycle].found ? "#b0304f" : "#2a7f74" : undefined);
+  // 消しゴム適用後の升目を再現し、同じ回でも発見されたまとまりだけ赤くする。
+  const lines = strokes.map(x => x.stroke);
+  if (!outline || !answer.foundRegions.length) {
+    return drawStrokes(g, lines, starts, outline ? () => "#2a7f74" : undefined);
+  }
+  const grid = newGrid();
+  for (const s of strokes) paintStroke(grid, s.stroke, s.cycle);
+  const ids = regions(grid).ids;
+  const found = new Set(answer.foundRegions);
+  function halo(first: number) {
+    const cycle = strokes[first].cycle;
+    if (!cycles[cycle].found) return "#2a7f74";
+    const mask = document.createElement("canvas");
+    mask.width = GRID_W;
+    mask.height = GRID_H;
+    const ctx = mask.getContext("2d")!;
+    ctx.fillStyle = "#2a7f74";
+    ctx.fillRect(0, 0, GRID_W, GRID_H);
+    ctx.fillStyle = "#b0304f";
+    ids.forEach((id, i) => {
+      if (grid[i] === cycle && found.has(id)) ctx.fillRect(i % GRID_W, Math.floor(i / GRID_W), 1, 1);
+    });
+    const pattern = g.createPattern(mask, "no-repeat")!;
+    pattern.setTransform(new DOMMatrix().scale(g.canvas.width / GRID_W, g.canvas.height / GRID_H));
+    return pattern;
+  }
+  drawStrokes(g, lines, starts, halo);
 }
 
 /** 消しゴムを動かしている間の目印 */

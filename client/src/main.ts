@@ -5,9 +5,9 @@ import "./style.css";
 import { challenge } from "./challenge";
 import { bond, level } from "./bond";
 import { loadArt } from "./paint";
-import { ART, findArt } from "../../shared/src/art";
+import { ART, findArt, stagePool } from "../../shared/src/art";
 import type { ClientMsg, FinaleResult, GameSettings, ServerMsg } from "../../shared/src/protocol";
-import { DEFAULT_SETTINGS, SETTING_CHOICES } from "../../shared/src/protocol";
+import { DEFAULT_SETTINGS, SETTING_CHOICES, WORLDS, DIFFICULTIES } from "../../shared/src/protocol";
 import { APP_BUILD, IS_APP, Connection, createRoom, forgetLastRoom, getServerUrl, inviteUrl, lastRoom, prepareRejoin, setServerUrl } from "./net";
 import { clearGallery, galleryButton, openGallery, rememberAnswer } from "./gallery";
 import { setupLayout } from "./layout";
@@ -328,6 +328,8 @@ function onMessage(msg: ServerMsg) {
       return;
     case "room":
       if (state.room?.phase.kind !== msg.phase.kind) {
+        document.querySelector<HTMLDialogElement>(".extra-rules[open]")?.close();
+        document.querySelector<HTMLDialogElement>(".stage-picker[open]")?.close();
         document.querySelector<HTMLDialogElement>(".preferences[open]")?.close();
         document.querySelector(".stamp-layer")?.remove();
       }
@@ -363,6 +365,7 @@ function onMessage(msg: ServerMsg) {
       sfx.fanfare();
       break;
     case "strokes":
+    case "myTap":
     case "drawn":
     case "judge":
     case "answer":
@@ -398,7 +401,8 @@ function playersHtml(room: Room): string {
   }`;
 }
 
-const SETTING_LABELS: { [K in keyof GameSettings]: [string, string] } = {
+type RuleKey = Exclude<keyof GameSettings, "mode" | "world" | "difficulty" | "lastBoost" | "rotateTools" | "secret">;
+const SETTING_LABELS: { [K in RuleKey]: [string, string] } = {
   memorizeSec: ["覚える時間", "秒"],
   drawSec: ["加筆の時間", "秒"],
   revealSec: ["公開の時間", "秒"],
@@ -409,7 +413,10 @@ const SETTING_LABELS: { [K in keyof GameSettings]: [string, string] } = {
 const CPU_LEVEL_NAMES = ["かんたん", "ふつう", "むずかしい"];
 
 /** 選択肢の見せ方(CPUの強さだけは名前で出す) */
-function settingText(k: keyof GameSettings, v: number): string {
+function settingText(k: RuleKey, v: number): string {
+  if ((k === "drawSec" || k === "revealSec") && v >= 60) {
+    return Math.floor(v / 60) + "分" + (v % 60 ? (v % 60) + "秒" : "");
+  }
   if (k === "quick") return v ? "完了したら進む" : "時間まで待つ";
   return k === "cpuLevel" ? (CPU_LEVEL_NAMES[v] ?? String(v)) : `${v}${SETTING_LABELS[k][1]}`;
 }
@@ -427,12 +434,12 @@ const presets = [
 function settingsHtml(room: Room, isHost: boolean): string {
   const s = room.settings;
   // CPUの強さは、CPUがいる部屋(1人モード)だけに出す
-  const keys = (Object.keys(SETTING_LABELS) as (keyof GameSettings)[]).filter((k) => k !== "cpuLevel" || state.code === "1人");
+  const keys = (Object.keys(SETTING_LABELS) as RuleKey[]).filter((k) => k !== "cpuLevel" || state.code === "1人");
   const rows = keys
     .map((k) => {
       const [label] = SETTING_LABELS[k];
       const choices = SETTING_CHOICES[k].includes(s[k]) ? SETTING_CHOICES[k] : [s[k], ...SETTING_CHOICES[k]];
-      const value = isHost
+      const value = k === "cycles" && s.mode ? `<b class="setting-value">1回固定</b>` : isHost
         ? `<select class="setting" data-k="${k}">${choices.map((v) => `<option value="${v}"${v === s[k] ? " selected" : ""}>${settingText(k, v)}</option>`).join("")}</select>`
         : `<b class="setting-value">${settingText(k, s[k])}</b>`;
       return `<label class="setting-row"><span>${label}</span>${value}</label>`;
@@ -444,10 +451,11 @@ function settingsHtml(room: Room, isHost: boolean): string {
   const duration = room.players.length < 2 ? "2人以上で開始できます" :
     `${room.players.length}人で1試合 ・ ${s.quick ? "最長" : "約"}${Math.floor(room.matchSeconds / 60)}分${room.matchSeconds % 60}秒`;
   return `<div class="settings">
-    <h4>ルール ・ ${presets[active]?.label ?? "カスタム"}</h4>
+    <h4 class="stage-heading"><button class="extras-open" title="特殊ルール">${s.mode === 1 ? "描き手推理" : s.mode === 2 ? "同時加筆" : "特殊ルール"}${s.lastBoost + s.rotateTools + s.secret || ""}<span class="preset-caption"> ・ ${presets[active]?.label ?? "カスタム"}</span></button>
+      <button class="stage-pick" title="ステージ設定" ${isHost ? "" : "disabled"}>${WORLDS[s.world]}・${DIFFICULTIES[s.difficulty]}${isHost ? " ▾" : ""}</button></h4>
     ${isHost ? `<div class="presets">${buttons}</div>` : ""}
     ${rows}
-    ${s.quick ? '<p class="sub">描き終わったら公開でき、全員の指摘・見送りで判定に進みます。</p>' : ""}
+    ${s.mode ? '<p class="sub">全員で1枚ずつ加筆 → 順番に記憶・探索</p>' : s.quick ? '<p class="sub">描き終わったら公開でき、全員の指摘・見送りで判定に進みます。</p>' : ""}
     <p class="duration">${duration}</p></div>`;
 }
 
@@ -467,7 +475,9 @@ function roomHtml(): string {
   const ph = room.phase;
   const solo = state.code === "1人";
   if (ph.kind === "lobby") {
-    const canStart = me?.isHost && room.players.length >= 2;
+    const { mode, world, difficulty } = room.settings;
+    const tooFewStages = mode && stagePool(world, difficulty).length < room.players.length;
+    const canStart = me?.isHost && !tooFewStages && room.players.length >= (mode === 1 ? 3 : 2);
     return `<div class="room lobby">
       <section class="paper gathering">
         <h2>${icon(solo ? "solo" : "group")}${solo ? "1人で遊ぶ" : "みんなで遊ぶ"}</h2>
@@ -479,7 +489,7 @@ function roomHtml(): string {
       </section>
       <section class="paper setup">
         ${settingsHtml(room, !!me?.isHost)}
-        ${me?.isHost ? `<button class="start primary big"${canStart ? "" : " disabled"}>はじめる</button>` : `<p class="wait-host">部屋主が始めるのを待っています</p>`}
+        ${me?.isHost ? `<button class="start primary big"${canStart ? "" : " disabled"}>${tooFewStages ? "ステージを増やしてください" : mode === 1 && !canStart ? "3人から開始" : "はじめる"}</button>` : `<p class="wait-host">部屋主が始めるのを待っています</p>`}
         <button class="leave back">← タイトルへ</button>
       </section>
     </div>`;
@@ -499,7 +509,7 @@ function roomHtml(): string {
     .map(
       (s) =>
         `<li class="score-row${s.playerId === state.playerId ? " me" : ""}"><span class="rank">${scores.findIndex((other) => other.score === s.score) + 1}位</span> <span class="who">${esc(s.name)}</span> <b>${s.score}点</b>
-          <span class="breakdown">描いて ${s.drawPoints >= 0 ? "+" : ""}${s.drawPoints} ・ 見つけて ${s.findPoints >= 0 ? "+" : ""}${s.findPoints}(見破り${s.hits}回)</span>
+          <span class="breakdown">描いて ${s.drawPoints >= 0 ? "+" : ""}${s.drawPoints} ・ 見つけて ${s.findPoints >= 0 ? "+" : ""}${s.findPoints}(見破り${s.hits}回)${state.code === "1人" ? "" : `　♥${s.likes ?? 0}${s.deductions == null ? "" : ` ・ 推理${s.deductions}回正解`}`}</span>
           ${s.awards.map((title) => `<span class="award" title="${esc(awardHints[title] ?? title)}">${esc(title)}</span>`).join("")}</li>`,
     )
     .join("");
@@ -550,7 +560,61 @@ async function copyInvite(btn: HTMLButtonElement, value: string, done: string) {
   }
 }
 
+function chooseStage(s: GameSettings) {
+  const options = (names: readonly string[], value: number) => names.map((name, i) =>
+    `<option value="${i}" ${i === value ? "selected" : ""}>${name}</option>`).join("");
+  const dialog = panel("stage-picker", "ステージ設定", `
+    <label>ワールド<select class="world">${options(WORLDS, s.world)}</select></label>
+    <label>絵の難易度<select class="difficulty">${options(DIFFICULTIES, s.difficulty)}</select></label>
+    <p role="status"></p><button class="primary apply-stage">決定</button>`);
+  const world = dialog.querySelector<HTMLSelectElement>(".world")!;
+  const difficulty = dialog.querySelector<HTMLSelectElement>(".difficulty")!;
+  const apply = dialog.querySelector<HTMLButtonElement>(".apply-stage")!;
+  function update() {
+    const pool = stagePool(Number(world.value), Number(difficulty.value));
+    const hint = ["すべての難易度", "余白が多く覚えやすい絵", "ほどよい描き込みの絵", "細かい模様や小物が多い絵"][Number(difficulty.value)];
+    dialog.querySelector("p")!.textContent = `${hint} ・ ${pool.length}枚`;
+    apply.disabled = !pool.length;
+  }
+  dialog.onchange = update;
+  update();
+  apply.onclick = () => {
+    state.conn?.send({ t: "settings", settings: { world: Number(world.value), difficulty: Number(difficulty.value) } });
+    dialog.close();
+  };
+}
+
+function chooseExtras(s: GameSettings, host: boolean) {
+  const items = [
+    ["lastBoost", "最終回は得点1.5倍", "最後の加筆点と正解点が対象。減点はそのまま。"],
+    ["rotateTools", "毎回ちがう筆", "毎回2種類の筆を用意。消しゴムはいつでも使えます。"],
+    ["secret", "秘密のミッション", "最終回に描く人だけにお題。達成は自由で、答え合わせで公開。CPUは対象外。"],
+  ] as const;
+  const modes = state.code === "1人" ? "" : `<label>遊び方
+    <select class="match-mode" ${host ? "" : "disabled"}>
+      ${["通常", "描き手推理（3人〜）", "同時加筆"].map((name,i) => `<option value="${i}" ${s.mode === i ? "selected" : ""}>${name}</option>`).join("")}
+    </select></label><small>推理・同時加筆は全員が別々の絵に1回描いて、順に記憶・探索。推理では描き手も当てよう！</small>`;
+  const dialog = panel("extra-rules", "特殊ルール", modes + items.map(([key, title, hint]) =>
+    `<label><input type="checkbox" name="${key}" ${s[key] ? "checked" : ""} ${host ? "" : "disabled"}>
+      <span>${title}<small>${hint}</small></span></label>`).join("") +
+    (host ? '<button class="primary apply-extras">決定</button>' : '<small>部屋主が変更できます</small>'));
+  dialog.querySelector(".apply-extras")?.addEventListener("click", () => {
+    const settings = Object.fromEntries(items.map(([key]) =>
+      [key, Number(dialog.querySelector<HTMLInputElement>(`[name="${key}"]`)!.checked)]));
+    settings.mode = Number(dialog.querySelector<HTMLSelectElement>(".match-mode")?.value ?? 0);
+    state.conn?.send({ t: "settings", settings });
+    dialog.close();
+  });
+}
+
 function bindRoom() {
+  ui.querySelector(".extras-open")?.addEventListener("click", () => {
+    const room = state.room;
+    if (room) chooseExtras(room.settings, room.players.some(p => p.id === state.playerId && p.isHost));
+  });
+  ui.querySelector(".stage-pick:not(:disabled)")?.addEventListener("click", () => {
+    if (state.room) chooseStage(state.room.settings);
+  });
   ui.querySelector(".leave-game")?.addEventListener("click", confirmExit);
   ui.querySelector(".open-records")?.addEventListener("click", () => openRecords(state.code === "1人" ? "solo" : "online"));
   ui.querySelector(".start")?.addEventListener("click", () => state.conn?.send({ t: "start" }));

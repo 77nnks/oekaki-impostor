@@ -5,11 +5,12 @@ import { cleanAvatar, type Avatar } from "../../../shared/src/avatar";
 // 1ラウンド: 覚える → [加筆 → 公開 → 判定] × cycles → 答え合わせ
 // 加筆の場所(升目)と線は、公開まで見つける人に送らない。
 import type { ClientMsg, FinaleResult, JudgeResult, Phase, PlayerInfo, RoundAnswer, RoundInfo, ServerMsg, Stroke } from "../../../shared/src/protocol";
-import { DEFAULT_SETTINGS, SETTING_CHOICES, STAMPS, STAMP_INTERVAL_MS, type GameSettings } from "../../../shared/src/protocol";
-import { findArt, pickArt } from "../../../shared/src/art";
+import { cycleBrushes, DEFAULT_SETTINGS, SETTING_CHOICES, STAMPS, STAMP_INTERVAL_MS, type GameSettings } from "../../../shared/src/protocol";
+import { ART_WIDTH, ART_HEIGHT, findArt, pickArt, stagePool } from "../../../shared/src/art";
 import { awardsFor, emptyStats } from "./awards";
 import { cpuFind, cpuStrokes } from "./cpu";
-import { countByCycle, hitCycle, newGrid, paintStroke, validStroke, type Grid } from "./paint";
+import { background, Ink, regions, type Region } from "./scoring";
+import { countByCycle, hitCycle, newGrid, validStroke, type Grid } from "./paint";
 import type { Rng } from "./rng";
 
 export interface GameIO {
@@ -88,7 +89,13 @@ interface RoundState {
   strokeCycles: number[]; // strokes と同じ並びで、何回目の加筆か
   cycleStrokeStart: number;
   cyclePoints: number[];
-  found: Set<number>; // 見破られた回
+  mission?: string;
+  ink: Ink;
+  estimate: ReturnType<typeof regions>;
+  ids: Int32Array;
+  parts: Map<number, Region>;
+  found: Set<number>; // 発見済みのまとまり
+  lost: number[];
   taps: Map<string, { x: number; y: number } | null>; // 今回の公開での指摘
   judges: JudgeResult[];
   scoresAtStart: Map<string, number>; // ラウンド開始時の点(答え合わせの増減に使う)
@@ -107,6 +114,16 @@ export class Game {
   private order: string[] = []; // 描く人の順番
   /** 観戦中の人(始まった部屋に入った人。待合室に戻ると空きがあれば参加者になる) */
   private watchers: { id: string; name: string; connected: boolean; avatar: Avatar }[] = [];
+  private extras = { lastBoost: 0, rotateTools: 0, secret: 0 };
+  private mode = 0;
+  private boards = new Map<string, RoundState>();
+  private ready = new Set<string>();
+  private guesses = new Map<string, string>();
+  private deductions = new Map<string, number>();
+  private voters = new Set<string>();
+  private likes = new Map<string, number>();
+  private world = 0;
+  private difficulty = 0;
   private matchArt = new Set<string>();
 
   constructor(
@@ -191,13 +208,16 @@ export class Game {
     const p = this.players.find((x) => x.id === playerId) ?? this.watchers.find((w) => w.id === playerId);
     if (!p) return;
     this.io.send(p.id, { t: "welcome", playerId: p.id, roomCode: this.code });
-    this.io.send(p.id, this.roomMsg());
-    const r = this.round;
+    this.io.send(p.id, this.roomMsg(p.id));
+    const r = this.boardFor(p.id);
     if (r && this.phase.kind === "playing") {
       const isDrawer = r.info.drawerId === p.id;
       // 見つける人には、公開・判定の間だけ線を送る
       if (isDrawer || r.info.step === "reveal" || r.info.step === "judge") {
         this.io.send(p.id, this.strokesMsg(r));
+      }
+      if (r.info.step === "reveal" && !isDrawer && this.players.some(player => player.id === p.id)) {
+        this.io.send(p.id, { t: "myTap", tap: r.taps.get(p.id) ?? null, acted: r.info.acted.includes(p.id) });
       }
       if (isDrawer && r.info.step === "draw") this.sendDrawn(r);
       if (r.info.step === "judge" && this.lastJudge) this.io.send(p.id, { t: "judge", result: this.lastJudge });
@@ -206,8 +226,13 @@ export class Game {
     if (this.finale) this.io.send(p.id, { t: "finale", result: this.finale });
   }
 
+  private boardFor(id: string) {
+    return this.round?.info.simultaneous ? this.boards.get(id) : this.round;
+  }
+
   handle(playerId: string, msg: ClientMsg) {
-    const r = this.round;
+    const r = this.boardFor(playerId);
+    if (r?.info.simultaneous && this.ready.has(playerId) && msg.t !== "stamp") return;
     if (msg.t === "avatar") {
       if (this.phase.kind === "playing") return;
       const member = this.players.find((p) => p.id === playerId) ?? this.watchers.find((w) => w.id === playerId);
@@ -226,7 +251,7 @@ export class Game {
     if (!p) return;
     switch (msg.t) {
       case "start":
-        if (this.phase.kind === "lobby" && this.host()?.id === p.id && this.players.length >= this.minPlayers) this.start();
+        if (this.phase.kind === "lobby" && this.host()?.id === p.id && this.players.length >= (this.mode === 1 ? 3 : this.minPlayers)) this.start();
         return;
       case "settings":
         if (this.phase.kind !== "lobby" || this.host()?.id !== p.id || !msg.settings || typeof msg.settings !== "object") return;
@@ -239,6 +264,12 @@ export class Game {
             if (!SETTING_CHOICES[k].includes(v as number)) return;
             s[k] = v as number;
           }
+          if (!stagePool(s.world, s.difficulty).length && (s.world || s.difficulty)) return;
+          if (s.mode && this.players.some(x => x.cpu)) return;
+          this.extras = { lastBoost: s.lastBoost, rotateTools: s.rotateTools, secret: s.secret };
+          this.mode = s.mode;
+          this.world = s.world;
+          this.difficulty = s.difficulty;
           this.rules = { ...this.rules, memorizeMs: s.memorizeSec * 1000, drawMs: s.drawSec * 1000, revealMs: s.revealSec * 1000, cycles: s.cycles, quick: s.quick, cpuLevel: s.cpuLevel };
           this.broadcastRoom();
         }
@@ -251,7 +282,28 @@ export class Game {
         return;
       case "finishDraw":
         if (this.rules.quick && r && r.info.step === "draw" && p.id === r.info.drawerId &&
-            msg.round === r.info.round && msg.cycle === r.info.cycle) this.startReveal();
+            msg.round === r.info.round && msg.cycle === r.info.cycle) {
+          if (!r.info.simultaneous) return this.startReveal();
+          this.ready.add(p.id);
+          if (this.ready.size === this.boards.size) this.present(0);
+          else this.io.send(p.id, this.roomMsg(p.id));
+        }
+        return;
+      case "guess":
+        if (this.mode === 1 && r?.info.step === "reveal" && r.info.round === msg.round &&
+            p.connected && p.id !== r.info.drawerId && msg.suspect !== p.id &&
+            this.players.some(x => x.id === msg.suspect)) {
+          this.guesses.set(p.id, msg.suspect);
+          this.io.send(p.id, this.roomMsg(p.id));
+        }
+        return;
+      case "like":
+        if (r?.info.step === "roundEnd" && r.info.round === msg.round && p.connected &&
+            !this.players.some(x => x.cpu) && p.id !== r.info.drawerId && !this.voters.has(p.id)) {
+          this.voters.add(p.id);
+          this.likes.set(r.info.drawerId, this.voters.size);
+          this.io.send(p.id, this.roomMsg(p.id));
+        }
         return;
       case "skipAnswer":
         if (r && r.info.step === "roundEnd" && msg.round === r.info.round && this.players.some((x) => x.cpu)) {
@@ -270,14 +322,20 @@ export class Game {
       case "undo":
         if (r && r.info.step === "draw" && r.info.drawerId === p.id) this.undo(r);
         return;
+      case "aim":
       case "tap":
       case "pass":
-        if (!r || r.info.step !== "reveal" || r.info.drawerId === p.id || r.taps.has(p.id)) return;
+        if (!r || r.info.step !== "reveal" || r.info.drawerId === p.id || r.info.acted.includes(p.id)) return;
+        if (msg.t === "aim" && (msg.round !== r.info.round || msg.cycle !== r.info.cycle)) return;
         if (msg.t === "pass") r.taps.set(p.id, null);
-        else if (Number.isFinite(msg.x) && Number.isFinite(msg.y)) r.taps.set(p.id, { x: Math.round(msg.x), y: Math.round(msg.y) });
-        else return;
+        else {
+          if (!Number.isFinite(msg.x) || !Number.isFinite(msg.y) || msg.x < 0 || msg.y < 0 || msg.x > ART_WIDTH || msg.y > ART_HEIGHT) return;
+          r.taps.set(p.id, { x: Math.round(msg.x), y: Math.round(msg.y) });
+          // 丸だけなら判定時に採用する。確定者一覧への追加や早送りはしない。
+          if (msg.t === "aim") return;
+        }
         this.markActed(r, p.id);
-        if (this.rules.quick && this.players.every((x) => x.id === r.info.drawerId || r.taps.has(x.id))) this.judge();
+        if (this.rules.quick && this.players.every((x) => x.id === r.info.drawerId || r.info.acted.includes(x.id))) this.judge();
         return;
       case "stamp":
         this.stamp(p.id, msg.stamp);
@@ -303,18 +361,55 @@ export class Game {
   }
 
   private start() {
+    if (this.mode && stagePool(this.world, this.difficulty).length < this.players.length) return;
     this.finale = null;
     this.lastJudge = null;
     this.matchArt.clear();
     for (const p of this.players) Object.assign(p, emptyStats());
     this.order = this.players.map((p) => p.id);
-    this.startRound(0);
+    this.likes.clear();
+    this.deductions.clear();
+    this.voters.clear();
+    this.ready.clear();
+    if (!this.mode) return this.startRound(0);
+    if (this.mode === 1) {
+      for (let i = this.order.length - 1; i > 0; i--) {
+        const j = Math.floor(this.io.rng() * (i + 1));
+        [this.order[i], this.order[j]] = [this.order[j], this.order[i]];
+      }
+    }
+    const endsAt = this.io.now() + this.rules.drawMs;
+    this.order.forEach((id, i) => {
+      const board = this.makeRound(i);
+      this.assignMission(board);
+      Object.assign(board.info, { step: "draw", simultaneous: true, endsAt });
+      this.boards.set(id, board);
+    });
+    this.round = this.boards.get(this.order[0])!;
+    this.setStep("draw", this.rules.drawMs, () => this.present(0));
+    for (const board of this.boards.values()) this.sendDrawn(board);
   }
 
-  private startRound(index: number, art = pickArt(this.io.rng, this.usedArt, this.matchArt)) {
+  private present(index: number) {
+    this.round = this.boards.get(this.order[index])!;
+    delete this.round.info.simultaneous;
+    this.round.scoresAtStart = new Map(this.players.map(p => [p.id, p.score]));
+    this.guesses.clear();
+    this.voters.clear();
+    this.lastJudge = null;
+    this.lastAnswer = null;
+    this.setStep("memorize", this.rules.memorizeMs, () => this.startReveal());
+  }
+
+  private pickStage() {
+    return pickArt(this.io.rng, this.usedArt, this.matchArt, stagePool(this.world, this.difficulty));
+  }
+
+  private makeRound(index: number, art = this.pickStage()): RoundState {
+    const cycles = this.mode ? 1 : this.rules.cycles;
     this.matchArt.add(art.id);
     const grid = newGrid();
-    this.round = {
+    return {
       info: {
         round: index,
         rounds: this.order.length,
@@ -323,7 +418,7 @@ export class Game {
         palette: art.palette,
         step: "memorize",
         cycle: 0,
-        cycles: this.rules.cycles,
+        cycles,
         endsAt: this.io.now() + this.rules.memorizeMs,
         acted: [],
       },
@@ -332,12 +427,22 @@ export class Game {
       strokes: [],
       strokeCycles: [],
       cycleStrokeStart: 0,
-      cyclePoints: new Array<number>(this.rules.cycles).fill(0),
+      cyclePoints: new Array<number>(cycles).fill(0),
+      ink: new Ink(background(art.colorMap)),
+      estimate: regions(grid),
+      ids: new Int32Array(grid.length).fill(-1),
+      parts: new Map(),
       found: new Set(),
+      lost: new Array<number>(cycles).fill(0),
       taps: new Map(),
       judges: [],
       scoresAtStart: new Map(this.players.map((p) => [p.id, p.score])),
     };
+  }
+
+  private startRound(index: number, art = this.pickStage()) {
+    this.voters.clear();
+    this.round = this.makeRound(index, art);
     this.lastJudge = null;
     this.lastAnswer = null;
     this.setStep("memorize", this.rules.memorizeMs, () => this.startDraw());
@@ -346,17 +451,36 @@ export class Game {
   private startDraw() {
     const r = this.round!;
     r.gridAtCycleStart = r.grid.slice();
+    r.estimate = regions(r.grid, r.info.cycle);
     r.cleared = undefined;
     r.cycleStrokeStart = r.strokes.length;
     const drawer = this.players.find((p) => p.id === r.info.drawerId);
+    this.assignMission(r, drawer?.cpu);
+    this.drawWithTimer(r, drawer);
+  }
+
+  private assignMission(r: RoundState, cpu = false) {
+    if (this.extras.secret && !cpu && r.info.cycle + 1 === r.info.cycles) {
+      const prompts = ["星", "ハート", "バナナ", "きのこ", "おばけ", "王冠", "メガネ", "音符", "UFO", "ちょうちょ"];
+      r.mission = prompts[Math.floor(this.io.rng() * prompts.length)];
+    }
+  }
+
+  private drawWithTimer(r: RoundState, drawer?: Player) {
     const ms = this.drawTime(!!drawer?.cpu);
     this.setStep("draw", ms, () => this.startReveal());
-    if (drawer?.cpu) for (const s of cpuStrokes(this.io.rng, r.info.palette, this.rules.cpuLevel)) this.addStroke(r, s);
-    else this.sendDrawn(r);
+    if (drawer?.cpu) {
+      const brushes = cycleBrushes(this.extras.rotateTools, r.info.cycle);
+      for (const s of cpuStrokes(this.io.rng, r.info.palette, this.rules.cpuLevel)) {
+        this.addStroke(r, brushes.includes(s.brush) ? s : { ...s, brush: brushes[0] });
+      }
+    } else this.sendDrawn(r);
   }
 
   private startReveal() {
     const r = this.round!;
+    for (const [id, part] of r.estimate.parts) r.parts.set(id, part);
+    r.estimate.ids.forEach((id, i) => { if (id >= 0) r.ids[i] = id; });
     r.taps = new Map();
     r.info.acted = [];
     // CPUだけが探すときも、描いた絵を確認する時間は残す。
@@ -367,7 +491,8 @@ export class Game {
     for (const id of this.audience()) this.io.send(id, strokes);
     for (const p of this.players) {
       if (p.cpu && p.id !== r.info.drawerId) {
-        r.taps.set(p.id, cpuFind(this.io.rng, r.grid, r.info.cycle, r.found, this.rules.cpuLevel));
+        const visible = r.grid.map((cycle, i) => r.found.has(r.ids[i]) ? -1 : cycle);
+        r.taps.set(p.id, cpuFind(this.io.rng, visible, r.info.cycle, new Set(), this.rules.cpuLevel));
         this.markActed(r, p.id);
       }
     }
@@ -382,34 +507,45 @@ export class Game {
     for (const p of this.players) {
       if (p.id === drawer.id) continue;
       const tap = r.taps.get(p.id) ?? null;
-      let hit = false;
+      let hit = false, alreadyFound = false;
       let delta = 0;
       if (tap) {
-        p.attempts++;
-        // 同じ公開で2人が同じ回を見破ったら、どちらも当たり(r.found に入れるのは全員の判定の後)
-        const c = hitCycle(r.grid, tap.x, tap.y, this.rules.hitRadiusCells, r.found);
-        hit = c !== null;
-        if (c !== null && !newlyFound.includes(c)) newlyFound.push(c);
-        delta = hit ? this.rules.findPoints : -this.rules.missPenalty;
+        // 同じ公開で複数人が当てても全員正解。描き手の減点はまとまりごとに一度だけ。
+        const id = hitCycle(r.ids, tap.x, tap.y, this.rules.hitRadiusCells, r.found);
+        hit = id !== null;
+        if (id !== null && !newlyFound.includes(id)) newlyFound.push(id);
+        alreadyFound = !hit && hitCycle(r.ids, tap.x, tap.y, this.rules.hitRadiusCells, new Set()) !== null;
+        if (!alreadyFound) {
+          p.attempts++;
+          delta = hit ? this.boost(r, this.rules.findPoints) : -this.rules.missPenalty;
+        }
       }
       p.score += delta;
       p.findPoints += delta;
       if (hit) p.hits++;
-      finds.push({ playerId: p.id, tap, hit, delta });
+      finds.push({ playerId: p.id, tap, hit, delta, ...(alreadyFound ? { alreadyFound } : {}) });
     }
-    // 描く人: この回の分を足し、見破られた回の分は引く(この回が見破られたら足さない)
-    let gain = newlyFound.includes(cycle) ? 0 : r.cyclePoints[cycle];
-    for (const c of newlyFound) if (c !== cycle) gain -= r.cyclePoints[c];
-    for (const c of newlyFound) r.found.add(c);
+    let gain = r.cyclePoints[cycle];
+    const affected = new Set<number>();
+    for (const id of newlyFound) {
+      const part = r.parts.get(id)!;
+      affected.add(part.cycle);
+      gain -= part.points;
+      r.lost[part.cycle] += part.points;
+      r.found.add(id);
+    }
     drawer.score += gain;
     drawer.drawPoints += gain;
+    const correctGuesses = [...this.guesses].filter(([, suspect]) => suspect === drawer.id).map(([id]) => id);
+    for (const id of correctGuesses) this.deductions.set(id, (this.deductions.get(id) ?? 0) + 1);
     this.lastJudge = {
+      ...(this.mode === 1 ? { correctGuesses } : {}),
       round: r.info.round,
       cycle,
       finds,
       drawerGain: gain,
       cyclePoints: r.cyclePoints[cycle],
-      forfeitedCycles: newlyFound.sort((a, b) => a - b),
+      forfeitedCycles: [...affected].sort((a, b) => a - b),
     };
     r.judges.push(this.lastJudge);
     this.setStep("judge", this.rules.judgeMs, () => this.afterJudge());
@@ -433,16 +569,19 @@ export class Game {
     const drawer = this.players.find((p) => p.id === r.info.drawerId)!;
     drawer.cells = countByCycle(r.grid, r.info.cycles).reduce((sum, n) => sum + n, 0);
     drawer.caught = r.found.size > 0;
-    drawer.bestCycle = Math.max(0, ...r.cyclePoints.filter((_, i) => !r.found.has(i)));
+    const affected = new Set([...r.found].map(id => r.parts.get(id)!.cycle));
+    drawer.bestCycle = Math.max(0, ...r.cyclePoints.filter((_, i) => !affected.has(i)));
     this.lastAnswer = {
+      mission: r.mission,
       round: r.info.round,
       drawerId: r.info.drawerId,
       strokes: r.strokes.map((stroke, i) => ({ stroke, cycle: r.strokeCycles[i] })),
       judges: r.judges,
-      cycles: r.cyclePoints.map((points, c) => ({ points, found: r.found.has(c) })),
+      cycles: r.cyclePoints.map((points, c) => ({ points, found: affected.has(c), kept: points - r.lost[c] })),
+      foundRegions: [...r.found],
       deltas: this.players.map((p) => ({ playerId: p.id, delta: p.score - (r.scoresAtStart.get(p.id) ?? 0) })),
     };
-    const next = r.info.round + 1 < r.info.rounds ? pickArt(this.io.rng, this.usedArt, this.matchArt) : undefined;
+    const next = !this.mode && r.info.round + 1 < r.info.rounds ? this.pickStage() : undefined;
     r.info.nextArtId = next?.id;
     this.setStep("roundEnd", this.rules.roundEndMs, () => this.afterAnswer());
     for (const id of this.audience()) this.io.send(id, { t: "answer", answer: this.lastAnswer });
@@ -452,6 +591,7 @@ export class Game {
     this.cancelTimer?.();
     this.cancelTimer = null;
     const { round, rounds } = this.round!.info;
+    if (this.mode && round + 1 < rounds) return this.present(round + 1);
     if (round + 1 < rounds) this.startRound(round + 1, findArt(this.round!.info.nextArtId!));
     else this.finish();
   }
@@ -484,10 +624,11 @@ export class Game {
   private addStroke(r: RoundState, stroke: unknown) {
     if (r.strokes.length - r.cycleStrokeStart >= this.rules.maxStrokesPerCycle) return;
     if (!validStroke(stroke, r.info.palette)) return;
+    if (!cycleBrushes(this.extras.rotateTools, r.info.cycle).includes(stroke.brush)) return;
     const s: Stroke = { color: stroke.color, opacity: stroke.opacity, brush: stroke.brush, size: stroke.size, points: [...stroke.points] };
     r.strokes.push(s);
     r.strokeCycles.push(r.info.cycle);
-    paintStroke(r.grid, s, r.info.cycle);
+    r.ink.draw(r.grid, s, r.info.cycle);
     this.recount(r);
     this.sendDrawn(r);
   }
@@ -503,26 +644,41 @@ export class Game {
       this.io.send(r.info.drawerId, this.strokesMsg(r));
     } else return;
     r.grid = r.gridAtCycleStart.slice();
-    for (const s of r.strokes.slice(r.cycleStrokeStart)) paintStroke(r.grid, s, r.info.cycle);
+    for (const s of r.strokes.slice(r.cycleStrokeStart)) r.ink.draw(r.grid, s, r.info.cycle);
     this.recount(r);
     this.sendDrawn(r);
   }
 
+  private boost(r: RoundState, points: number) {
+    return this.extras.lastBoost && r.info.cycle + 1 === r.info.cycles ? Math.floor(points * 1.5) : points;
+  }
+
   private recount(r: RoundState) {
-    const cells = countByCycle(r.grid, r.info.cycles)[r.info.cycle];
-    r.cyclePoints[r.info.cycle] = Math.floor(cells / this.rules.cellsPerPoint);
+    r.estimate = regions(r.grid, r.info.cycle, r.ink, this.rules.cellsPerPoint);
+    // 各まとまりの没収額が表示合計と一致するよう、端数を次へ繰り越す。
+    let total = 0;
+    for (const part of r.estimate.parts.values()) {
+      const next = total + part.points;
+      part.points = this.boost(r, next) - this.boost(r, total);
+      total = next;
+    }
+    r.cyclePoints[r.info.cycle] = this.boost(r, total);
   }
 
   private sendDrawn(r: RoundState) {
-    this.io.send(r.info.drawerId, { t: "drawn", cyclePoints: r.cyclePoints[r.info.cycle], totalStrokes: r.strokes.length - r.cycleStrokeStart });
+    this.io.send(r.info.drawerId, { t: "drawn", mission: r.mission, bonus: this.boost(r, r.estimate.bonus), cyclePoints: r.cyclePoints[r.info.cycle], totalStrokes: r.strokes.length - r.cycleStrokeStart });
   }
 
   private finish() {
+    this.boards.clear();
     this.round = null;
     this.phase = { kind: "finale" };
     const scores = [...this.players]
       .sort((a, b) => b.score - a.score)
-      .map((p) => ({ playerId: p.id, name: p.name, score: p.score, drawPoints: p.drawPoints, findPoints: p.findPoints, hits: p.hits, awards: awardsFor(p, this.players) }));
+      .map((p) => ({
+        likes: this.likes.get(p.id) ?? 0,
+        ...(this.mode === 1 ? { deductions: this.deductions.get(p.id) ?? 0 } : {}),
+        playerId: p.id, name: p.name, score: p.score, drawPoints: p.drawPoints, findPoints: p.findPoints, hits: p.hits, awards: awardsFor(p, this.players) }));
     this.finale = { scores };
     this.broadcastRoom();
     for (const id of this.audience()) this.io.send(id, { t: "finale", result: this.finale });
@@ -560,6 +716,7 @@ export class Game {
   /** 誰も早送りしないときの試合全体の秒数。観戦者は含めない。 */
   private matchSeconds() {
     const r = this.rules;
+    if (this.mode) return Math.ceil((r.drawMs + this.players.length * (r.memorizeMs + r.revealMs + r.judgeMs + r.roundEndMs)) / 1000);
     let ms = 0;
     for (const drawer of this.players) {
       const cpuOnly = this.players.every((p) => p === drawer || p.cpu);
@@ -570,10 +727,22 @@ export class Game {
 
   private settings(): GameSettings {
     const r = this.rules;
-    return { memorizeSec: r.memorizeMs / 1000, drawSec: r.drawMs / 1000, revealSec: r.revealMs / 1000, cycles: r.cycles, quick: r.quick, cpuLevel: r.cpuLevel };
+    return { ...this.extras, mode: this.mode, world: this.world, difficulty: this.difficulty, memorizeSec: r.memorizeMs / 1000, drawSec: r.drawMs / 1000, revealSec: r.revealMs / 1000, cycles: r.cycles, quick: r.quick, cpuLevel: r.cpuLevel };
   }
 
-  private roomMsg(): ServerMsg {
+  private roomMsg(id: string): ServerMsg {
+    let phase = this.phase;
+    if (phase.kind === "playing") {
+      if (phase.simultaneous) {
+        const board = this.boards.get(id);
+        phase = board ? { kind: "playing", ...board.info, ready: this.ready.has(id) }
+          : { ...phase, drawerId: "", artId: "sample-room", palette: [] };
+      } else if (this.mode === 1 && (phase.step === "memorize" || phase.step === "reveal")) {
+        phase = { ...phase, drawerId: phase.drawerId === id ? id : "", acted: [], myGuess: this.guesses.get(id) };
+      } else if (phase.step === "roundEnd") {
+        phase = { ...phase, liked: this.voters.has(id) };
+      }
+    }
     const host = this.host();
     const players: PlayerInfo[] = this.players.map((p) => ({
       id: p.id,
@@ -583,12 +752,11 @@ export class Game {
       isHost: p === host,
       score: p.score,
     }));
-    return { t: "room", players, watchers: this.watchers.filter((w) => w.connected).map((w) => ({ id: w.id, name: w.name, avatar: w.avatar })), phase: this.phase, serverTime: this.io.now(), settings: this.settings(), matchSeconds: this.matchSeconds() };
+    return { t: "room", players, watchers: this.watchers.filter((w) => w.connected).map((w) => ({ id: w.id, name: w.name, avatar: w.avatar })), phase, serverTime: this.io.now(), settings: this.settings(), matchSeconds: this.matchSeconds() };
   }
 
   private broadcastRoom() {
-    const msg = this.roomMsg();
-    for (const id of this.audience()) this.io.send(id, msg);
+    for (const id of this.audience()) this.io.send(id, this.roomMsg(id));
   }
 
   /** テスト用 */

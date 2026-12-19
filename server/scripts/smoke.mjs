@@ -31,7 +31,7 @@ function bot(name, code) {
         if (key !== p.lastKey) {
           p.lastKey = key;
           if (ph.step === "draw" && ph.drawerId === p.id) {
-            ws.send(JSON.stringify({ t: "stroke", stroke: { color: ph.palette[0], brush: "pen", size: 1, points: [300, 300, 500, 320] } }));
+            ws.send(JSON.stringify({ t: "stroke", stroke: { color: ph.palette[0], brush: "pen", size: 2, points: [300, 300, 1000, 320] } }));
           }
           if (ph.step === "reveal" && ph.drawerId !== p.id) ws.send(JSON.stringify({ t: "pass" }));
         }

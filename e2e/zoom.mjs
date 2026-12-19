@@ -17,9 +17,17 @@ export async function run() {
     await p.goto(gameUrl+"?fast=1");
     await p.click(".to-solo");
     await p.selectOption('[data-k="drawSec"]', "15");
+    await p.selectOption('[data-k="cycles"]', "1");
+    await p.click(".extras-open");
+    for (const input of await p.locator(".extra-rules input").all()) await input.check();
+    await p.click(".apply-extras");
+    await p.waitForFunction(() => document.querySelector(".extras-open")?.textContent.includes("3"));
     await p.click(".start");
     await p.waitForSelector(".step-draw");
     check(loaded === "/art/"+next.id+".webp", "保存した履歴の残り1枚を出題する");
+    await p.waitForFunction(() => document.querySelector(".role.draw")?.textContent.startsWith("秘密："));
+    const mission = (await p.textContent(".role.draw")).slice(3);
+    check((await p.textContent(".badge")).includes("×1.5") && await p.locator(".brush").count()===3, "最終回の倍率と筆2種類・消しゴムを表示");
     await p.click(".reactions summary");
     await p.click(".stamp[data-i='0']");
     await p.waitForSelector(".stamp-pop");
@@ -66,6 +74,10 @@ export async function run() {
     await p.click(".undo");
     await p.waitForFunction(n => Number(document.querySelector(".drawn-points")?.textContent)===n, earned);
     check(true, "全消去を取り消して得点が戻る");
+    await p.click(".finish-draw");
+    await p.waitForSelector(".role.end");
+    await p.waitForFunction(name => document.querySelector(".role.end")?.textContent==="お題："+name, mission);
+    check(true, "秘密のお題を答え合わせで公開");
     check(!errors.length, errors.join(" / ") || "画面エラーなし");
   } finally { await browser.close(); }
 }

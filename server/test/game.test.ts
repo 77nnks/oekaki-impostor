@@ -93,12 +93,17 @@ describe("部屋の進行", () => {
       const m = f.last(pid, "room");
       return m?.t === "room" ? m.settings : null;
     };
-    expect(settings(b)).toEqual({ memorizeSec: 15, drawSec: 20, revealSec: 15, cycles: 5, quick: 0, cpuLevel: 1 });
-    const want = { memorizeSec: 30, drawSec: 45, revealSec: 20, cycles: 3, quick: 0, cpuLevel: 1 };
+    expect(settings(b)).toEqual({ mode: 0, world: 0, difficulty: 0, lastBoost: 0, rotateTools: 0, secret: 0, memorizeSec: 15, drawSec: 20, revealSec: 15, cycles: 3, quick: 1, cpuLevel: 1 });
+    const want = { mode: 0, lastBoost: 0, rotateTools: 0, secret: 0, world: 0, difficulty: 0, memorizeSec: 30, drawSec: 45, revealSec: 20, cycles: 3, quick: 0, cpuLevel: 1 };
     g.handle(b, { t: "settings", settings: want });
     expect(settings(b)?.drawSec).toBe(20);
     g.handle(a, { t: "settings", settings: { ...want, drawSec: 7 } });
     expect(settings(b)?.drawSec).toBe(20);
+    g.handle(a, { t: "settings", settings: { drawSec: 300, revealSec: 175 } });
+    expect(settings(b)).toMatchObject({ drawSec: 300, revealSec: 175 });
+    g.handle(a, { t: "settings", settings: { quick: 0 } });
+    g.handle(a, { t: "settings", settings: { drawSec: 305, revealSec: 301 } });
+    expect(settings(b)).toMatchObject({ drawSec: 300, revealSec: 175 });
     // 変えた項目だけを送っても、続けて送った分がすべて残る
     g.handle(a, { t: "settings", settings: { memorizeSec: 30 } });
     g.handle(a, { t: "settings", settings: { drawSec: 45, revealSec: 20 } });
@@ -175,6 +180,41 @@ function twoPlayers(rules = DEFAULT_RULES) {
 const line = (x0: number, y0: number, x1: number, y1: number, color = "#000000"): Stroke => ({ color, brush: "pen", size: 1, points: [x0, y0, x1, y1] });
 
 describe("ラウンドの流れ", () => {
+  it("離れた加筆を個別に没収し、同時正解では重複して引かず、既発見の再指摘は±0", () => {
+    const f = fakeIO();
+    const g = new Game("ABCD", f.io, { ...DEFAULT_RULES, quick: 0, cycles: 3 });
+    const a = g.join("描く") as string, b = g.join("い") as string, c = g.join("う") as string;
+    g.handle(a, { t: "start" });
+    f.advance(DEFAULT_RULES.memorizeMs);
+    for (const y of [200, 700]) {
+      g.handle(a, { t: "stroke", stroke: { ...line(100, y, 1400, y, paletteOf(f, a)[0]), size: 2 } });
+    }
+    const estimate = f.last(a, "drawn");
+    if (estimate?.t !== "drawn") throw new Error("予定点がありません");
+    f.advance(DEFAULT_RULES.drawMs);
+    for (const p of [b, c]) g.handle(p, { t: "tap", x: 500, y: 200 });
+    f.advance(DEFAULT_RULES.revealMs);
+    const kept = g.scoreOf(a);
+    expect(kept).toBeGreaterThan(0);
+    expect(kept).toBeLessThan(estimate.cyclePoints);
+    expect(g.scoreOf(b)).toBe(30);
+    expect(g.scoreOf(c)).toBe(30);
+    f.advance(DEFAULT_RULES.judgeMs + DEFAULT_RULES.drawMs);
+    g.handle(b, { t: "tap", x: 500, y: 200 });
+    f.advance(DEFAULT_RULES.revealMs);
+    expect(g.scoreOf(b)).toBe(30);
+    expect(g.scoreOf(a)).toBe(kept);
+    f.advance(DEFAULT_RULES.judgeMs + DEFAULT_RULES.drawMs);
+    g.handle(c, { t: "tap", x: 500, y: 700 });
+    f.advance(DEFAULT_RULES.revealMs + DEFAULT_RULES.judgeMs);
+    expect(g.scoreOf(c)).toBe(60);
+    expect(g.scoreOf(a)).toBe(0);
+    const answer = f.last(a, "answer");
+    if (answer?.t !== "answer") throw new Error("答え合わせがありません");
+    expect(answer.answer.foundRegions).toHaveLength(2);
+    expect(answer.answer.cycles[0].kept).toBe(0);
+  });
+
   it("覚える → 加筆 → 公開 → 判定 をくり返し、全員が1回ずつ描く", () => {
     const { f, g, a, b } = twoPlayers();
     expect(g.step).toBe("memorize");
@@ -216,8 +256,38 @@ describe("ラウンドの流れ", () => {
     expect(f.last(a, "drawn")?.t === "drawn" && (f.last(a, "drawn") as { totalStrokes: number }).totalStrokes).toBe(0);
   });
 
+  it("最後に置いた丸を本人だけに復元し、時間切れで採点する", () => {
+    const f = fakeIO();
+    const g = new Game("ABCD", f.io, { ...DEFAULT_RULES, quick: 1 });
+    const a = g.join("描く") as string;
+    const b = g.join("探す") as string;
+    const c = g.join("探す2") as string;
+    g.handle(a, { t: "start" });
+    f.advance(DEFAULT_RULES.memorizeMs);
+    g.handle(a, { t: "stroke", stroke: line(200, 200, 600, 200, paletteOf(f, a)[0]) });
+    f.advance(DEFAULT_RULES.drawMs);
+    const aim = { t: "aim", round: 0, cycle: 0, x: 400, y: 200 } as const;
+    g.handle(b, { ...aim, y: 800 });
+    g.handle(b, aim);
+    g.handle(b, { ...aim, cycle: 1, y: 900 });
+    g.handle(c, aim);
+    g.handle(c, { t: "pass" });
+    g.handle(c, aim);
+    expect(g.step).toBe("reveal");
+    g.resendState(b);
+    expect(f.last(b, "myTap")).toMatchObject({ tap: { x: 400, y: 200 }, acted: false });
+    expect(f.last(a, "myTap")).toBeUndefined();
+    expect(JSON.stringify(f.last(c, "room"))).not.toContain('"x":400');
+    f.advance(DEFAULT_RULES.revealMs);
+    expect(g.scoreOf(b)).toBe(DEFAULT_RULES.findPoints);
+    expect(g.scoreOf(c)).toBe(0);
+    f.advance(DEFAULT_RULES.judgeMs + DEFAULT_RULES.drawMs + DEFAULT_RULES.revealMs);
+    const j = f.last(b, "judge");
+    expect(j?.t === "judge" && j.result.finds.every(x => x.tap === null)).toBe(true);
+  });
+
   it("見破られなければ描いた面積の点が入り、見破られたらその回の分は入らず、見つけた人に点が入る", () => {
-    const { f, g, a, b } = twoPlayers();
+    const { f, g, a, b } = twoPlayers({ ...DEFAULT_RULES, quick: 0 });
     f.advance(DEFAULT_RULES.memorizeMs);
     const palette = paletteOf(f, a);
     // 1回目: 描いて、見つける人は指摘しない
@@ -527,10 +597,49 @@ describe("観戦", () => {
 });
 
 describe("進行設定と再戦", () => {
+  it("10回まで設定でき、最終回だけお題を描き手に送り、筆制限と倍率を適用する", () => {
+    const f = fakeIO();
+    const g = new Game("ABCD", f.io);
+    const a = g.join("描く") as string, b = g.join("探す") as string;
+    g.handle(a, { t: "settings", settings: { cycles: 10, rotateTools: 1, lastBoost: 1, secret: 1 } });
+    g.handle(a, { t: "settings", settings: { cycles: 11 } });
+    g.handle(a, { t: "start" });
+    f.advance(DEFAULT_RULES.memorizeMs);
+    const stroke = line(100, 200, 1100, 200, paletteOf(f,a)[0]);
+    const first = f.last(a,"drawn");
+    expect(first?.t === "drawn" && first.mission).toBeUndefined();
+    g.handle(a, { t: "stroke", stroke });
+    const base = f.last(a,"drawn");
+    if (base?.t !== "drawn") throw new Error("予定点なし");
+    expect(base.cyclePoints).toBeGreaterThan(0);
+    g.handle(a, { t: "undo" });
+    const turn = DEFAULT_RULES.drawMs + DEFAULT_RULES.revealMs + DEFAULT_RULES.judgeMs;
+    f.advance(turn);
+    g.handle(a, { t: "stroke", stroke });
+    expect(f.last(a,"drawn")).toMatchObject({ totalStrokes: 0 });
+    f.advance(8 * turn);
+    const last = f.last(a,"drawn");
+    if (last?.t !== "drawn") throw new Error("お題なし");
+    expect(last.mission).toBeTruthy();
+    g.resendState(a);
+    expect(f.last(a,"drawn")).toEqual(last);
+    g.resendState(b);
+    expect(f.last(b,"drawn")).toBeUndefined();
+    expect(JSON.stringify(f.last(b,"room"))).not.toContain(last.mission!);
+    g.handle(a, { t: "stroke", stroke });
+    expect(f.last(a,"drawn")).toMatchObject({ cyclePoints: Math.floor(1.5 * base.cyclePoints) });
+    f.advance(DEFAULT_RULES.drawMs);
+    g.handle(b, { t: "tap", x: 500, y: 200 });
+    expect(g.scoreOf(b)).toBe(45);
+    expect(g.scoreOf(a)).toBe(0);
+    f.advance(DEFAULT_RULES.judgeMs);
+    expect(f.last(b,"answer")).toMatchObject({ answer: { mission: last.mission } });
+  });
+
   it("時間制では描き終わりや全員の回答で早送りしない", () => {
-    const { f, g, a, b } = twoPlayers();
+    const { f, g, a, b } = twoPlayers({ ...DEFAULT_RULES, quick: 0 });
     const room = f.last(a, "room");
-    expect(room?.t === "room" && room.matchSeconds).toBe(440);
+    expect(room?.t === "room" && room.matchSeconds).toBe(284);
     f.advance(DEFAULT_RULES.memorizeMs);
     g.handle(a, { t: "finishDraw", round: 0, cycle: 0 });
     expect(g.step).toBe("draw");
@@ -545,7 +654,6 @@ describe("進行設定と再戦", () => {
     const a = g.join("あ") as string;
     const b = g.join("い") as string;
     const c = g.join("う") as string;
-    g.handle(a, { t: "settings", settings: { quick: 1 } });
     g.handle(a, { t: "start" });
     const d = g.join("観戦") as string;
     f.advance(DEFAULT_RULES.memorizeMs);
@@ -619,6 +727,31 @@ describe("進行設定と再戦", () => {
     }
   });
 
+  it("部屋主の指定したワールドと難易度を先読みと再戦にも適用する", () => {
+    const f = fakeIO();
+    const g = new Game("ABCD", f.io, FAST_RULES);
+    const host = g.join("あ") as string;
+    const guest = g.join("い") as string;
+    g.join("う"); g.join("え");
+    g.handle(host, { t: "settings", settings: { world: 4, difficulty: 1 } });
+    g.handle(guest, { t: "settings", settings: { world: 1 } });
+    g.handle(host, { t: "settings", settings: { difficulty: 99 } });
+    for (let game = 0; game < 3; game++) {
+      g.handle(host, { t: "start" });
+      const ids = new Set<string>();
+      for (let i = 0; i < 4; i++) {
+        const m = f.last(guest, "room");
+        if (m?.t !== "room" || m.phase.kind !== "playing") throw new Error("未開始");
+        const id = m.phase.artId;
+        expect(ART.find(a => a.id === id)).toMatchObject({ world: 4, difficulty: 1 });
+        ids.add(id);
+        f.advance(ROUND_MS(FAST_RULES));
+      }
+      expect(ids.size).toBe(4);
+      g.handle(host, { t: "rematch" });
+    }
+  });
+
   it("再戦しても全種類を使い切るまで同じ絵は出ず、周回の境目も試合内では重複しない", () => {
     const f = fakeIO();
     const g = new Game("ABCD", { ...f.io, rng: () => 0 }, FAST_RULES);
@@ -648,5 +781,62 @@ describe("進行設定と再戦", () => {
     expect(awardsFor(a, all)).toEqual(["名探偵", "百発百中"]);
     expect(awardsFor(b, all)).toEqual(["名探偵"]);
     expect(awardsFor(c, all)).toEqual([]);
+  });
+});
+
+describe("同時加筆と推理", () => {
+  it.each([1, 2])("モード%dは絵を分離し、提出を固定して順番に公開する", mode => {
+    const f = fakeIO();
+    const game = new Game("TEST", f.io, FAST_RULES);
+    const a = game.join("A") as string;
+    const b = game.join("B") as string;
+    game.handle(a, { t: "settings", settings: { mode } });
+    if (mode === 1) {
+      game.handle(a, { t: "start" });
+      expect(game.phaseKind).toBe("lobby");
+    }
+    const ids = [a, b, game.join("C") as string];
+    game.handle(a, { t: "start" });
+    const phase = (id: string) => {
+      const msg = f.last(id, "room");
+      if (msg?.t !== "room" || msg.phase.kind !== "playing") throw Error("試合中ではありません");
+      return msg.phase;
+    };
+    expect(new Set(ids.map(id => phase(id).artId)).size).toBe(3);
+    const watcher = game.join("観戦") as string;
+    expect(phase(watcher)).toMatchObject({ drawerId: "", palette: [] });
+    game.handle(a, { t: "stroke", stroke: line(10, 10, 50, 50, phase(a).palette[0]) });
+    game.handle(a, { t: "finishDraw", round: phase(a).round, cycle: 0 });
+    game.handle(a, { t: "clear" });
+    for (const id of [a,b,watcher]) game.resendState(id);
+    expect(phase(a).ready).toBe(true);
+    expect(f.last(a, "strokes")).toMatchObject({ strokes: [expect.anything()] });
+    expect(f.last(b, "strokes")).toMatchObject({ strokes: [] });
+    expect(f.last(watcher, "strokes")).toBeUndefined();
+    f.advance(FAST_RULES.drawMs);
+    const author = game.drawerId!;
+    const [x,y] = ids.filter(id => id !== author);
+    expect(phase(x)).toMatchObject({ step: "memorize", cycles: 1, drawerId: mode === 1 ? "" : author });
+    f.advance(FAST_RULES.memorizeMs);
+    game.handle(x, { t: "guess", round: 0, suspect: author });
+    game.handle(x, { t: "pass" });
+    game.resendState(x);
+    if (mode === 1) {
+      expect(phase(x).myGuess).toBe(author);
+      expect(phase(y).myGuess).toBeUndefined();
+      expect(phase(watcher)).toMatchObject({ drawerId: "", acted: [] });
+    }
+    game.handle(y, { t: "pass" });
+    expect(phase(x)).toMatchObject({ step: "judge", drawerId: author });
+    f.advance(FAST_RULES.judgeMs);
+    for (const id of [author, watcher, x, x]) game.handle(id, { t: "like", round: 0 });
+    game.resendState(x);
+    expect(phase(x).liked).toBe(true);
+    expect(phase(y).liked).toBe(false);
+    f.advance(60000);
+    const result = f.last(a, "finale");
+    if (result?.t !== "finale") throw Error("未終了");
+    expect(result.result.scores.find(s => s.playerId === author)?.likes).toBe(1);
+    expect(result.result.scores.find(s => s.playerId === x)?.deductions).toBe(mode === 1 ? 1 : undefined);
   });
 });

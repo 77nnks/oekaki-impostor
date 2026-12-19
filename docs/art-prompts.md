@@ -1,7 +1,7 @@
 # お題の絵: 生成プロンプト集とストックの手順
 
 お題の絵は ChatGPT の画像生成で作り、Cloudflare R2 に置きます。アプリには同梱しません。
-目録(`shared/src/art-manifest.json`)には、絵の名前・テーマ・パレット12色だけを入れます。
+目録(`shared/src/art-manifest.json`)には、絵の名前・テーマ・パレット12色・採点用の縮小色データ・ワールド・難易度などを入れます。
 
 ## 絵のきまり
 
@@ -9,14 +9,14 @@
 
 - **横長 3:2**(ChatGPT では横長を指定。取り込み時に 1536×1024 にそろえる)
 - **塗りは平坦寄りの絵本・イラスト調**。写真調やグラデーションの強い絵は、パレットの単色で描き足すとすぐ浮くので避ける
-- **小物が多い場面**(棚、窓辺、街角、机の上など)。描き足せる余地と、見落としやすい細部の両方があるように
+- **描き足せる余白を残す**。やさしい絵は目印になる大きな物と広い余白、ふつうは適度な小物、むずかしい絵は細かな模様を加える。縮小表示で主役が読めるか、拡大時に小物や輪郭が崩れていないか確認する
 - **人物は小さめ・少なめ**。顔に描き足すと目立ちすぎるため
 - **文字・ロゴ・透かしなし**
 - 1枚に使う色はおおむね 10〜16 色程度に収まる配色
 
 ## 共通スタイル(全プロンプトの先頭に付ける)
 
-> **共通スタイル**: Flat storybook illustration, landscape 3:2, cozy and detailed scene with many small objects, clean shapes with simple flat colors and very subtle texture, limited palette of about 12 colors, soft even lighting, no strong gradients, no text, no letters, no logos, no watermark, people small or absent.
+> **共通スタイル**: Flat storybook illustration, landscape 3:2, one full-bleed scene, no panels, distinct silhouettes and room to add drawings, clean shapes with simple flat colors and very subtle texture, limited palette of about 12 colors, soft even lighting, no strong gradients, no text, no letters, no logos, no watermark, people small or absent.
 
 日本語で頼むときの例:
 
@@ -105,8 +105,10 @@
 1. ChatGPT で絵を作り、PNG で保存する(1枚ずつ。まとめて1枚に並べない)。
 2. 取り込む(Pillow が必要: `pip install pillow`):
    ```sh
-   python3 scripts/stock-art.py --theme "窓辺の部屋" ~/Downloads/room1.png ~/Downloads/room2.png
+   python3 scripts/stock-art.py --theme "窓辺の部屋" --world 5 --difficulty 1 ~/Downloads/room1.png
    ```
+   - ワールドは 1 森と動物、2 海と水辺、3 和の風景、4 空想と宇宙、5 暮らしと工房、6 街と旅
+   - 難易度は 1 やさしい、2 ふつう、3 むずかしい。CPUの強さには影響しない
    - 3:2 に中央で切り抜いた 1536×1024 の webp が `art/images/<id>.webp` にできる
    - パレット12色を抜き出し、`shared/src/art-manifest.json` に書き足す
 3. `art/images/` と目録の変更をPRにする。CIが目録の形(12色・重なりなし)と、目録の絵がすべて `art/images/` にあることを確かめる。

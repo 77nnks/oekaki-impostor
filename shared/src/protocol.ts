@@ -13,7 +13,7 @@ import type { Avatar } from "./avatar";
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 14;
+export const PROTOCOL_VERSION = 19;
 
 /** 最新版のアプリを置いている場所(版が古いときに案内する) */
 export const RELEASES_URL = "https://github.com/77nnks/oekaki-impostor/releases/latest";
@@ -55,7 +55,16 @@ export interface Stroke {
 }
 
 /** 部屋主が待合室で選ぶ時間と回数(秒) */
+export const WORLDS = ["全世界", "森と動物", "海と水辺", "和の風景", "空想と宇宙", "暮らしと工房", "街と旅"] as const;
+export const DIFFICULTIES = ["おまかせ", "やさしい", "ふつう", "むずかしい"] as const;
+
 export interface GameSettings {
+  lastBoost: number;
+  rotateTools: number;
+  secret: number;
+  mode: number; // 0 通常、1 描き手推理、2 同時加筆
+  world: number;
+  difficulty: number;
   memorizeSec: number; // 元の絵を覚える時間
   drawSec: number; // 1回の加筆の時間
   revealSec: number; // 1回の公開の時間
@@ -63,20 +72,37 @@ export interface GameSettings {
   quick: number; // 0 制限時間まで待つ / 1 描き終わり・全員回答で進む
   cpuLevel: number; // CPUの強さ(0 かんたん / 1 ふつう / 2 むずかしい。1人モードだけで使う)
 }
+const turnSeconds = Array.from({ length: 60 }, (_, i) => (i + 1) * 5);
 export const SETTING_CHOICES: { readonly [K in keyof GameSettings]: readonly number[] } = {
+  mode: [0, 1, 2],
+  world: WORLDS.map((_, i) => i),
+  difficulty: DIFFICULTIES.map((_, i) => i),
   memorizeSec: [10, 15, 20, 30],
-  drawSec: [15, 20, 30, 45, 60],
-  revealSec: [10, 15, 20, 30],
-  cycles: [3, 4, 5, 6],
+  drawSec: turnSeconds,
+  revealSec: turnSeconds,
+  cycles: Array.from({ length: 10 }, (_, i) => i + 1),
+  lastBoost: [0, 1],
+  rotateTools: [0, 1],
+  secret: [0, 1],
   quick: [0, 1],
   cpuLevel: [0, 1, 2],
 };
-export const DEFAULT_SETTINGS: GameSettings = { memorizeSec: 15, drawSec: 20, revealSec: 15, cycles: 5, quick: 0, cpuLevel: 1 };
+export const DEFAULT_SETTINGS: GameSettings = { mode: 0, world: 0, difficulty: 0, memorizeSec: 15, drawSec: 20, revealSec: 15, cycles: 3, lastBoost: 0, rotateTools: 0, secret: 0, quick: 1, cpuLevel: 1 };
 
 /** 1ラウンドの中の段階 */
 export type Step = "memorize" | "draw" | "reveal" | "judge" | "roundEnd";
 
+export function cycleBrushes(rotate: number, cycle: number): readonly Brush[] {
+  if (!rotate) return BRUSHES;
+  const n = PAINT_BRUSHES.length;
+  return [PAINT_BRUSHES[cycle % n], PAINT_BRUSHES[(cycle + 1) % n], "eraser"];
+}
+
 export interface RoundInfo {
+  simultaneous?: boolean;
+  ready?: boolean;
+  myGuess?: string;
+  liked?: boolean;
   round: number; // 0 から
   rounds: number;
   drawerId: string;
@@ -100,10 +126,11 @@ export type Phase =
 
 /** 公開1回分の判定 */
 export interface JudgeResult {
+  correctGuesses?: string[];
   round: number;
   cycle: number;
   /** 見つける人それぞれの指摘(tap が null なら指摘しなかった) */
-  finds: { playerId: string; tap: { x: number; y: number } | null; hit: boolean; delta: number }[];
+  finds: { playerId: string; tap: { x: number; y: number } | null; hit: boolean; alreadyFound?: boolean; delta: number }[];
   /** 描く人の点の増減(この回の加筆分。前の回の加筆が見破られたらその分を引く) */
   drawerGain: number;
   /** この回の加筆で塗った分の点(見破られて没収した分も含む) */
@@ -113,6 +140,8 @@ export interface JudgeResult {
 }
 
 export interface FinalScore {
+  likes?: number;
+  deductions?: number;
   playerId: string;
   name: string;
   score: number;
@@ -127,6 +156,7 @@ export interface FinalScore {
 
 /** ラウンドの答え合わせ(ラウンドが終わってから全員に送る) */
 export interface RoundAnswer {
+  mission?: string;
   round: number;
   drawerId: string;
   /** 加筆の線と、何回目の加筆か */
@@ -134,7 +164,9 @@ export interface RoundAnswer {
   /** 再接続・途中観戦でも指摘位置を再生できるよう、答え合わせでまとめて送る */
   judges: JudgeResult[];
   /** 回ごとの結果 */
-  cycles: { points: number; found: boolean }[];
+  cycles: { points: number; found: boolean; kept: number }[];
+  /** 発見されたまとまりの先頭升 */
+  foundRegions: number[];
   /** このラウンドでの点の増減 */
   deltas: { playerId: string; delta: number }[];
 }
@@ -165,7 +197,8 @@ export type ServerMsg =
   /** cycleStarts[c] は c 回目の加筆が strokes の何本目から始まるか(消しゴムを回ごとに効かせるため) */
   | { t: "strokes"; round: number; strokes: Stroke[]; cycleStarts: number[] }
   /** 描く人だけに: この回の加筆でいま何点分塗ったか */
-  | { t: "drawn"; cyclePoints: number; totalStrokes: number }
+  | { t: "drawn"; mission?: string; cyclePoints: number; bonus: number; totalStrokes: number }
+  | { t: "myTap"; tap: { x: number; y: number } | null; acted: boolean } // 再接続時に本人だけへ
   | { t: "judge"; result: JudgeResult }
   | { t: "answer"; answer: RoundAnswer }
   /** だれかがスタンプを送った(stamp は STAMPS の番号) */
@@ -180,10 +213,13 @@ export type ClientMsg =
   /** 時間と回数を変える(部屋主・待合室のみ)。変えた項目だけを送り、ほかは今の値のまま */
   | { t: "settings"; settings: Partial<GameSettings> }
   | { t: "stroke"; stroke: Stroke } // 描く人が加筆中に1本描いた
+  | { t: "like"; round: number }
+  | { t: "guess"; round: number; suspect: string }
   | { t: "finishDraw"; round: number; cycle: number }
   | { t: "skipAnswer"; round: number } // 1人モードだけ
   | { t: "clear" } // この回の線をまとめて取り消す
   | { t: "undo" } // 最後の線または全消去を取り消す
+  | { t: "aim"; round: number; cycle: number; x: number; y: number } // 時間切れまで置き直せる指摘
   | { t: "tap"; x: number; y: number } // 見つける人が公開中に指摘(1回だけ)
   | { t: "pass" } // 見つける人が今回は指摘しない
   | { t: "stamp"; stamp: number }; // 試合中の定型スタンプ
