@@ -12,6 +12,7 @@ const tau = Math.PI * 2;
 const sin = Math.sin;
 
 async function song(id, bpm, key, prog, lines, swing, style) {
+  if (process.argv.length > 2 && !process.argv.slice(2).includes(id)) return;
   const beat = 60 / bpm;
   const len = Math.round(rate * beat * 64);
   const mix = new Float32Array(len * 2);
@@ -93,3 +94,11 @@ await song("cloud",88,-3,"CFECFGEACFEDFGCC",[
   "G--E.D.E","A--G.F..","E--G.B-G","E---.CDE","F--A.c-A","G-D.B-G.","B--G.E.D","C---..E.",
   "G--E.D.G","A--c.d-c","B--G.E-G","A---.GAF","A--G.F-A","B-G.D-..","E--G.D-E","C---...."
 ],.03,2);
+await song("punchline",122,3,"CGACFDCGCGACFDGC",[
+  "E.E.G.c.","B-G.D.G.","A.c.A.E.","G.E..DE.","F.F.A.c.","d-A.F.D.","E.G.E.C.","D...G.AB",
+  "c.c.G.E.","G-B.d-B.","c.A.E.G.","E..G.CDE","A.F.A.c.","d.c.A-F.","G.D.B.D.","C---..G."
+],.09,0);
+await song("baton",106,-2,"FGEADGCCFGEADGCC",[
+  "F-A.G.F.","G-B.A.G.","E-G.F.E.","A-c.G.E.","D.F.A-c.","B.A.G-D.","E.G.c-G.","E--D.C..",
+  "A-c.A.F.","B-d.B.G.","G-B.G.E.","c-A.G.E.","F.A.d-c.","B.A.G-B.","c.G.E.D.","C---.DE."
+],.025,1);

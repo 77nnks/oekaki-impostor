@@ -2,6 +2,7 @@
 // タイトル → 部屋(待合室・対戦中・結果)。対戦中の画面は play.ts。
 // PC とスマホで共通。スマホ用の並びは layout.ts が <html> に付ける .mobile で切り替える(ゲームの中身と通信は共通)。
 import "./style.css";
+import { bindWorkshop, chooseGame, workshopHtml } from "./workshop";
 import { challenge } from "./challenge";
 import { bond, level } from "./bond";
 import { loadArt } from "./paint";
@@ -86,6 +87,7 @@ function setHowto(open: boolean) {
   } else if (!open) cur?.remove();
 }
 
+let newRoomMode=0;
 const NAME_KEY = "oi.name";
 const ui = document.getElementById("app")!;
 
@@ -111,7 +113,7 @@ function titleHtml(): string {
   const progress = readProgress();
   const join = `<h2>みんなで遊ぶ</h2>
     <p class="lead">2〜4人で同じ部屋に集まろう！</p>
-    <button class="create mode">${icon("group")}<span>部屋を作る</span></button>
+    <button class="create mode">${icon("group")}<span>${newRoomMode===3?"大喜利の":newRoomMode===4?"リレーの":""}部屋を作る</span></button>
     <form class="join-form">
       <label for="code">部屋コード（英字4文字）か招待リンク</label>
       <div class="join-row"><input id="code" class="code" value="${esc(state.joinInput)}" placeholder="例　ABCD" autocomplete="off" spellcheck="false" autocapitalize="characters" aria-describedby="join-error"><button class="join primary">参加する</button></div>
@@ -132,7 +134,7 @@ function titleHtml(): string {
     ${lr ? `<button class="rejoin">ゲームに戻る（部屋 ${esc(lr.code)}）</button>` : ""}
     <button class="to-solo mode">${icon("solo")}<span>1人で遊ぶ<small>CPUと対戦</small></span></button>
     <button class="to-online mode">${icon("group")}<span>みんなで遊ぶ<small>オンライン ・ 2〜4人</small></span></button>
-    <div class="menu-tools">
+    <div class="menu-tools"><button class="choose-game">${icon("palette")}お絵描き</button>
       <button class="to-challenge">${icon("trophy")}見破り挑戦</button>
       <button class="open-practice">${icon("paint")}おためし練習</button>
       <button class="open-howto howto-btn">${icon("book")}遊び方</button>
@@ -147,6 +149,12 @@ function titleHtml(): string {
 }
 
 function bindTitle() {
+  ui.querySelector(".choose-game")?.addEventListener("click",()=>chooseGame(mode=>{
+    localStorage.setItem(NAME_KEY,myName());
+    newRoomMode=mode;
+    state.titleView="online";
+    render();
+  }));
   ui.querySelector(".to-challenge")?.addEventListener("click", () => challenge().addEventListener("close", () => render(), { once:true }));
   ui.querySelector(".name")?.addEventListener("change", () => localStorage.setItem(NAME_KEY, myName()));
   const playSolo = () => {
@@ -175,6 +183,7 @@ function bindTitle() {
     render();
   });
   ui.querySelector(".to-menu")?.addEventListener("click", () => {
+    newRoomMode=0;
     state.titleView = "menu";
     state.error = "";
     render();
@@ -191,7 +200,7 @@ function bindTitle() {
     create.textContent = "部屋を作っています…";
     try {
       const code = await createRoom();
-      if (create.isConnected) enterRoom(code, myName());
+      if (create.isConnected) enterRoom(code, myName(),newRoomMode);
     } catch {
       if (!create.isConnected) return;
       state.error = "部屋を作れませんでした。通信状況とサーバー設定を確認してください。";
@@ -227,7 +236,10 @@ function bindTitle() {
 
 // --- 部屋に入る・出る ---
 
-function enterRoom(code: string, name: string) {
+let pendingMode=0;
+function enterRoom(code: string, name: string, mode=0) {
+  pendingMode=mode;
+  newRoomMode=0;
   state.code = code;
   state.error = "";
   state.screen = "room";
@@ -336,6 +348,10 @@ function onMessage(msg: ServerMsg) {
       if (msg.phase.kind === "lobby") {
         document.querySelector<HTMLDialogElement>(".records[open]")?.close();
         clearGallery();
+        if(pendingMode && msg.players.some(p=>p.id===state.playerId && p.isHost)){
+          state.conn?.send({t:"settings",settings:{mode:pendingMode,drawSec:pendingMode===3?90:60}});
+          pendingMode=0;
+        }
         state.played = false;
         state.recordNotice = "";
         state.beforeMatch = null;
@@ -434,7 +450,7 @@ const presets = [
 function settingsHtml(room: Room, isHost: boolean): string {
   const s = room.settings;
   // CPUの強さは、CPUがいる部屋(1人モード)だけに出す
-  const keys = (Object.keys(SETTING_LABELS) as RuleKey[]).filter((k) => k !== "cpuLevel" || state.code === "1人");
+  const keys: RuleKey[] = s.mode>=3 ? ["drawSec"] : (Object.keys(SETTING_LABELS) as RuleKey[]).filter((k) => k !== "cpuLevel" || state.code === "1人");
   const rows = keys
     .map((k) => {
       const [label] = SETTING_LABELS[k];
@@ -451,11 +467,11 @@ function settingsHtml(room: Room, isHost: boolean): string {
   const duration = room.players.length < 2 ? "2人以上で開始できます" :
     `${room.players.length}人で1試合 ・ ${s.quick ? "最長" : "約"}${Math.floor(room.matchSeconds / 60)}分${room.matchSeconds % 60}秒`;
   return `<div class="settings">
-    <h4 class="stage-heading"><button class="extras-open" title="特殊ルール">${s.mode === 1 ? "描き手推理" : s.mode === 2 ? "同時加筆" : "特殊ルール"}${s.lastBoost + s.rotateTools + s.secret || ""}<span class="preset-caption"> ・ ${presets[active]?.label ?? "カスタム"}</span></button>
+    <h4 class="stage-heading"><button class="extras-open" title="特殊ルール">${s.mode===3?"お絵描き大喜利":s.mode===4?"リレーお絵描き":s.mode === 1 ? "描き手推理" : s.mode === 2 ? "同時加筆" : "特殊ルール"}${s.mode>=3?"":s.lastBoost + s.rotateTools + s.secret || ""}<span class="preset-caption"> ・ ${s.mode>=3?"変更":presets[active]?.label ?? "カスタム"}</span></button>
       <button class="stage-pick" title="ステージ設定" ${isHost ? "" : "disabled"}>${WORLDS[s.world]}・${DIFFICULTIES[s.difficulty]}${isHost ? " ▾" : ""}</button></h4>
-    ${isHost ? `<div class="presets">${buttons}</div>` : ""}
+    ${isHost && s.mode<3 ? `<div class="presets">${buttons}</div>` : ""}
     ${rows}
-    ${s.mode ? '<p class="sub">全員で1枚ずつ加筆 → 順番に記憶・探索</p>' : s.quick ? '<p class="sub">描き終わったら公開でき、全員の指摘・見送りで判定に進みます。</p>' : ""}
+    ${s.mode===3?'<p>同じ絵とお題に全員で加筆。匿名発表のあと、自分以外の作品に1票！</p>':s.mode===4?'<p>秘密のお題を描いて次の人へ。全員が描き終えたら、合作を再生しよう！</p>':s.mode ? '<p class="sub">全員で1枚ずつ加筆 → 順番に記憶・探索</p>' : s.quick ? '<p class="sub">描き終わったら公開でき、全員の指摘・見送りで判定に進みます。</p>' : ""}
     <p class="duration">${duration}</p></div>`;
 }
 
@@ -476,7 +492,7 @@ function roomHtml(): string {
   const solo = state.code === "1人";
   if (ph.kind === "lobby") {
     const { mode, world, difficulty } = room.settings;
-    const tooFewStages = mode && stagePool(world, difficulty).length < room.players.length;
+    const tooFewStages = mode && mode!==3 && stagePool(world, difficulty).length < room.players.length;
     const canStart = me?.isHost && !tooFewStages && room.players.length >= (mode === 1 ? 3 : 2);
     return `<div class="room lobby">
       <section class="paper gathering">
@@ -485,7 +501,7 @@ function roomHtml(): string {
         <button class="share-link">招待リンクを送る</button>`}
         ${playersHtml(room)}
         ${studioButton()}
-        ${miniGuideHtml()}
+        ${mode>=3?'<div class="workshop-art"></div>':miniGuideHtml()}
       </section>
       <section class="paper setup">
         ${settingsHtml(room, !!me?.isHost)}
@@ -495,6 +511,7 @@ function roomHtml(): string {
     </div>`;
   }
   if (ph.kind === "playing") {
+    if(ph.studio) return workshopHtml(room,state.playerId);
     setSoloMode(state.code === "1人");
     return playHtml(room, state.playerId, secondsLeft(ph.endsAt));
   }
@@ -592,8 +609,8 @@ function chooseExtras(s: GameSettings, host: boolean) {
   ] as const;
   const modes = state.code === "1人" ? "" : `<label>遊び方
     <select class="match-mode" ${host ? "" : "disabled"}>
-      ${["通常", "描き手推理（3人〜）", "同時加筆"].map((name,i) => `<option value="${i}" ${s.mode === i ? "selected" : ""}>${name}</option>`).join("")}
-    </select></label><small>推理・同時加筆は全員が別々の絵に1回描いて、順に記憶・探索。推理では描き手も当てよう！</small>`;
+      ${["通常", "描き手推理（3人〜）", "同時加筆","お絵描き大喜利","リレーお絵描き"].map((name,i) => `<option value="${i}" ${s.mode === i ? "selected" : ""}>${name}</option>`).join("")}
+    </select></label><small>推理・同時加筆は1回固定。大喜利・リレーでは下の追加ルールはお休みです。</small>`;
   const dialog = panel("extra-rules", "特殊ルール", modes + items.map(([key, title, hint]) =>
     `<label><input type="checkbox" name="${key}" ${s[key] ? "checked" : ""} ${host ? "" : "disabled"}>
       <span>${title}<small>${hint}</small></span></label>`).join("") +
@@ -668,9 +685,9 @@ function render(force = false) {
     return;
   }
   const ph = state.room?.phase;
-  const key = ph?.kind === "playing" ? playKey(ph) : `${ph?.kind ?? "none"}`;
+  const key = ph?.kind === "playing" ? ph.studio ? `studio-${ph.studio.stage}-${ph.round}-${ph.ready}-${ph.studio.voted}-${state.room?.players.find(p=>p.isHost)?.id}` : playKey(ph) : `${ph?.kind ?? "none"}`;
   if (!force && key === shownKey && ph?.kind === "playing") return renderSoft();
-  if (ph?.kind === "playing" && key !== shownKey) enterStep(ph);
+  if (ph?.kind === "playing" && !ph.studio && key !== shownKey) enterStep(ph);
   if (ph?.kind !== "playing") resetPlay();
   const changed = key !== shownKey;
   const keepPage = shownKey === key && !!ui.querySelector(".second-page");
@@ -682,7 +699,10 @@ function render(force = false) {
   clearBook = book ? bookTabs(book, keepPage) : undefined;
   bindRoom();
   if (ph?.kind === "playing" && state.room) {
-    bindPlay(ui, state.room, state.playerId, (m) => state.conn?.send(m), () => render(true));
+    if(ph.studio) {
+      bindWorkshop(ui.querySelector<HTMLElement>(".workshop")!,state.room,m=>state.conn?.send(m));
+      renderSoft();
+    } else bindPlay(ui, state.room, state.playerId, (m) => state.conn?.send(m), () => render(true));
   }
   afterRender();
 }
@@ -690,7 +710,7 @@ function render(force = false) {
 /** 画面を作り直した後: 遊び方のボタンをつなぎ、開いていれば重ね直す */
 function afterRender() {
   const phase = state.room?.phase.kind;
-  setScene(phase === "playing" ? "clue" : phase === "lobby" ? "cloud" : "palette");
+  setScene(phase === "playing" ? state.room?.settings.mode===3?"punchline":state.room?.settings.mode===4?"baton":"clue" : phase === "lobby" ? "cloud" : "palette");
   if (state.screen === "room" && phase !== "playing") {
     ui.querySelector(".room")?.insertAdjacentHTML("beforeend", menuButton);
   }
@@ -713,6 +733,11 @@ function afterRender() {
 
 function renderSoft() {
   const ph = state.room?.phase;
+  if(ph?.kind==="playing" && ph.studio) {
+    const clock=ui.querySelector(".clock");
+    if(clock) clock.textContent=secondsLeft(ph.endsAt)+"秒";
+    return;
+  }
   if (state.screen === "room" && state.room && ph?.kind === "playing") updatePlay(ui, state.room, secondsLeft(ph.endsAt));
 }
 

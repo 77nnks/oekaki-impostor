@@ -1,0 +1,79 @@
+.title .title-menu .menu-tools {grid-template-columns:repeat(5,minmax(0,1fr))}
+.title .choose-game {background:#9ee4cd}
+.panel.game-choices {width:min(840px,96vw); padding:clamp(10px,3vw,28px)}
+.workshop-art {background:url("./assets/workshop.webp") center 55% / cover; height:min(36vh,32vw);border-radius:20px;border:3px solid #653b24;margin:8px 0}
+.gathering .workshop-art {width:100%;height:min(16vh,160px)}
+.choices-grid {display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.choices-grid button {padding:1em .2em;font-size:clamp(11px,1.65vw,16px);font-weight:800;color:#492d24}
+.choices-grid button:nth-child(2){background:#ffcf65}
+.choices-grid button:nth-child(3){background:#ffb9ae}
+.choices-grid button:nth-child(4){background:#a6e9d7}
+.choices-grid small{margin-top:.35em;font-size:.78em}
+.panel.free-draw,.room.workshop {width:100%;height:100dvh;max-height:none;max-width:none;box-sizing:border-box;margin:0;padding:10px;overflow:hidden;background:#fff0d2;color:#523828}
+.panel.free-draw[open] {display:flex;flex-direction:column}
+.free-draw header {margin:0;flex:none}
+.free-draw .desk {flex:1}
+.desk,.room.workshop {display:flex;flex-direction:column;gap:8px;min-height:0;align-items:stretch;justify-content:center;font-size:clamp(12px,1.65vw,17px)}
+.desk nav,.piece footer {display:flex;justify-content:center;align-items:center;gap:5px;flex-wrap:wrap}
+.desk :is(button,select,input) {min-width:0;min-height:28px;font:inherit;padding:4px 9px;line-height:1.2}
+.desk select {max-width:23%;border-radius:8px;background:white}
+.desk .portrait {width:38px;height:38px}
+.desk .open-menu.help {position:static;width:32px;height:32px;padding:3px}
+.prompt {text-align:center;font-weight:bold;text-wrap:balance}
+.desk .clock {font-weight:bold;border-radius:50px;background:#69361e;color:white;padding:5px 9px}
+.paper-area,.works {display:flex;align-items:stretch;justify-content:center;gap:10px;min-height:0;flex:1}
+.works {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,1fr)}
+.works.count-1 {grid-template-columns:1fr}
+.piece {display:flex;flex-direction:column;gap:4px;min-height:0;min-width:0;padding:5px;border-radius:14px;background:#ffe1a9}
+.piece.gold {background:#ffcd40;box-shadow:inset 0 0 0 3px #ec9236}
+.piece footer {font-size:.85em}
+.piece footer b {overflow-wrap:anywhere}
+.piece .portrait {animation:studio-pop .65s ease-in-out infinite alternate}
+@keyframes studio-pop {to{transform:translateY(-4px) rotate(6deg)}}
+.easel {flex:1;min-height:0;min-width:0;container-type:size;position:relative;display:grid;place-items:center;background:#d59b62;border-radius:14px;background-image:repeating-linear-gradient(175deg,#fff1 0 2px,transparent 2px 8px)}
+.sheet {width:min(100cqw,150cqh);aspect-ratio:1.5;overflow:hidden;touch-action:none;box-shadow:0 3px 12px #49281855;background:white}
+.sheet canvas {display:block;width:100%;height:100%;transform:var(--view);transform-origin:0 0;cursor:crosshair;touch-action:none}
+.sheet.moving canvas {cursor:grab}
+.easel .zoom {top:4px;right:4px}
+.easel .zoom button {font-size:12px;background:#ffffffe0;padding:3px 6px}
+.desk [aria-pressed=true] {background:#17665d;color:white}
+.kit {align-self:center;display:grid;grid-template-columns:1fr 1fr;gap:8px;background:#fffaf0;padding:10px;border-radius:16px;width:clamp(158px,21vw,235px);font-size:.9em}
+.kit>* {grid-column:span 2}
+.kit :is(.forward-line,.back-line) {grid-column:span 1;padding-inline:1px}
+.kit input:not([type=checkbox]) {width:100%;padding:0;display:block;accent-color:#197c69}
+.swatches {display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.swatches button {border-radius:30px;padding:0}
+@media(max-width:650px) {
+  .choices-grid {grid-template-columns:1fr 1fr}
+  .choices-grid button {font-size:14px}
+  .paper-area {flex-direction:column}
+  .kit {width:100%;box-sizing:border-box;grid-template-columns:repeat(4,1fr);padding:6px;gap:5px;font-size:12px;align-items:center}
+  .kit>* {grid-column:span 1}
+  .kit .swatches {grid-column:span 3;grid-template-columns:repeat(8,1fr)}
+  .kit label:first-of-type {grid-column:span 2}
+  .desk :is(button,select) {padding:3px}
+  .works.count-2 {grid-template-columns:1fr}
+  .piece .zoom {display:none}
+  .piece footer {gap:1px;font-size:11px}
+  .piece .portrait {height:22px;width:22px}
+}
+@media(max-height:530px) {
+  .desk,.room.workshop {font-size:12px;gap:3px}
+  .kit {grid-template-columns:repeat(2,1fr);gap:2px;padding:4px;font-size:11px}
+  .kit>* {grid-column:span 1}
+  .kit .swatches,.kit label:first-of-type {grid-column:span 2}
+  .kit .swatches {grid-template-columns:repeat(8,1fr)}
+  .desk :is(button,select,input) {min-height:22px;padding:2px}
+  .desk .portrait {width:22px;height:22px}
+  .panel.free-draw,.room.workshop {padding:4px}
+  .piece .zoom {display:none}
+  .free-draw header h2 {font-size:14px}
+}
+@media(prefers-reduced-motion:reduce){.piece .portrait{animation:none}}
+.focus-sheet-on .kit,.focus-sheet-on nav>:not(.focus-sheet) {display:none}
+.sheet canvas:focus {outline:none}
+.sheet canvas:focus-visible {outline:3px solid #197c69;outline-offset:-3px}
+.desk .piece.gold b {color:#653218}
+.desk .piece.gold footer {animation:studio-award .55s ease-out}
+@keyframes studio-award {from{opacity:0;transform:translateY(10px) scale(.86)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.desk .piece.gold footer{animation:none}}

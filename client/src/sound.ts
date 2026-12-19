@@ -1,3 +1,5 @@
+import punchline from "./assets/music/punchline.mp3";
+import baton from "./assets/music/baton.mp3";
 import palette from "./assets/music/palette.mp3";
 import clue from "./assets/music/clue.mp3";
 import cloud from "./assets/music/cloud.mp3";
@@ -6,6 +8,8 @@ export const tracks = {
   palette: { title: "パレット日和", src: palette },
   clue: { title: "こっそり行進曲", src: clue },
   cloud: { title: "雲のスケッチ", src: cloud },
+  punchline: { title: "ひらめきジャンプ", src: punchline },
+  baton: { title: "バトンの散歩道", src: baton },
 };
 type Track = keyof typeof tracks;
 const defaults = { music: 35, effects: 70, voice: 65, track: "auto" as Track | "auto", speech: false, stamps: true };
