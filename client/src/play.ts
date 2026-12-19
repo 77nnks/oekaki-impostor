@@ -146,6 +146,10 @@ export function enterStep(ph: Playing) {
 /** 対戦中のメッセージ。画面の作り直しが要るなら true */
 export function onPlayMsg(msg: ServerMsg): boolean {
   switch (msg.t) {
+    case "myTap":
+      play.pendingTap = msg.tap;
+      play.acted = msg.acted;
+      return true;
     case "strokes":
       if (msg.round !== play.round) {
         play.round = msg.round;
@@ -305,7 +309,7 @@ function stepBanner(ph: Playing, amDrawer: boolean, drawer: PlayerInfo | undefin
     case "reveal":
       b = amDrawer
         ? { img: STEP_IMAGES.find, title: "公開中…", sub: "ばれないことを祈ろう" }
-        : { img: STEP_IMAGES.find, title: "変わった所を探せ!", sub: "怪しい所をタップ →「ここを指摘する」" };
+        : { img: STEP_IMAGES.find, title: "変わった所を探せ!", sub: "最後の○で時間切れ時に自動確定" };
       break;
     case "roundEnd":
       return ""; // 再生中の絵を案内で隠さない
@@ -349,7 +353,7 @@ function side(room: Room, ph: Playing, amDrawer: boolean, drawer: PlayerInfo | u
   if (amDrawer && ph.step === "reveal") return `<p class="acted">みんなが探しています…</p>${actedCard(room, ph)}`;
   if (amDrawer) return drawerSide(room, ph);
   if (ph.step === "reveal") {
-    return `${guideCard(STEP_IMAGES.find, "指摘は1回だけ", `変わった所をタップして「ここを指摘する」。<br>当たり: +30点(見つかった線を描いた回の点は没収)<br>前の回の加筆を見つけてもOK<br>はずれ: -10点 / 見送り: ±0${memosFor(ph).length ? "<br>黄色の点線 = 自分のメモ" : ""}`)}
+    return `${guideCard(STEP_IMAGES.find, "指摘は1回だけ", `○は置き直しOK。時間切れで自動確定。<br>当たり: +30点(見つかった線を描いた回の点は没収)<br>前の回の加筆を見つけてもOK<br>はずれ: -10点 / 見送り: ±0${memosFor(ph).length ? "<br>黄色の点線 = 自分のメモ" : ""}`)}
       ${
         play.acted
           ? `<p class="acted">${play.pendingTap ? "指摘しました" : "今回は見送りました"}。結果を待っています</p>`
@@ -787,7 +791,9 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
   if (!amDrawer && ph.step === "reveal" && !play.acted && !watching(room, myId)) {
     ink.classList.add("tappable");
     ink.addEventListener("pointerdown", (ev) => {
+      if (!ev.isPrimary || ev.button !== 0) return;
       play.pendingTap = toArt(ev);
+      send({ t: "aim", round: ph.round, cycle: ph.cycle, ...play.pendingTap });
       drawMarks();
       root.querySelector<HTMLButtonElement>(".tap-confirm")?.removeAttribute("disabled");
     });

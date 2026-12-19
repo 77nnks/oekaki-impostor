@@ -29,7 +29,7 @@ const STEPS: { img: string; title: string; body: string }[] = [
   {
     img: stepFind,
     title: "3. 見つける",
-    body: "描き足した絵を少しだけ公開。見つける人は「ここが変わった!」と思う所を1か所だけ指摘できます(見送りも可)。",
+    body: "タップで○を置き、時間切れで自動確定。置き直しや「ここを指摘する」での即決、見送りもできます。",
   },
   {
     img: stepAnswer,

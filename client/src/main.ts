@@ -363,6 +363,7 @@ function onMessage(msg: ServerMsg) {
       sfx.fanfare();
       break;
     case "strokes":
+    case "myTap":
     case "drawn":
     case "judge":
     case "answer":
@@ -410,6 +411,9 @@ const CPU_LEVEL_NAMES = ["かんたん", "ふつう", "むずかしい"];
 
 /** 選択肢の見せ方(CPUの強さだけは名前で出す) */
 function settingText(k: keyof GameSettings, v: number): string {
+  if ((k === "drawSec" || k === "revealSec") && v >= 60) {
+    return Math.floor(v / 60) + "分" + (v % 60 ? (v % 60) + "秒" : "");
+  }
   if (k === "quick") return v ? "完了したら進む" : "時間まで待つ";
   return k === "cpuLevel" ? (CPU_LEVEL_NAMES[v] ?? String(v)) : `${v}${SETTING_LABELS[k][1]}`;
 }

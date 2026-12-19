@@ -6,7 +6,7 @@ import { cleanAvatar, type Avatar } from "../../../shared/src/avatar";
 // 加筆の場所(升目)と線は、公開まで見つける人に送らない。
 import type { ClientMsg, FinaleResult, JudgeResult, Phase, PlayerInfo, RoundAnswer, RoundInfo, ServerMsg, Stroke } from "../../../shared/src/protocol";
 import { DEFAULT_SETTINGS, SETTING_CHOICES, STAMPS, STAMP_INTERVAL_MS, type GameSettings } from "../../../shared/src/protocol";
-import { findArt, pickArt } from "../../../shared/src/art";
+import { ART_WIDTH, ART_HEIGHT, findArt, pickArt } from "../../../shared/src/art";
 import { awardsFor, emptyStats } from "./awards";
 import { cpuFind, cpuStrokes } from "./cpu";
 import { countByCycle, hitCycle, newGrid, paintStroke, validStroke, type Grid } from "./paint";
@@ -199,6 +199,9 @@ export class Game {
       if (isDrawer || r.info.step === "reveal" || r.info.step === "judge") {
         this.io.send(p.id, this.strokesMsg(r));
       }
+      if (r.info.step === "reveal" && !isDrawer && this.players.some(player => player.id === p.id)) {
+        this.io.send(p.id, { t: "myTap", tap: r.taps.get(p.id) ?? null, acted: r.info.acted.includes(p.id) });
+      }
       if (isDrawer && r.info.step === "draw") this.sendDrawn(r);
       if (r.info.step === "judge" && this.lastJudge) this.io.send(p.id, { t: "judge", result: this.lastJudge });
       if (r.info.step === "roundEnd" && this.lastAnswer) this.io.send(p.id, { t: "answer", answer: this.lastAnswer });
@@ -270,14 +273,20 @@ export class Game {
       case "undo":
         if (r && r.info.step === "draw" && r.info.drawerId === p.id) this.undo(r);
         return;
+      case "aim":
       case "tap":
       case "pass":
-        if (!r || r.info.step !== "reveal" || r.info.drawerId === p.id || r.taps.has(p.id)) return;
+        if (!r || r.info.step !== "reveal" || r.info.drawerId === p.id || r.info.acted.includes(p.id)) return;
+        if (msg.t === "aim" && (msg.round !== r.info.round || msg.cycle !== r.info.cycle)) return;
         if (msg.t === "pass") r.taps.set(p.id, null);
-        else if (Number.isFinite(msg.x) && Number.isFinite(msg.y)) r.taps.set(p.id, { x: Math.round(msg.x), y: Math.round(msg.y) });
-        else return;
+        else {
+          if (!Number.isFinite(msg.x) || !Number.isFinite(msg.y) || msg.x < 0 || msg.y < 0 || msg.x > ART_WIDTH || msg.y > ART_HEIGHT) return;
+          r.taps.set(p.id, { x: Math.round(msg.x), y: Math.round(msg.y) });
+          // 丸だけなら判定時に採用する。確定者一覧への追加や早送りはしない。
+          if (msg.t === "aim") return;
+        }
         this.markActed(r, p.id);
-        if (this.rules.quick && this.players.every((x) => x.id === r.info.drawerId || r.taps.has(x.id))) this.judge();
+        if (this.rules.quick && this.players.every((x) => x.id === r.info.drawerId || r.info.acted.includes(x.id))) this.judge();
         return;
       case "stamp":
         this.stamp(p.id, msg.stamp);

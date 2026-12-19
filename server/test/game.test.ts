@@ -99,6 +99,10 @@ describe("部屋の進行", () => {
     expect(settings(b)?.drawSec).toBe(20);
     g.handle(a, { t: "settings", settings: { ...want, drawSec: 7 } });
     expect(settings(b)?.drawSec).toBe(20);
+    g.handle(a, { t: "settings", settings: { drawSec: 300, revealSec: 175 } });
+    expect(settings(b)).toMatchObject({ drawSec: 300, revealSec: 175 });
+    g.handle(a, { t: "settings", settings: { drawSec: 305, revealSec: 301 } });
+    expect(settings(b)).toMatchObject({ drawSec: 300, revealSec: 175 });
     // 変えた項目だけを送っても、続けて送った分がすべて残る
     g.handle(a, { t: "settings", settings: { memorizeSec: 30 } });
     g.handle(a, { t: "settings", settings: { drawSec: 45, revealSec: 20 } });
@@ -214,6 +218,36 @@ describe("ラウンドの流れ", () => {
     g.handle(a, { t: "stroke", stroke: { ...line(10, 10, 50, 50, palette[0]), points: [10, 10, 99999, 5] } });
     g.handle(a, { t: "stroke", stroke: { ...line(10, 10, 50, 50, palette[0]), brush: "laser" as never } });
     expect(f.last(a, "drawn")?.t === "drawn" && (f.last(a, "drawn") as { totalStrokes: number }).totalStrokes).toBe(0);
+  });
+
+  it("最後に置いた丸を本人だけに復元し、時間切れで採点する", () => {
+    const f = fakeIO();
+    const g = new Game("ABCD", f.io, { ...DEFAULT_RULES, quick: 1 });
+    const a = g.join("描く") as string;
+    const b = g.join("探す") as string;
+    const c = g.join("探す2") as string;
+    g.handle(a, { t: "start" });
+    f.advance(DEFAULT_RULES.memorizeMs);
+    g.handle(a, { t: "stroke", stroke: line(200, 200, 600, 200, paletteOf(f, a)[0]) });
+    f.advance(DEFAULT_RULES.drawMs);
+    const aim = { t: "aim", round: 0, cycle: 0, x: 400, y: 200 } as const;
+    g.handle(b, { ...aim, y: 800 });
+    g.handle(b, aim);
+    g.handle(b, { ...aim, cycle: 1, y: 900 });
+    g.handle(c, aim);
+    g.handle(c, { t: "pass" });
+    g.handle(c, aim);
+    expect(g.step).toBe("reveal");
+    g.resendState(b);
+    expect(f.last(b, "myTap")).toMatchObject({ tap: { x: 400, y: 200 }, acted: false });
+    expect(f.last(a, "myTap")).toBeUndefined();
+    expect(JSON.stringify(f.last(c, "room"))).not.toContain('"x":400');
+    f.advance(DEFAULT_RULES.revealMs);
+    expect(g.scoreOf(b)).toBe(DEFAULT_RULES.findPoints);
+    expect(g.scoreOf(c)).toBe(0);
+    f.advance(DEFAULT_RULES.judgeMs + DEFAULT_RULES.drawMs + DEFAULT_RULES.revealMs);
+    const j = f.last(b, "judge");
+    expect(j?.t === "judge" && j.result.finds.every(x => x.tap === null)).toBe(true);
   });
 
   it("見破られなければ描いた面積の点が入り、見破られたらその回の分は入らず、見つけた人に点が入る", () => {

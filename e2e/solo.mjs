@@ -15,6 +15,10 @@ export async function run() {
     await p.waitForSelector(".lobby .solo-lobby");
     check((await p.$$(".player")).length === 2, "自分とCPUが待合室にいる");
     check((await p.$$("select.setting[data-k=cpuLevel] option")).length === 3, "1人モードではCPUの強さを選べる");
+    for (const k of ["drawSec", "revealSec"]) {
+      const options = await p.locator(`select[data-k="${k}"] option`).evaluateAll(all => all.map(o => Number(o.value)));
+      check(Array.from({length:60},(_,i)=>(i+1)*5).every(v=>options.includes(v)), k+" は5秒刻みで5分まで選べる");
+    }
     await p.click(".start");
     // 1ラウンド目: 自分が描く番
     await p.waitForSelector(".playing.drawer.step-memorize");
@@ -68,6 +72,10 @@ export async function run() {
     // 完了時に進む設定では、指摘するとすぐ判定に移る。
     await p.waitForSelector(".playing.finder.step-judge .judge-title");
     await shot(p, "05-judge-finder");
+    await p.waitForSelector(".playing.finder.step-reveal");
+    await p.click("canvas.ink");
+    await p.waitForSelector(".playing.finder.step-judge .judge-title");
+    check(["見破った!", "はずれ…"].includes(await p.textContent(".judge-title")), "ボタンを押さなくても丸を時間切れで採点する");
     await p.waitForSelector('.step-roundEnd [data-view="answer"][aria-pressed="true"]', { timeout: 30000 });
     check(true, "再生が終わると縁取りを表示する");
     // 1ラウンド目はスキップを確認したので、最後は時間切れで結果に進むことを確認。

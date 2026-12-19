@@ -13,7 +13,7 @@ import type { Avatar } from "./avatar";
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 14;
+export const PROTOCOL_VERSION = 15;
 
 /** 最新版のアプリを置いている場所(版が古いときに案内する) */
 export const RELEASES_URL = "https://github.com/77nnks/oekaki-impostor/releases/latest";
@@ -63,10 +63,11 @@ export interface GameSettings {
   quick: number; // 0 制限時間まで待つ / 1 描き終わり・全員回答で進む
   cpuLevel: number; // CPUの強さ(0 かんたん / 1 ふつう / 2 むずかしい。1人モードだけで使う)
 }
+const turnSeconds = Array.from({ length: 60 }, (_, i) => (i + 1) * 5);
 export const SETTING_CHOICES: { readonly [K in keyof GameSettings]: readonly number[] } = {
   memorizeSec: [10, 15, 20, 30],
-  drawSec: [15, 20, 30, 45, 60],
-  revealSec: [10, 15, 20, 30],
+  drawSec: turnSeconds,
+  revealSec: turnSeconds,
   cycles: [3, 4, 5, 6],
   quick: [0, 1],
   cpuLevel: [0, 1, 2],
@@ -166,6 +167,7 @@ export type ServerMsg =
   | { t: "strokes"; round: number; strokes: Stroke[]; cycleStarts: number[] }
   /** 描く人だけに: この回の加筆でいま何点分塗ったか */
   | { t: "drawn"; cyclePoints: number; totalStrokes: number }
+  | { t: "myTap"; tap: { x: number; y: number } | null; acted: boolean } // 再接続時に本人だけへ
   | { t: "judge"; result: JudgeResult }
   | { t: "answer"; answer: RoundAnswer }
   /** だれかがスタンプを送った(stamp は STAMPS の番号) */
@@ -184,6 +186,7 @@ export type ClientMsg =
   | { t: "skipAnswer"; round: number } // 1人モードだけ
   | { t: "clear" } // この回の線をまとめて取り消す
   | { t: "undo" } // 最後の線または全消去を取り消す
+  | { t: "aim"; round: number; cycle: number; x: number; y: number } // 時間切れまで置き直せる指摘
   | { t: "tap"; x: number; y: number } // 見つける人が公開中に指摘(1回だけ)
   | { t: "pass" } // 見つける人が今回は指摘しない
   | { t: "stamp"; stamp: number }; // 試合中の定型スタンプ
