@@ -339,6 +339,8 @@ function leaveRoom(opts: { keepRejoin?: boolean } = {}) {
 function onMessage(msg: ServerMsg) {
   switch (msg.t) {
     case "welcome":
+      // 同じ工程に再接続しても次の room で入力欄や提出状態を作り直す。
+      if(state.room?.phase.kind==="playing" && state.room.phase.studio) shownKey="";
       state.playerId = msg.playerId;
       return;
     case "room":

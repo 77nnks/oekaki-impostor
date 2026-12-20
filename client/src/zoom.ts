@@ -55,7 +55,35 @@ export function bindZoom(ink: HTMLCanvasElement) {
   });
   ink.addEventListener("keyup",e=>{if(e.code==="Space") space=false;});
   ink.addEventListener("blur",()=>{space=false;});
+  // 2本目で入力面からフレームにキャプチャを移し、描画中の線や指摘を破棄する。
+  const fingers = new Map<number,PointerEvent>();
+  let pinch: {distance:number; scale:number; u:number; v:number} | undefined;
+  function gesture() {
+    const [a,b] = fingers.values();
+    const r = frame.getBoundingClientRect();
+    return {
+      distance: Math.max(1,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)),
+      cx: ((a.clientX+b.clientX)/2-r.left)/r.width,
+      cy: ((a.clientY+b.clientY)/2-r.top)/r.height,
+    };
+  }
+  function lift(e:PointerEvent) {
+    if(fingers.delete(e.pointerId) && fingers.size<2) pinch=undefined;
+  }
+  frame.addEventListener("pointercancel",lift,true);
+  frame.addEventListener("pointerup",lift,true);
   frame.addEventListener("pointerdown", e => {
+    if(e.pointerType==="touch"){
+      fingers.set(e.pointerId,e);
+      if(fingers.size>=2){
+        e.stopPropagation();
+        drag=undefined;
+        for(const id of fingers.keys()) frame.setPointerCapture(id);
+        const {distance,cx,cy}=gesture();
+        pinch={distance,scale:level,u:(cx-x)/level,v:(cy-y)/level};
+        return;
+      }
+    }
     if (e.isPrimary && !moving && !(level>1 && (space || e.button===1))) return;
     e.stopPropagation();
     if (!e.isPrimary || drag) return;
@@ -63,6 +91,17 @@ export function bindZoom(ink: HTMLCanvasElement) {
     drag = {id:e.pointerId,x:e.clientX,y:e.clientY};
   }, true);
   frame.addEventListener("pointermove", e => {
+    if(fingers.has(e.pointerId)){
+      fingers.set(e.pointerId,e);
+      if(pinch){
+        const {distance,cx,cy}=gesture();
+        level=Math.max(1,Math.min(4,pinch.scale*distance/pinch.distance));
+        x=cx-pinch.u*level;
+        y=cy-pinch.v*level;
+        apply();
+        return;
+      }
+    }
     if (!drag || drag.id!==e.pointerId) return;
     x += (e.clientX-drag.x)/frame.clientWidth;
     y += (e.clientY-drag.y)/frame.clientHeight;

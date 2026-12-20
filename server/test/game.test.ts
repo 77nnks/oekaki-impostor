@@ -956,6 +956,14 @@ describe("身内パーティー",()=>{
     }
     return {g,f,ids,room,studio};
   }
+  it("未同意の最後の人が切断したら残った人の同意で次へ進む",()=>{
+    const {g,f,ids:[a,b,c]}=group(3);
+    g.handle(a,{t:"start"});
+    f.advance(ROUND_MS(FAST_RULES)-FAST_RULES.roundEndMs);
+    for(const id of [a,b])g.handle(id,{t:"skipAnswer",round:0});
+    g.leave(c);
+    expect(g.step).toBe("memorize");
+  });
   it("準備のリセットと同意スキップ、作者・観戦・重複投票を除く",()=>{
     const {g,f,ids:[a,b,c],room}=group(3);
     g.handle(b,{t:"ready",value:true});

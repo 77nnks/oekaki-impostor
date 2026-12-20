@@ -78,8 +78,11 @@ export async function run() {
     const title = await titleB;
     check(title === "見破った!", `拡大した絵で描いた所を指摘すると当たり (${title})`);
     check((await titleA) === "見破られた!", "描いた人には見破られたと出る");
-    await shot(A, "03-judge");
-    await C.waitForSelector(".step-reveal .found-marks");
+    // 短い公開を撮影の待ち時間で見逃さないよう、先に表示を監視する。
+    await Promise.all([
+      C.waitForSelector(".step-reveal .found-marks"),
+      shot(A, "03-judge"),
+    ]);
     check(true, "次の公開でも他の人が見つけた場所にチェックが残る");
     // 答え合わせ
     // 答え合わせも速い進行では2秒だけなので、出た瞬間に中身を読み取る

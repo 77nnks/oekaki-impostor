@@ -1,9 +1,9 @@
 // 塗った場所を粗い升目で数える。絵(横1536×縦1024)を 240×160 の升目に分け、
 // 線が通った升目を「塗った」とする。得点(面積)と指摘の当たり判定に使う。
 import { BRUSHES, BRUSH_RADII, type Stroke } from "../../../shared/src/protocol";
-import { ART_HEIGHT, ART_WIDTH } from "../../../shared/src/art";
+import { GRID_COLUMNS, ART_HEIGHT, ART_WIDTH } from "../../../shared/src/art";
 
-export const GRID_W = 240;
+export const GRID_W = GRID_COLUMNS;
 export const GRID_H = 160;
 export const CELL = ART_WIDTH / GRID_W; // 1升の大きさ(絵の画素) = 6.4
 export const MAX_POINTS = 4000; // 1本の線の座標の数の上限(x,y で1点)
@@ -93,15 +93,20 @@ export function hitCycle(grid: Grid | Int32Array, x: number, y: number, radiusCe
   const col = Math.floor(x / CELL);
   const row = Math.floor(y / CELL);
   let best: { d: number; cycle: number } | null = null;
-  for (let dr = -radiusCells; dr <= radiusCells; dr++) {
-    for (let dc = -radiusCells; dc <= radiusCells; dc++) {
+  // タップ座標を升目の左上に丸めず、表示円と塗った升目の交差を判定する。
+  const reach = Math.ceil(radiusCells)+1;
+  for (let dr = -reach; dr <= reach; dr++) {
+    for (let dc = -reach; dc <= reach; dc++) {
       const r = row + dr;
       const c = col + dc;
       if (r < 0 || c < 0 || r >= GRID_H || c >= GRID_W) continue;
-      const d = dr * dr + dc * dc;
-      if (d > radiusCells * radiusCells) continue;
       const v = grid[r * GRID_W + c];
       if (v < 0 || found.has(v)) continue;
+      const dx = Math.abs(x - (c + .5)*CELL);
+      const dy = Math.abs(y - (r + .5)*CELL);
+      const gap = Math.max(0,dx-CELL/2)**2 + Math.max(0,dy-CELL/2)**2;
+      if (gap > (radiusCells*CELL)**2 + 1e-8) continue;
+      const d = dx*dx + dy*dy;
       if (!best || d < best.d) best = { d, cycle: v };
     }
   }

@@ -129,3 +129,10 @@
   .mobile .playing .stamp-bar { grid-template-columns:repeat(6,1fr) 1.4fr }
   .mobile .playing .stamp-bar .stamp:last-child { grid-column:auto }
 }
+
+/* 手元と終了直前の視界を確保する。待機中は通常の全画面演出。 */
+body:has(.playing:is(.step-reveal,.step-memorize,.step-draw.drawer),.timer-box.hurry,.sheet) .master-show {
+  transform-origin:bottom right;
+  transform:scale(.26);
+  border-radius:48px;
+}

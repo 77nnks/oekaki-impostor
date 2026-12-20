@@ -150,6 +150,10 @@ export function bindWorkshop(root:HTMLElement,room:Room,send:(m:ClientMsg)=>void
     if(stage==="search") void api.ready.then(()=>{
       canvas.onpointerdown=e=>{
         if(!e.isPrimary || e.button!==0 || canvas.closest(".moving"))return;
+        canvas.setPointerCapture(e.pointerId);
+      };
+      canvas.onpointerup=e=>{
+        if(!canvas.hasPointerCapture(e.pointerId))return;
         const rect=canvas.getBoundingClientRect();
         send({t:"hunt",turn:ph.round,x:(e.clientX-rect.left)*canvas.width/rect.width,y:(e.clientY-rect.top)*canvas.height/rect.height});
       };

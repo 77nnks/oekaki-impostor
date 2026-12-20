@@ -153,7 +153,13 @@ export function openGallery() {
 
 // 各ラウンドで一番得点の大きい加筆を選び、元絵と答えを切り替える。
 export function highlights(players:{id:string;name:string}[]) {
-  const scenes=[...entries.values()].filter(e=>e.answer.strokes.length);
+  const scenes=[...entries.values()].filter(e=>e.answer.strokes.some(s=>s.stroke.brush!=="eraser"));
+  function priority({answer:a}:typeof scenes[number]){
+    const hits=new Set(a.judges.flatMap(j=>j.finds.filter(f=>f.hit).map(f=>f.playerId)));
+    if(!hits.size && a.cycles.some(c=>c.points>0)) return 2;
+    return hits.size===1 && players.length>2 ? 1 : 0;
+  }
+  scenes.sort((a,b)=>priority(b)-priority(a));
   const film=document.createElement("dialog");
   film.className="panel highlight-film";
   film.innerHTML='<header><h2>名場面</h2><button>閉じる</button></header><canvas></canvas><p></p>';
@@ -168,7 +174,7 @@ export function highlights(players:{id:string;name:string}[]) {
   const name=(id:string)=>players.find(p=>p.id===id)?.name??"";
   let index=0;
   let timer=0;
-  film.onclose=()=>{clearTimeout(timer);film.remove()};
+  film.onclose=()=>{clearTimeout(timer);canvas.getAnimations().forEach(a=>a.cancel());film.remove()};
   async function scene() {
     const entry=scenes[index++];
     if(!entry) {
@@ -182,15 +188,28 @@ export function highlights(players:{id:string;name:string}[]) {
     const best=a.cycles.reduce((x,y)=>x.points>=y.points?x:y);
     const finders=[...new Set(a.judges.flatMap(j=>j.finds.filter(f=>f.hit).map(f=>f.playerId)))];
     const caption=!finders.length && best.points?"全員をだました！":finders.length===1 && players.length>2?"唯一の発見者 "+name(finders[0]):"発見した人 "+finders.length+"人";
-    const points=a.strokes.find(s=>s.cycle===a.cycles.indexOf(best))?.stroke.points;
+    let left=ART_WIDTH,right=0,top=ART_HEIGHT,bottom=0;
+    const cycle=a.cycles.indexOf(best);
+    for(const s of a.strokes){
+      if(s.cycle!==cycle || s.stroke.brush==="eraser")continue;
+      const p=s.stroke.points;
+      for(let i=0;i<p.length;i+=2){
+        left=Math.min(left,p[i]); right=Math.max(right,p[i]);
+        top=Math.min(top,p[i+1]); bottom=Math.max(bottom,p[i+1]);
+      }
+    }
     g.drawImage(image,0,0,ART_WIDTH,ART_HEIGHT);
     label.textContent=`${index}/${scenes.length}　${name(a.drawerId)}の加筆前`;
     timer=window.setTimeout(()=>{
       drawAnswerLayer(g,a,true);
       label.textContent=name(a.drawerId)+"　"+caption;
-      if(points && !document.documentElement.classList.contains("still") && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        canvas.style.transformOrigin=`${points[0]*100/ART_WIDTH}% ${points[1]*100/ART_HEIGHT}%`;
-        canvas.animate([{scale:"1"},{scale:"1.55"},{scale:"1.55"},{scale:"1"}],{duration:2700,easing:"ease-in-out"});
+      if(right>=left && !document.documentElement.classList.contains("still") && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        const scale=Math.max(1,Math.min(2.5,ART_WIDTH/(right-left+160),ART_HEIGHT/(bottom-top+160)));
+        const shift=(center:number)=>Math.min(0,Math.max(1-scale,.5-center*scale))*100;
+        const x=shift((left+right)/(2*ART_WIDTH)),y=shift((top+bottom)/(2*ART_HEIGHT));
+        canvas.style.transformOrigin="0 0";
+        const close=`translate(${x}%,${y}%) scale(${scale})`;
+        canvas.animate({transform:["none",close,close,"none"]},{duration:2700,easing:"ease-in-out"});
       }
       timer=window.setTimeout(scene,3000);
     },1200);

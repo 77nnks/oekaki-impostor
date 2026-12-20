@@ -537,3 +537,14 @@
 .compare-sheet:focus-within i {outline:3px solid #f49b3d}
 .step-roundEnd .stage:has(.compare-sheet) .answer-label {z-index:3}
 .playing .replay-controls button {min-width:0;padding-inline:1px;white-space:nowrap;font-size:clamp(11px,1.1vw,14px)}
+
+:is(.playing,.party-panel,.zoom) :is(button,select,input):focus-visible {
+  outline:3px solid #124baa;
+  outline-offset:2px;
+  box-shadow:0 0 0 5px white;
+}
+@media(max-height:400px) {
+  .party-panel.panel nav button {font-size:12px}
+  .party-panel.panel section {margin-top:4px}
+  .party-panel.panel :is(button,input,select) {min-height:26px;padding:3px}
+}
