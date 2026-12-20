@@ -5,6 +5,9 @@ import manifest from "./art-manifest.json";
 /** 1枚の絵の大きさ(すべてこの大きさにそろえて置く) */
 export const ART_WIDTH = 1536;
 export const ART_HEIGHT = 1024;
+// 1536px の原画を横240升で判定。操作用のつかみ幅とは別にする。
+export const HIT_CELLS = 4;
+export const GRID_COLUMNS = 240;
 /** 1枚ごとのパレットの色数 */
 export const PALETTE_SIZE = 12;
 

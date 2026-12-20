@@ -7,8 +7,8 @@ import { cleanAvatar, type Avatar } from "../../../shared/src/avatar";
 // 1ラウンド: 覚える → [加筆 → 公開 → 判定] × cycles → 答え合わせ
 // 加筆の場所(升目)と線は、公開まで見つける人に送らない。
 import type { ClientMsg, FinaleResult, JudgeResult, Phase, PlayerInfo, RoundAnswer, RoundInfo, ServerMsg, Stroke } from "../../../shared/src/protocol";
-import { HIT_CELLS, MEDALS, REVIEW_MS, type Tap, cycleBrushes, DEFAULT_SETTINGS, SETTING_CHOICES, STAMPS, STAMP_INTERVAL_MS, type GameSettings } from "../../../shared/src/protocol";
-import { ART_WIDTH, ART_HEIGHT, findArt, pickArt, stagePool } from "../../../shared/src/art";
+import { MEDALS, REVIEW_MS, type Tap, cycleBrushes, DEFAULT_SETTINGS, SETTING_CHOICES, STAMPS, STAMP_INTERVAL_MS, type GameSettings } from "../../../shared/src/protocol";
+import { HIT_CELLS, ART_WIDTH, ART_HEIGHT, findArt, pickArt, stagePool } from "../../../shared/src/art";
 import { awardsFor, emptyStats } from "./awards";
 import { cpuFind, cpuStrokes } from "./cpu";
 import { background, Ink, regions, type Region } from "./scoring";

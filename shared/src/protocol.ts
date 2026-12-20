@@ -39,10 +39,6 @@ export interface PlayerInfo {
  * 筆のタイプ。描く筆は見た目だけが違い、得点(塗った面積)の数え方は同じ。
  * 消しゴムは、この回に自分が描いた線だけを消す(元の絵と前の回の線は消せない)。消した分は面積からも減る
  */
-// 1536px の原画を横240升で判定。操作用のつかみ幅とは別にする。
-export const HIT_CELLS = 4;
-export const GRID_COLUMNS = 240;
-
 export type Brush = "pen" | "marker" | "watercolor" | "pencil" | "spray" | "eraser";
 export const BRUSHES: readonly Brush[] = ["pen", "marker", "watercolor", "pencil", "spray", "eraser"];
 /** 色を塗る筆(消しゴム以外) */

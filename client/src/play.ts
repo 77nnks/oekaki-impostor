@@ -11,8 +11,8 @@ import { portrait, type Mood } from "./portrait";
 // 段階が変わったときだけ画面を作り直し、それ以外(点数・残り秒・塗った量)は部分だけ書き換える
 // (描いている途中の線や、選んだ色を消さないため)。
 import type { Brush, BrushSize, ClientMsg, JudgeResult, PlayerInfo, RoundAnswer, ServerMsg, Stroke } from "../../shared/src/protocol";
-import { HIT_CELLS, GRID_COLUMNS, MEDALS, REVIEW_MS, type Tap, cycleBrushes, STAMPS, STAMP_INTERVAL_MS } from "../../shared/src/protocol";
-import { ART_HEIGHT, ART_WIDTH } from "../../shared/src/art";
+import { MEDALS, REVIEW_MS, type Tap, cycleBrushes, STAMPS, STAMP_INTERVAL_MS } from "../../shared/src/protocol";
+import { HIT_CELLS, GRID_COLUMNS, ART_HEIGHT, ART_WIDTH } from "../../shared/src/art";
 import { drawEraserTrail, drawStroke, drawStrokes, loadArt } from "./paint";
 import { bindReplay, replayControls } from "./replay";
 import { STEP_IMAGES } from "./guide";

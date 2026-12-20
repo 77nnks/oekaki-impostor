@@ -1,7 +1,7 @@
 // 塗った場所を粗い升目で数える。絵(横1536×縦1024)を 240×160 の升目に分け、
 // 線が通った升目を「塗った」とする。得点(面積)と指摘の当たり判定に使う。
-import { GRID_COLUMNS, BRUSHES, BRUSH_RADII, type Stroke } from "../../../shared/src/protocol";
-import { ART_HEIGHT, ART_WIDTH } from "../../../shared/src/art";
+import { BRUSHES, BRUSH_RADII, type Stroke } from "../../../shared/src/protocol";
+import { GRID_COLUMNS, ART_HEIGHT, ART_WIDTH } from "../../../shared/src/art";
 
 export const GRID_W = GRID_COLUMNS;
 export const GRID_H = 160;
