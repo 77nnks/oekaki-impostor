@@ -28,6 +28,8 @@ let muted = localStorage.getItem("oi.muted") === "1";
 let ctx: AudioContext | undefined;
 let scene: Track = "palette";
 const player = new Audio();
+const masterVoice = new Audio("/master/pan.wav");
+masterVoice.preload = "auto";
 player.loop = true;
 let music: GainNode, effects: GainNode, voice: GainNode;
 export const isMuted = () => muted;
@@ -72,6 +74,7 @@ function unlock() {
       music.gain.value = effects.gain.value = voice.gain.value = 0;
       for (const bus of [music, effects, voice]) bus.connect(audio.destination);
       audio.createMediaElementSource(player).connect(music);
+      audio.createMediaElementSource(masterVoice).connect(voice);
       ctx = audio;
     }
     if (ctx.state === "suspended") void ctx.resume().catch(() => {});
@@ -103,6 +106,15 @@ function tone(from: number, to: number, sec: number, at = 0, type: OscillatorTyp
 const chants = [[520,830], [392,523,659], [350,330,293,370], [440,494,440,330], [590,520,390,255], [392,523,659,784],[360,890],[440,660,554,880],[680,680,920],[330,280,196],[523,784,1046]];
 export function cheer(index: number, text: string, body = 'cat') {
   if (!ctx || muted || !sound.voice || document.hidden) return;
+  if (index === 11) {
+    // 映像は2.38秒、声は2.595秒から。読み上げ設定でもこのセリフは原音を使う。
+    setTimeout(() => {
+      if (muted || !sound.voice || !sound.stamps || document.hidden) return;
+      masterVoice.currentTime = 0;
+      void masterVoice.play().catch(() => {});
+    }, 215);
+    return;
+  }
   const pitch = ["bear","dragon","dog"].includes(body) ? .8 : ["bunny","ghost","frog"].includes(body) ? 1.22 : 1;
   const speech = window.speechSynthesis;
   const ja = sound.speech && speech?.getVoices().find(v => v.localService && /^ja\b/i.test(v.lang));
