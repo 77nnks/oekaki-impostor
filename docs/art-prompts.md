@@ -100,6 +100,43 @@
 | ペンギンのコインランドリー | a seaside laundromat with three penguins, colorful towels, round washing machines and a distant lighthouse |
 | 星見の天文台 | an observatory with a brass telescope, owl, orrery, star charts, constellations and crescent moon |
 
+## テーマ一覧(追加の30、2026-12-21)
+
+ChatGPT に「Create an image: 」+ 共通スタイル + 「Scene: 」+ 下の文 を1行で送って作りました。
+
+| テーマ名 | Scene |
+|---|---|
+| 映画館のロビー | a small cinema lobby with a popcorn stand, framed posters without text, red carpet, lamps, ticket booth |
+| 美容室 | a hair salon with mirrors, barber chairs, shelves of bottles, plants, hair dryers |
+| 郵便局 | a cozy post office counter with parcels, scales, wooden mail slots, envelopes, a red mailbox |
+| 楽器店 | a music shop with guitars on the walls, drums, an upright piano, violins, music stands |
+| 洗濯物の庭 | a backyard with laundry on clotheslines, a garden shed, flower pots, a bicycle, a cat |
+| 冬の暖炉 | a living room in winter with a fireplace, knitted blankets, armchair, snowy window, mugs |
+| ピクニック | a picnic on a grassy hill with a basket, checkered blanket, kites, trees, distant town |
+| 灯台 | a lighthouse on a rocky coast with small cottages, fishing boats, gulls, nets |
+| 田んぼの村 | a Japanese rice field village with farmhouses, a scarecrow, mountains, a small river |
+| 神社 | a Japanese shrine with a torii gate, stone lanterns, big trees, stone path, small fox statues |
+| 茶室 | a Japanese tea room with tatami, a tea set, a hanging scroll painting without text, garden view |
+| ラーメン屋 | a ramen shop counter with bowls, big pots, ladles, plain noren curtains, stools |
+| 寿司屋 | a sushi bar counter with a glass fish case, plates of sushi, tea cups, wooden shelves |
+| 文房具店 | a stationery shop with shelves of pens, notebooks, paint sets, globes, paper rolls |
+| 手芸店 | a craft shop with baskets of yarn balls, fabric rolls, buttons, sewing machine |
+| 陶芸工房 | a pottery studio with a potter's wheel, shelves of bowls and vases, a kiln, clay buckets |
+| 鉄道模型の部屋 | a room with a big model train layout with tiny houses, tunnels, trees and bridges |
+| 天文台 | an observatory with a big telescope, star charts without text, desk with books, night sky |
+| 海賊の宝島 | a pirate treasure island with a chest of coins, palm trees, a pirate ship, rocks, crabs |
+| 妖精の森 | a fairy forest with mushroom houses, tiny doors, lanterns, flowers, butterflies |
+| スキー場 | a ski resort with a wooden lodge, ski lifts, snowmen, pine trees, sleds |
+| 夏の縁側 | a Japanese veranda in summer with a paper fan, watermelon slices, wind chime, garden, cicada tree |
+| ペットショップ | a pet shop with fish tanks, bird cages, puppies in a pen, bags of food, toys |
+| 博物館 | a museum hall with a dinosaur skeleton, display cases, vases, maps without text |
+| 消防署 | a fire station with a red fire truck, hoses, helmets, boots, ladders |
+| ツリーハウス | a treehouse in a big tree with rope ladder, lanterns, swing, forest |
+| 雪の夜の街 | a snowy town at night with lit windows, street lamps, snowman, small shops |
+| 学校の校庭 | a schoolyard with playground equipment, sports field, flower beds, school building |
+| 運河のカフェ | an outdoor cafe terrace by a canal with umbrellas, bicycles, flower boxes, boats |
+| 画家のアトリエ | a painter's studio with easels, canvases, paint jars, brushes, big windows |
+
 ## 取り込みの手順
 
 1. ChatGPT で絵を作り、PNG で保存する(1枚ずつ。まとめて1枚に並べない)。
