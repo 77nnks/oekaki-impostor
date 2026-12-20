@@ -55,6 +55,17 @@ describe("お絵描き対戦",()=>{
       expect(work.layers[0][0]).toEqual(line);
     }
   });
+  it("塗りつぶしは始点1個で指定し、1手番8回まで受け付ける",()=>{
+    const fill={...line,fill:true,points:[100,130]};
+    expect(validLines(Array(8).fill(fill))).toBe(true);
+    expect(validLines(Array(9).fill(fill))).toBe(false);
+    expect(validLines([{...line,fill:true}])).toBe(false);
+    expect(validLines([{...fill,erase:true}])).toBe(false);
+    const w=setup(true);
+    expect(w.update("a",0,[fill],true)).toBe(true);
+    w.advance();
+    expect(w.view("d").works[0].layers[0]).toEqual([fill]);
+  });
   it("不正な線や大きすぎる入力を弾く",()=>{
     for(const bad of [{width:0},{color:"blue"},{points:[1]},{points:[-1,5]},{points:[2,1025]},{points:Array(24002).fill(0)}]) {
       expect(validLines([{...line,...bad}])).toBe(false);

@@ -77,3 +77,17 @@
 .desk .piece.gold footer {animation:studio-award .55s ease-out}
 @keyframes studio-award {from{opacity:0;transform:translateY(10px) scale(.86)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.desk .piece.gold footer{animation:none}}
+.desk .kit .sketch-tool {max-width:100%;width:100%;grid-column:span 2;color:#194d48;border:2px solid #328a7c;font-weight:bold}
+@media (max-width:650px),(max-height:530px) {
+  .desk .kit .sketch-tool {font-size:12px;padding:2px}
+  .desk .kit {gap:3px}
+}
+@media(max-height:440px) and (orientation:landscape) {
+  .desk .paper-area {flex-direction:row}
+  .desk .paper-area .kit {width:176px;flex:none;box-sizing:border-box;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:25px;gap:3px}
+  .desk .kit :is(button,input,select) {min-height:0;height:25px;padding:1px;font-size:11px}
+  .desk .kit .sketch-tool {grid-row:1;grid-column:2}
+  .desk .kit label {display:flex;gap:3px;align-items:center;white-space:nowrap}
+  .desk .kit label input[type=range] {min-width:0}
+  .desk .kit .wipe {grid-column:span 2}
+}

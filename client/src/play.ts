@@ -591,12 +591,12 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
       root.querySelector(".art-loading")?.remove();
       ag.drawImage(img, 0, 0, ART_WIDTH, ART_HEIGHT);
       if (ph.step === "roundEnd" && play.answer) {
-        return bindReplay(root, ag, img, play.answer, drawMarks, signal, focus);
+        return bindReplay(root, ag, img, play.answer, room.players, myId, drawMarks, signal, focus);
       } else if (showStrokes) drawStrokes(ag, play.strokes, [...play.starts, play.cycleStart]);
       drawMarks();
     });
   };
-  const drawMarks = (judge = ph.step === "judge" ? play.judge : null) => {
+  const drawMarks = (judge = ph.step === "judge" ? play.judge : null, number?:number) => {
     ig.clearRect(0, 0, ART_WIDTH, ART_HEIGHT);
     const mark = (x: number, y: number, color: string, label?: string) => {
       ig.save();
@@ -673,7 +673,7 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
       for (const f of judge.finds) {
         if (!f.tap) continue;
         const name = room.players.find((p) => p.id === f.playerId)?.name;
-        const n = (numbers.get(f.playerId) ?? 0) + 1;
+        const n = number ?? (numbers.get(f.playerId) ?? 0) + 1;
         numbers.set(f.playerId,n);
         mark(f.tap.x, f.tap.y, f.alreadyFound ? "#64748b" : f.hit ? "#2a7f74" : "#c0392b", `${name} ${n}`);
       }

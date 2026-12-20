@@ -13,7 +13,7 @@ import type { Avatar } from "./avatar";
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 21;
+export const PROTOCOL_VERSION = 22;
 export const REVIEW_MS = 5000;
 export type Tap = { x: number; y: number };
 
@@ -102,7 +102,7 @@ export function cycleBrushes(rotate: number, cycle: number): readonly Brush[] {
   return [PAINT_BRUSHES[cycle % n], PAINT_BRUSHES[(cycle + 1) % n], "eraser"];
 }
 
-export type SketchLine = { color: string; width: number; erase: boolean; points: number[] };
+export type SketchLine = { fill?: boolean; color: string; width: number; erase: boolean; points: number[] };
 export type Sketch = { art: string; layers: SketchLine[][]; authors?: string[]; votes?: number };
 export interface Studio {
   stage: "paint" | "show" | "vote" | "results";
