@@ -5,15 +5,28 @@ import {GRID_W,GRID_H} from "./paint";
 import {validLines} from "./studio";
 
 // 伝言の各列には絵と言葉を交互に格納。制作中は直前の情報だけを渡す。
+const actions=["空を飛ぶ","昼寝する","ラーメンを食べる","お風呂に入る","風船を持つ","ダンスする","ギターを弾く","花束を渡す","雨にぬれる","釣りをする","雪だるまを作る","サーフィンする","ケーキを運ぶ","スキーをする","逆立ちする","歯をみがく","王冠をかぶる","絵を描く","サッカーをする","おばけに驚く"];
+const actors=["ゴリラ","猫","犬","カエル","うさぎ","パンダ","宇宙人","ロボット","忍者","おにぎり","タコ","ペンギン","ライオン","サンタさん","恐竜","雪だるま","魔女","赤ちゃん","クマ","カニ"];
+export const telephonePrompts=actions.flatMap(a=>actors.map(b=>a+b));
 export class Telephone {
+  private pages=new Map<string,number>();
+  page(id:string,page:number){
+    if(this.stage!=="results" || !Number.isInteger(page) || !this.chains[page] || this.pages.get(id)===page)return false;
+    this.pages.set(id,page);
+    return true;
+  }
+  get completed(){
+    return this.chains.every(c=>c.texts.every(t=>t!=="（時間切れ）") &&
+      c.pictures.every(p=>p.layers[0].some(l=>!l.erase)));
+  }
   stage:Studio["stage"]="paint";
   turn=0;
   ready=new Set<string>();
   readonly steps:number;
   private chains:{texts:string[]; pictures:Sketch[]}[];
   constructor(private ids:string[],rng:()=>number) {
-    this.steps=ids.length===2?2:4;
-    const pool=["ラーメンを食べるゴリラ","雪だるまの結婚式","空を飛ぶおにぎり","寝坊した宇宙人","海で踊る猫","温泉に入るロボット","忍者の誕生日","歌うおばけ"];
+    this.steps=4;
+    const pool=[...telephonePrompts];
     this.chains=ids.map(()=>({texts:pool.splice(Math.floor(rng()*pool.length),1),pictures:[]}));
     this.prepare();
   }
@@ -50,8 +63,9 @@ export class Telephone {
   view(id:string):Studio {
     const i=this.ids.indexOf(id),stage=this.stage;
     if(stage==="show" || stage==="results"){
-      const c=this.chains[this.turn];
-      return {stage,prompt:"伝言の変化",chain:c.texts,works:c.pictures};
+      const page=stage==="results"?this.pages.get(id)??0:this.turn;
+      const c=this.chains[page];
+      return {stage,page,prompt:"伝言の変化",chain:c.texts,works:c.pictures};
     }
     if(i<0)return {stage,prompt:"伝言中です",works:[]};
     const c=this.current(i);

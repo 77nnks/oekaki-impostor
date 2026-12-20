@@ -501,7 +501,7 @@ function settingsHtml(room: Room, isHost: boolean): string {
       <button class="stage-pick" title="ステージ設定" ${isHost ? "" : "disabled"}>${WORLDS[s.world]}・${DIFFICULTIES[s.difficulty]}${isHost ? " ▾" : ""}</button></h4>
     ${isHost && s.mode<3 ? `<div class="presets">${buttons}</div>` : ""}
     ${rows}
-    ${s.mode>=5?`<p>${["ペンを離したら提出。お題で一筆勝負！","絵と言葉を交互に伝えよう","全員で星を探そう。ライフ5で全3面！"][s.mode-5]}</p>`:s.mode===3?'<p>同じ絵とお題に全員で加筆。匿名発表のあと、自分以外の作品に1票！</p>':s.mode===4?'<p>秘密のお題を描いて次の人へ。全員が描き終えたら、合作を再生しよう！</p>':s.mode ? '<p class="sub">全員で1枚ずつ加筆 → 順番に記憶・探索</p>' : s.quick ? '<p class="sub">描き終わったら公開でき、全員の指摘・見送りで判定に進みます。</p>' : ""}
+    ${s.mode>=5?`<p>${["一筆で提出！ 2人は秘密の絵を当て合い、3人以上は投票。","絵と言葉を交互に伝えよう","全員で星を探そう。ライフ5で全3面！"][s.mode-5]}</p>`:s.mode===3?'<p>2人は秘密の絵を当て合おう。3人以上は匿名発表のあとに1票！</p>':s.mode===4?'<p>秘密のお題を描いて次の人へ。全員が描き終えたら、合作を再生しよう！</p>':s.mode ? '<p class="sub">全員で1枚ずつ加筆 → 順番に記憶・探索</p>' : s.quick ? '<p class="sub">描き終わったら公開でき、全員の指摘・見送りで判定に進みます。</p>' : ""}
     <p class="duration">${duration}</p></div>`;
 }
 
@@ -723,7 +723,7 @@ function render(force = false) {
     return;
   }
   const ph = state.room?.phase;
-  const key = ph?.kind === "playing" ? ph.studio ? `studio-${state.room?.tour?.index}-${ph.studio.hunt?.found}-${ph.studio.hunt?.lives}-${ph.studio.stage}-${ph.round}-${ph.ready}-${ph.studio.voted}-${state.room?.players.find(p=>p.isHost)?.id}` : playKey(ph) : `${ph?.kind ?? "none"}`;
+  const key = ph?.kind === "playing" ? ph.studio ? `studio-${state.room?.tour?.index}-${ph.studio.hunt?.found}-${ph.studio.hunt?.lives}-${ph.studio.page}-${ph.studio.stage}-${ph.round}-${ph.ready}-${ph.studio.voted}-${state.room?.players.find(p=>p.isHost)?.id}` : playKey(ph) : `${ph?.kind ?? "none"}`;
   if (!force && key === shownKey && ph?.kind === "playing") return renderSoft();
   if (ph?.kind === "playing" && !ph.studio && key !== shownKey) enterStep(ph);
   if (ph?.kind !== "playing") resetPlay();
@@ -732,6 +732,15 @@ function render(force = false) {
   shownKey = key;
   ui.innerHTML = roomHtml();
   const room=state.room;
+  const back=ui.querySelector<HTMLButtonElement>(".rematch");
+  if(back && room && !room.tour && state.code!=="1人" && !room.watchers.length && room.players.every(p=>p.connected)){
+    const again=document.createElement("button");
+    again.textContent="すぐ再戦";
+    again.title="同じメンバー・設定で再戦";
+    again.onclick=()=>state.conn?.send({t:"rematch",again:true});
+    back.textContent="待合室へ";
+    back.before(again);
+  }
   if(room?.tour){
     const {modes,index,totals}=room.tour;
     const next=modes[index+1];

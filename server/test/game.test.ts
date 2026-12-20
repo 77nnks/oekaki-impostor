@@ -956,6 +956,58 @@ describe("身内パーティー",()=>{
     }
     return {g,f,ids,room,studio};
   }
+  it("2人は秘密の絵を当てた人に3点。賞の不正値や再回答は無効",()=>{
+    const {g,f,ids:[a,b],studio,room}=group(2);
+    g.handle(a,{t:"tour",modes:[3,4]});
+    g.handle(a,{t:"start"});
+    const secret=studio(b).prompt.match(/秘密の絵「(.+?)」/)![1];
+    const watcher=g.join("観客") as string;
+    expect(studio(watcher).prompt).not.toContain("秘密の絵");
+    f.advance(40000+14000);
+    expect(studio(watcher).choices).toBeUndefined();
+    const index=1-studio(a).own!,guess=studio(a).choices!.indexOf(secret);
+    expect(guess).toBeGreaterThanOrEqual(0);
+    g.handle(a,{t:"vote",index,guess,medal:8});
+    g.resendState(a);
+    expect(studio(a).voted).toBeUndefined();
+    g.handle(a,{t:"vote",index,guess,medal:0});
+    g.handle(a,{t:"vote",index,guess:(guess+1)%3,medal:1});
+    g.resendState(b);
+    expect(studio(b).reviews).toBeUndefined();
+    f.advance(20000);
+    expect(room().tour?.totals).toEqual({[a]:3,[b]:0});
+    expect(studio(a).reviews![index]).toEqual({task:secret,guess:secret,medal:0});
+  });
+  it("リレー完走と伝言完走は全員に3点ずつ。見返しと再戦も同じ部屋で行う",()=>{
+    const {g,f,ids,studio,room}=group(2);
+    const [a,b]=ids;
+    const lines=[{color:"#223344",points:[20,20],width:5,erase:false}];
+    g.handle(a,{t:"tour",modes:[4,6]});
+    g.handle(a,{t:"start"});
+    for(let turn=0;turn<2;turn++)for(const id of ids)g.handle(id,{t:"sketch",turn,lines,done:true});
+    f.advance(14000);
+    expect(room().tour?.totals[a]).toBe(3);
+    g.handle(a,{t:"rematch"});
+    for(const turn of [0,2]){
+      for(const id of ids)g.handle(id,{t:"sketch",turn,lines,done:true});
+      for(const id of ids)g.handle(id,{t:"caption",turn:turn+1,text:id});
+    }
+    f.advance(14000);
+    expect(room().tour?.totals).toEqual({[a]:6,[b]:6});
+    g.handle(a,{t:"chainPage",page:1});
+    expect(studio(a).page).toBe(1);
+    expect(studio(b).page).toBe(0);
+    g.handle(a,{t:"rematch"});
+    g.handle(a,{t:"settings",settings:{mode:3}});
+    g.handle(a,{t:"start"});
+    f.advance(100000);
+    expect(studio(a).stage).toBe("results");
+    g.handle(b,{t:"rematch",again:true});
+    expect(g.phaseKind).toBe("playing");
+    expect(studio(a).stage).toBe("results");
+    g.handle(a,{t:"rematch",again:true});
+    expect(studio(a).stage).toBe("paint");
+  });
   it("未同意の最後の人が切断したら残った人の同意で次へ進む",()=>{
     const {g,f,ids:[a,b,c]}=group(3);
     g.handle(a,{t:"start"});

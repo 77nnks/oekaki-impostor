@@ -91,3 +91,11 @@
   .desk .kit label input[type=range] {min-width:0}
   .desk .kit .wipe {grid-column:span 2}
 }
+
+.desk [data-chain][aria-pressed=true] {background:#166354;color:white}
+.piece footer select {font:inherit;padding:5px;border:2px solid #835032;border-radius:10px;background:#fffdf4;color:#533722}
+.piece footer:has(.guess-choice) button {background:#146558;color:white}
+@media(max-width:500px),(max-height:420px) {
+  .desk [data-chain],.piece footer select {padding:3px;font-size:12px}
+  .desk nav:has([data-chain]) {gap:2px}
+}

@@ -98,6 +98,7 @@ export async function run(){
       }
       await a.click(".start");
       await a.waitForSelector(".submit-art");
+      const secrets=relay?[]:await Promise.all(players.map(async p=>(await p.textContent(".prompt")).match(/秘密の絵「(.+?)」/)[1]));
       await a.waitForFunction(track=>performance.getEntriesByType("resource").some(r=>r.name.includes(track)),relay?"baton":"punchline");
       for(let i=0;i<(relay?2:1);i++){
         await Promise.all(players.map(draw));
@@ -111,7 +112,11 @@ export async function run(){
       await a.click("[data-cheer='1']");
       if(!relay){
         await a.waitForSelector("[data-vote]:enabled",{timeout:30000});
-        await Promise.all(players.map(p=>p.click("[data-vote]:enabled")));
+        await Promise.all(players.map(async(p,i)=>{
+          await p.selectOption(".guess-choice",{label:secrets[1-i]});
+          await p.selectOption(".duo-medal","4");
+          await p.click("[data-vote]:enabled");
+        }));
       }
       await a.waitForSelector(".rematch",{timeout:30000});
       await shot(a,"result-"+relay);
@@ -120,7 +125,9 @@ export async function run(){
         const r=el.getBoundingClientRect();
         return r.height>0 && r.bottom<=innerHeight && r.right<=innerWidth;
       })), "スマホでも作品と再生が画面内にある");
-      check(await a.locator(relay?".piece .movie":".piece.gold").count()===2,relay?"合作を再生できる":"同票なら両方が大賞");
+      check(await a.locator(relay?".piece .movie":".piece.gold").count()===2,relay?"合作を再生できる":"両者が正解した絵を強調");
+      if(!relay)check(await a.textContent(".prompt")==="ふたりとも正解！","正解者を見出しに表示");
+      if(!relay)check(await a.locator(".piece.gold:has-text('天才賞')").count()===2,"相手が贈った賞を表示");
       await a.click(".rematch");
       await a.waitForSelector(".lobby");
     }

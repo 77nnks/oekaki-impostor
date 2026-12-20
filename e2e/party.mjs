@@ -38,17 +38,22 @@ export async function run(){
     await a.click(".set-tour");
     await a.waitForSelector(".start:has-text('ツアー')");
     await a.click(".start");
-    for(const p of [a,b]){
-      await p.waitForSelector(".submit-art");
-      await p.click(".sheet canvas");
-      await p.click(".submit-art");
-    }
-    for(const p of [a,b]){
-      await p.fill(".caption input","<猫>と犬");
-      await p.click(".caption button");
+    for(let pass=0;pass<2;pass++){
+      for(const p of [a,b]){
+        await p.waitForSelector(".submit-art");
+        await p.click(".sheet canvas");
+        await p.click(".submit-art");
+      }
+      for(const p of [a,b]){
+        await p.fill(".caption input","<猫>と犬");
+        await p.click(".caption button");
+      }
     }
     await a.waitForSelector(".prompt:has-text('<猫>と犬')");
     await shot(a,"chain");
+    await a.click('[data-chain="1"]');
+    await a.waitForSelector('[data-chain="1"][aria-pressed=true]');
+    check(await b.locator('[data-chain="0"][aria-pressed=true]').count()===1,"伝言の見返しは個別");
     await a.click(".rematch");
     await Promise.all([a,b].map(async p=>{
       await p.waitForSelector(".one-stroke");
@@ -60,7 +65,7 @@ export async function run(){
     await a.waitForSelector(".tour-board:has-text('総合結果')");
     await shot(b,"ranks");
     await a.click(".tour-board");
-    check((await a.textContent(".tour-ranking")).includes("1点"),"一筆入魂の票が総合順位に入る");
+    check(await a.locator(".tour-ranking p").evaluateAll(ps=>ps.length===2 && ps.every(p=>/[36]点/.test(p.textContent))),"伝言完走と一筆の正解点を集計");
     await a.click(".tour-ranking .dismiss");
     await a.click(".rematch");
     await a.waitForSelector(".lobby");

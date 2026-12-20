@@ -31,7 +31,7 @@ export function openParty(room:Room,id:string|null,send:(m:ClientMsg)=>void) {
       <div class="route"></div>
       <select class="add-leg" aria-label="種目追加"><option value="">＋ 種目を追加</option>${PARTY_MODES.map((m,i)=>i===1?"":`<option value="${i}">${m}</option>`).join("")}</select>
       <button class="set-tour primary">コース設定</button>
-      <p>2〜8種目。対戦は順位点、大喜利・一筆は得票、協力はクリア面数。リレー・伝言は得点なし。通常設定を変えると解除。</p>
+      <p>2〜8種目。順位点は最大3点。2人のお題正解・伝言とリレーの全員完走は3点。探索はクリア面数。</p>
     </section>
     <section data-page="park">
       <div class="park" aria-label="タップで移動"></div>
@@ -40,7 +40,7 @@ export function openParty(room:Room,id:string|null,send:(m:ClientMsg)=>void) {
     </section>
     <section data-page="games">
       <p>部屋主が選択 → 待合室ではじめる</p>
-      ${[5,6,7].map((mode,i)=>`<button class="party-game" data-mode="${mode}" ${host?"":"disabled"}>${PARTY_MODES[mode]}<small>${["一筆で描いて投票","絵 → 言葉 → 絵","仲間と星探し"][i]}</small></button>`).join("")}
+      ${[5,6,7].map((mode,i)=>`<button class="party-game" data-mode="${mode}" ${host?"":"disabled"}>${PARTY_MODES[mode]}<small>${["一筆でお題に挑戦","絵 → 言葉 → 絵","仲間と星探し"][i]}</small></button>`).join("")}
     </section>
     <section data-page="prompt">
       <h3>大喜利のお題を決めよう</h3>

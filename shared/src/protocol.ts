@@ -13,7 +13,7 @@ import type { Avatar } from "./avatar";
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 24;
+export const PROTOCOL_VERSION = 25;
 export const REVIEW_MS = 5000;
 export type Tap = { x: number; y: number };
 
@@ -107,6 +107,9 @@ export type Sketch = { art: string; layers: SketchLine[][]; authors?: string[]; 
 export interface Studio {
   stage: "paint" | "show" | "vote" | "results" | "guess" | "search" | "study";
   chain?:string[];
+  page?:number;
+  choices?:string[];
+  reviews?:{task:string; guess?:string; medal?:number}[];
   hunt?:{lives:number; found:number; total:number; cleared:number};
   prompt: string;
   works: Sketch[];
@@ -236,12 +239,13 @@ export type ClientMsg =
   | { t: "hello"; name: string; playerId?: string; protocol?: number; avatar?: Avatar }
   | { t: "avatar"; avatar: Avatar }
   | { t: "start" } // 部屋主が始める(待合室のみ)
-  | { t: "rematch" } // 結果から待合室に戻る(部屋主のみ)
+  | { t: "rematch"; again?:boolean } // 結果から待合室に戻る(部屋主のみ)
   /** 時間と回数を変える(部屋主・待合室のみ)。変えた項目だけを送り、ほかは今の値のまま */
   | { t: "settings"; settings: Partial<GameSettings> }
   | { t: "stroke"; stroke: Stroke } // 描く人が加筆中に1本描いた
   | { t: "sketch"; turn: number; lines: SketchLine[]; done: boolean }
-  | { t: "vote"; index: number }
+  | { t: "vote"; index: number; guess?:number; medal?:number }
+  | { t: "chainPage"; page:number }
   | { t: "like"; round: number; medal?:number }
   | { t: "guess"; round: number; suspect: string }
   | { t: "finishDraw"; round: number; cycle: number }

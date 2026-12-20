@@ -1,3 +1,4 @@
+import { MEDALS } from "../../../shared/src/protocol";
 import type { Sketch, SketchLine, Studio } from "../../../shared/src/protocol";
 import { ART_WIDTH, ART_HEIGHT } from "../../../shared/src/art";
 
@@ -24,6 +25,17 @@ export class Workshop {
   works: Sketch[];
   private prompt:string;
   private secrets:string[]=[];
+  private quizzes:{choices:string[]; answer:number; guess?:number; medal?:number}[]=[];
+  get duo(){return !this.relay && this.ids.length===2}
+  score(i:number){
+    if(!this.duo)return [...this.votes.values()].filter(v=>v===i).length;
+    const q=this.quizzes[1-i];
+    return Number(q.guess===q.answer);
+  }
+  get completed(){
+    return this.works.every(w=>w.layers.length===this.ids.length &&
+      w.layers.every(lines=>lines.some(line=>!line.erase)));
+  }
   constructor(readonly relay:boolean, readonly ids:string[], pick:()=>string, rng:()=>number, custom="") {
     const index=(n:number)=>Math.floor(rng()*n);
     this.prompt=custom || scenes[index(scenes.length)]+events[index(events.length)];
@@ -38,6 +50,14 @@ export class Workshop {
         const j=index(i+1);
         [ids[i],ids[j]]=[ids[j],ids[i]];
       }
+    }
+    if(this.duo){
+      // 選択肢はプレイヤーごとに独立させ、自分のお題から正解を絞れないようにする。
+      this.quizzes=ids.map(()=>{
+        const pool=["王冠","ハート","傘","メガネ","おばけ","星","リボン","魚","月","花","帽子","りんご"];
+        const choices=Array.from({length:3},()=>pool.splice(index(pool.length),1)[0]);
+        return {choices,answer:index(3)};
+      });
     }
     this.assign();
   }
@@ -63,9 +83,14 @@ export class Workshop {
     return true;
   }
 
-  vote(id:string,index:number) {
+  vote(id:string,index:number,guess?:number,medal?:number) {
     if(this.stage!=="vote" || !this.ids.includes(id) || !Number.isInteger(index)
       || !this.works[index] || this.ids[index]===id || this.votes.has(id)) return false;
+    if(this.duo){
+      if(guess===undefined || medal===undefined || !Number.isInteger(guess) || guess<0 || guess>=3 ||
+        !Number.isInteger(medal) || medal<0 || medal>=MEDALS.length)return false;
+      Object.assign(this.quizzes[index],{guess,medal});
+    }
     this.votes.set(id,index);
     return true;
   }
@@ -86,7 +111,17 @@ export class Workshop {
   view(id:string):Studio {
     const i=this.ids.indexOf(id);
     const stage=this.stage;
-    const prompt=this.relay ? (stage==="paint" && i>=0 ? "秘密のお題 ・ "+this.secrets[i] : "リレーお絵描き") : this.prompt;
+    let prompt=this.relay ? (stage==="paint" && i>=0 ? "秘密のお題 ・ "+this.secrets[i] : "リレーお絵描き") : this.prompt;
+    if(this.duo){
+      if(stage==="paint" && i>=0){
+        const q=this.quizzes[i];
+        prompt+=" ・ 秘密の絵「"+q.choices[q.answer]+"」も描こう";
+      }
+      if(stage==="vote" && i>=0)return {stage,prompt:"相手が描いた秘密の絵は？",own:i,voted:this.votes.get(id),
+        choices:this.quizzes[1-i].choices,works:this.works.map(({art,layers})=>({art,layers}))};
+      if(stage==="results")return {stage,prompt:"秘密の絵 ・ 当てた人が正解",works:this.works,
+        reviews:this.quizzes.map(q=>({task:q.choices[q.answer],guess:q.guess===undefined?undefined:q.choices[q.guess],medal:q.medal}))};
+    }
     if(stage==="results") return {stage,prompt,tasks:this.relay?this.secrets:undefined,
       works:this.works.map((w,j)=>({...w,votes:[...this.votes.values()].filter(v=>v===j).length}))};
     const selected=stage==="paint" ? (i<0?[]:[this.current(i)]) : stage==="show"?[this.works[this.turn]]:this.works;

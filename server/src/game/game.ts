@@ -260,6 +260,11 @@ export class Game {
   handle(playerId: string, msg: ClientMsg) {
     const r = this.boardFor(playerId);
     if (r?.info.simultaneous && this.ready.has(playerId) && msg.t !== "stamp") return;
+    if(msg.t==="chainPage" && this.workshop instanceof Telephone){
+      if(this.audience().includes(playerId) && this.workshop.page(playerId,msg.page))
+        this.io.send(playerId,this.roomMsg(playerId));
+      return;
+    }
     if (msg.t === "avatar") {
       if (this.phase.kind === "playing") return;
       const member = this.players.find((p) => p.id === playerId) ?? this.watchers.find((w) => w.id === playerId);
@@ -279,7 +284,7 @@ export class Game {
     const w=this.workshop;
     if (w) {
       if (!p.connected) return;
-      if (msg.t==="rematch" && w.stage==="results" && this.host()?.id===p.id) return this.backToLobby();
+      if (msg.t==="rematch" && w.stage==="results" && this.host()?.id===p.id) return this.backToLobby(msg.again===true);
       if (msg.t==="stamp") return this.stamp(p.id,msg.stamp);
       if(w instanceof Hunt){
         if(msg.t==="hunt" && w.tap(p.id,msg.turn,msg.x,msg.y,this.io.now())){
@@ -297,7 +302,7 @@ export class Game {
         if (w.ready.size===this.players.length) return this.workshopStep(true);
         this.io.send(p.id,this.roomMsg(p.id));
       }
-      if (msg.t==="vote" && w instanceof Workshop && w.vote(p.id,msg.index)) {
+      if (msg.t==="vote" && w instanceof Workshop && w.vote(p.id,msg.index,msg.guess,msg.medal)) {
         if (w.votes.size===this.players.length) return this.workshopStep(true);
         this.io.send(p.id,this.roomMsg(p.id));
       }
@@ -362,7 +367,7 @@ export class Game {
         }
         return;
       case "rematch":
-        if (this.phase.kind === "finale" && this.host()?.id === p.id) this.backToLobby();
+        if (this.phase.kind === "finale" && this.host()?.id === p.id) this.backToLobby(msg.again===true);
         return;
       case "stroke":
         if (r && r.info.step === "draw" && r.info.drawerId === p.id) this.addStroke(r, msg.stroke);
@@ -455,13 +460,16 @@ export class Game {
   private tally() {
     if(!this.course.length)return;
     const w=this.workshop;
-    for(const p of this.players){
-      let points=0;
-      if(!w) points=this.players.filter(other=>other.score<p.score).length+1;
-      else if(w instanceof Hunt) points=w.cleared;
-      else if(w instanceof Workshop && !w.relay) {
-        const index=w.ids.indexOf(p.id);
-        points=[...w.votes.values()].filter(i=>i===index).length;
+    const scores=this.players.map(p=>w instanceof Workshop?w.score(w.ids.indexOf(p.id)):p.score);
+    for(const [i,p] of this.players.entries()){
+      let points:number;
+      if(w instanceof Hunt) points=w.cleared;
+      else if(w instanceof Telephone || w?.relay) points=w.completed?3:0;
+      else if(w?.duo) points=scores[i]*3;
+      else {
+        // 同点は同順位。誰も票を得なかった作品には加点しない。
+        const lower=scores.filter(s=>s<scores[i]).length;
+        points=w && !scores[i]?0:1+Math.round(2*lower/(scores.length-1));
       }
       this.totals.set(p.id,(this.totals.get(p.id)??0)+points);
     }
@@ -858,7 +866,9 @@ export class Game {
     for (const id of this.audience()) this.io.send(id, { t: "finale", result: this.finale });
   }
 
-  private backToLobby() {
+  private backToLobby(again=false) {
+    const repeat=again && !this.course.length && this.players.every(p=>p.connected) &&
+      !this.watchers.some(w=>w.connected);
     this.workshop=undefined;
     this.cancelTimer?.();
     this.round = null;
@@ -881,6 +891,7 @@ export class Game {
     this.watchers = this.watchers.filter((w) => w.connected); // 試合のあいだ戻らなかった観戦は外す
     this.promoteWatchers();
     this.broadcastRoom();
+    if(repeat)this.start();
   }
 
   private schedule(ms: number, fn: () => void) {
@@ -905,7 +916,7 @@ export class Game {
   private matchSeconds() {
     const r = this.rules;
     if(this.mode===7)return 3*(r.memorizeMs+r.revealMs+7000)/1000;
-    if(this.mode===6)return (this.players.length>2?2:1)*(r.drawMs/1000+20)+7*this.players.length;
+    if(this.mode===6)return 2*(r.drawMs/1000+20)+7*this.players.length;
     if (this.mode>=3) return Math.ceil(((this.mode===4?this.players.length:1)*r.drawMs+7000*this.players.length+(this.mode!==4?20000:0))/1000);
     if (this.mode) return Math.ceil((r.drawMs + this.players.length * (r.memorizeMs + r.revealMs + r.judgeMs + r.roundEndMs)) / 1000);
     let ms = 0;
