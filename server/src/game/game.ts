@@ -6,7 +6,7 @@ import { cleanAvatar, type Avatar } from "../../../shared/src/avatar";
 // 1ラウンド: 覚える → [加筆 → 公開 → 判定] × cycles → 答え合わせ
 // 加筆の場所(升目)と線は、公開まで見つける人に送らない。
 import type { ClientMsg, FinaleResult, JudgeResult, Phase, PlayerInfo, RoundAnswer, RoundInfo, ServerMsg, Stroke } from "../../../shared/src/protocol";
-import { REVIEW_MS, type Tap, cycleBrushes, DEFAULT_SETTINGS, SETTING_CHOICES, STAMPS, STAMP_INTERVAL_MS, type GameSettings } from "../../../shared/src/protocol";
+import { MEDALS, REVIEW_MS, type Tap, cycleBrushes, DEFAULT_SETTINGS, SETTING_CHOICES, STAMPS, STAMP_INTERVAL_MS, type GameSettings } from "../../../shared/src/protocol";
 import { ART_WIDTH, ART_HEIGHT, findArt, pickArt, stagePool } from "../../../shared/src/art";
 import { awardsFor, emptyStats } from "./awards";
 import { cpuFind, cpuStrokes } from "./cpu";
@@ -130,6 +130,7 @@ export class Game {
   private guesses = new Map<string, string>();
   private deductions = new Map<string, number>();
   private voters = new Set<string>();
+  private medals = new Map<string,number[]>();
   private likes = new Map<string, number>();
   private world = 0;
   private difficulty = 0;
@@ -333,6 +334,11 @@ export class Game {
       case "like":
         if (r?.info.step === "roundEnd" && r.info.round === msg.round && p.connected &&
             !this.players.some(x => x.cpu) && p.id !== r.info.drawerId && !this.voters.has(p.id)) {
+          const medal=msg.medal??0;
+          if(!Number.isInteger(medal) || !MEDALS[medal]) return;
+          const counts=this.medals.get(r.info.drawerId)??MEDALS.map(()=>0);
+          counts[medal]++;
+          this.medals.set(r.info.drawerId,counts);
           this.voters.add(p.id);
           this.likes.set(r.info.drawerId, this.voters.size);
           this.io.send(p.id, this.roomMsg(p.id));
@@ -402,6 +408,7 @@ export class Game {
     for (const p of this.players) Object.assign(p, emptyStats());
     this.order = this.players.map((p) => p.id);
     this.likes.clear();
+    this.medals.clear();
     this.deductions.clear();
     this.voters.clear();
     this.ready.clear();
@@ -836,7 +843,7 @@ export class Game {
       isHost: p === host,
       score: p.score,
     }));
-    return { t: "room", party:{ready:[...this.lobbyReady],skips:[...this.skips]}, players, watchers: this.watchers.filter((w) => w.connected).map((w) => ({ id: w.id, name: w.name, avatar: w.avatar })), phase, serverTime: this.io.now(), settings: this.settings(), matchSeconds: this.matchSeconds() };
+    return { t: "room", party:{ready:[...this.lobbyReady],skips:[...this.skips],medals:phase.kind==="finale"?Object.fromEntries(this.medals):{}}, players, watchers: this.watchers.filter((w) => w.connected).map((w) => ({ id: w.id, name: w.name, avatar: w.avatar })), phase, serverTime: this.io.now(), settings: this.settings(), matchSeconds: this.matchSeconds() };
   }
 
   private broadcastRoom() {

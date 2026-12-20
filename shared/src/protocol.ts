@@ -199,7 +199,7 @@ export type ServerMsg =
   | { t: "welcome"; playerId: string; roomCode: string }
   | {
       t: "room";
-      party?: { ready:string[]; skips:string[] };
+      party?: { ready:string[]; skips:string[]; medals:Record<string,number[]> };
       players: PlayerInfo[];
       /** 観戦中の人(始まった部屋に入った人。次の試合から参加する) */
       watchers: WatcherInfo[];
@@ -221,6 +221,7 @@ export type ServerMsg =
   | { t: "stamp"; from: string; stamp: number }
   | { t: "error"; message: string; update?: "app" | "server" }; // update: 版が合わない(app=アプリが古い、server=中継サーバーが古い)
 
+export const MEDALS = ["爆笑","画伯","擬態","大胆","天才"] as const;
 export type ClientMsg =
   | { t:"ready"; value:boolean }
   | { t: "hello"; name: string; playerId?: string; protocol?: number; avatar?: Avatar }
@@ -232,7 +233,7 @@ export type ClientMsg =
   | { t: "stroke"; stroke: Stroke } // 描く人が加筆中に1本描いた
   | { t: "sketch"; turn: number; lines: SketchLine[]; done: boolean }
   | { t: "vote"; index: number }
-  | { t: "like"; round: number }
+  | { t: "like"; round: number; medal?:number }
   | { t: "guess"; round: number; suspect: string }
   | { t: "finishDraw"; round: number; cycle: number }
   | { t: "skipAnswer"; round: number } // 1人モードだけ

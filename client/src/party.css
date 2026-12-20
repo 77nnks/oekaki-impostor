@@ -8,3 +8,9 @@
 .forecast button {font-size:inherit;padding:4px}
 .playing .skip-all {position:absolute;left:8px;bottom:6px;z-index:7;padding:4px;font-size:12px}
 @media(max-height:460px){.party-panel.panel {padding:6px}.party-panel :is(p,h3,header){margin:4px}}
+.medal-row,.film-actions {display:flex;align-items:center;gap:4px;justify-content:center}
+.medal-row select,.film-actions button {min-width:0;font-size:clamp(11px,1.3vw,16px);padding:4px}
+.highlight-film.panel {width:min(90vw,104dvh);overflow:hidden}
+.highlight-film canvas {width:100%;display:block;clip-path:inset(0);border-radius:12px}
+.highlight-film :is(header,p) {position:relative;z-index:1;background:var(--bg);margin:4px 0}
+.highlight-film p {font-weight:bold;border-radius:12px}

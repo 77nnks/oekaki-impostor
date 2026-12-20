@@ -10,7 +10,7 @@ import { portrait, type Mood } from "./portrait";
 // 段階が変わったときだけ画面を作り直し、それ以外(点数・残り秒・塗った量)は部分だけ書き換える
 // (描いている途中の線や、選んだ色を消さないため)。
 import type { Brush, BrushSize, ClientMsg, JudgeResult, PlayerInfo, RoundAnswer, ServerMsg, Stroke } from "../../shared/src/protocol";
-import { REVIEW_MS, type Tap, cycleBrushes, STAMPS, STAMP_INTERVAL_MS } from "../../shared/src/protocol";
+import { MEDALS, REVIEW_MS, type Tap, cycleBrushes, STAMPS, STAMP_INTERVAL_MS } from "../../shared/src/protocol";
 import { ART_HEIGHT, ART_WIDTH } from "../../shared/src/art";
 import { drawEraserTrail, drawStroke, drawStrokes, loadArt } from "./paint";
 import { bindReplay, replayControls } from "./replay";
@@ -458,7 +458,7 @@ function answerSide(room: Room, ph: Playing, myId: string | null): string {
   return `${replayControls()}<div class="cyc-chips${a.cycles.length > 5 ? " many" : ""}">${chips}</div>
     <table class="answer-table"><thead><tr><th>名前</th><th>今回</th><th>合計</th></tr></thead><tbody>${rows}</tbody></table>
     ${!play.solo && myId !== a.drawerId && !watching(room, myId)
-      ? `<button class="like" ${ph.liked ? "disabled" : ""}>${ph.liked ? "♥ 投票しました" : "♡ 面白い！"}</button>`
+      ? `<div class="medal-row"><select aria-label="贈る賞" class="medal">${MEDALS.map((m,i)=>`<option value="${i}">${m}賞</option>`).join("")}</select><button class="like" ${ph.liked ? "disabled" : ""}>${ph.liked ? "♥ 投票しました" : "♡ 面白い！"}</button></div>`
       : `<div class="card next-card">${next ? "次のラウンドに進みます。全員が1回ずつ描いたら試合終了です。" : "これで全員が描きました。まもなく結果発表です。"}</div>`}
     ${!play.solo && !watching(room,myId)?'<button class="skip-answer skip-all" title="全員で次へ">次へ</button>':""}
     ${play.solo ? `<button class="skip-answer primary">${next ? "次のラウンドへ" : "結果を見る"}</button>` : ""}`;
@@ -562,7 +562,7 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
   const amDrawer = ph.drawerId === myId;
   const guess = root.querySelector<HTMLSelectElement>(".guess");
   if (guess) guess.onchange = () => send({ t: "guess", round: ph.round, suspect: guess.value });
-  root.querySelector(".like")?.addEventListener("click", () => send({ t: "like", round: ph.round }));
+  root.querySelector(".like")?.addEventListener("click", () => send({ t: "like", round: ph.round, medal:Number(root.querySelector<HTMLSelectElement>(".medal")?.value??0) }));
   const artCanvas = root.querySelector<HTMLCanvasElement>("canvas.art")!;
   const ink = root.querySelector<HTMLCanvasElement>("canvas.ink")!;
   const focus = bindZoom(ink);

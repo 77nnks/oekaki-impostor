@@ -8,9 +8,9 @@ import { bond, level } from "./bond";
 import { loadArt } from "./paint";
 import { ART, findArt, stagePool } from "../../shared/src/art";
 import type { ClientMsg, FinaleResult, GameSettings, ServerMsg } from "../../shared/src/protocol";
-import { DEFAULT_SETTINGS, SETTING_CHOICES, WORLDS, DIFFICULTIES } from "../../shared/src/protocol";
+import { MEDALS, DEFAULT_SETTINGS, SETTING_CHOICES, WORLDS, DIFFICULTIES } from "../../shared/src/protocol";
 import { APP_BUILD, IS_APP, Connection, createRoom, forgetLastRoom, getServerUrl, inviteUrl, lastRoom, prepareRejoin, setServerUrl } from "./net";
-import { clearGallery, galleryButton, openGallery, rememberAnswer } from "./gallery";
+import { highlights, clearGallery, galleryButton, openGallery, rememberAnswer } from "./gallery";
 import { setupLayout } from "./layout";
 import { startSolo } from "../../server/src/game/solo";
 import { DEFAULT_RULES, FAST_RULES } from "../../server/src/game/game";
@@ -524,7 +524,7 @@ function roomHtml(): string {
     const player = room.players.find((p) => p.id === s.playerId);
     const rank = scores.findIndex((other) => other.score === s.score) + 1;
     return player ? `<div class="stand rank-${rank}">${portrait(player.avatar, rank === 1 ? "happy" : "idle")}
-      <strong>${rank === 1 ? icon("crown") : ""}${rank}位</strong><span>${esc(s.name)}</span><small>${titleOf(player.avatar)}</small></div>` : "";
+      <strong>${rank === 1 ? icon("crown") : ""}${rank}位</strong><span>${esc(s.name)}</span><small>${room.party?.medals[player.id]?.map((n,i)=>n?MEDALS[i]+"賞×"+n:"").filter(Boolean).join(" ")||titleOf(player.avatar)}</small></div>` : "";
   }).join("");
   const rows = scores
     .map(
@@ -549,7 +549,7 @@ function roomHtml(): string {
       ${rewardHtml(state.beforeMatch)}
       ${me ? "" : `<p class="watch-note">観戦ありがとうございました。待合室に戻ると、空きがあれば次の試合に参加できます。</p>`}
       ${studioButton()}
-      ${galleryButton()}
+      <div class="film-actions">${galleryButton()}${scores.length?'<button class="highlights">▶ 名場面</button>':""}</div>
       ${me ? '<button class="open-records">戦績・称号を見る</button>' : ""}
       ${me?.isHost ? `<button class="rematch primary">もう一度遊ぶ<small>待合室へ</small></button>` : ""}
       <button class="leave back">← タイトルへ</button>
@@ -654,6 +654,7 @@ function bindRoom() {
       state.conn?.send({ t: "settings", settings: { [sel.dataset.k as keyof GameSettings]: Number(sel.value) } });
     }),
   );
+  ui.querySelector(".highlights")?.addEventListener("click",()=>room && highlights(room.players));
   ui.querySelector(".open-gallery")?.addEventListener("click", openGallery);
   ui.querySelector(".rematch")?.addEventListener("click", () => state.conn?.send({ t: "rematch" }));
   ui.querySelector(".share-link")?.addEventListener("click", (ev) => {
