@@ -23,9 +23,9 @@ export function openParty(room:Room,id:string|null,send:(m:ClientMsg)=>void) {
     <nav><button data-tab="tour">ツアー</button><button data-tab="tempo">遊び方</button><button data-tab="park">広場</button><button data-tab="games">新ゲーム</button><button data-tab="faves">スタンプ</button><button data-tab="prompt">お題</button></nav>
     <section data-page="tour">
       <div class="courses">
-        <button data-course="5,2">サクッと</button>
-        <button data-course="2,3,5,4,0">わいわい</button>
-        <button data-course="2,3,6,5,4,7,0">じっくり</button>
+        <button data-course="5,2">サクッと<small>2種目</small></button>
+        <button data-course="2,3,5,4,0">わいわい<small>5種目</small></button>
+        <button data-course="2,3,6,5,4,7,0">じっくり<small>7種目</small></button>
         <button data-course="">クリア</button>
       </div>
       <div class="route"></div>
@@ -62,6 +62,7 @@ export function openParty(room:Room,id:string|null,send:(m:ClientMsg)=>void) {
   const add=dialog.querySelector<HTMLSelectElement>(".add-leg")!;
   const route=()=>{
     dialog.querySelector(".route")!.textContent=modes.map(m=>PARTY_MODES[m]).join(" → ") || "単発プレイ";
+    dialog.querySelectorAll<HTMLElement>("[data-course]").forEach(b=>b.classList.toggle("chosen",b.dataset.course===modes.join(",")));
     apply.disabled=!host || modes.length===1;
     apply.textContent=host?(modes.length?"コース設定":"単発に戻す"):"部屋主が設定";
     add.disabled=!host || modes.length>=8;

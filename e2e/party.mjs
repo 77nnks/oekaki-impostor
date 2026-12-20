@@ -1,0 +1,77 @@
+import {openBrowser,newPlayer,shooter,check,URL} from "./lib.mjs";
+export async function run(){
+  const browser=await openBrowser(),errors=[],shot=shooter("party");
+  try {
+    const a=await newPlayer(browser,errors,"主"),b=await newPlayer(browser,errors,"友");
+    for(const p of [a,b]){
+      p.setDefaultTimeout(22000);
+      await p.route(/\/art\/[a-f0-9]+\.webp$/,r=>r.fulfill({path:"art/images/"+r.request().url().split("/").pop(),headers:{"Access-Control-Allow-Origin":"*"}}));
+      await p.goto(URL);
+      await p.click(".to-online");
+    }
+    await b.setViewportSize({width:375,height:667});
+    await a.click(".create");
+    await b.fill(".code",await a.textContent(".big-code"));
+    await b.click(".join");
+    await b.click(".party-ready");
+    await a.waitForSelector(".players:has-text('✅')");
+    await a.click(".party-open");
+    await b.click(".party-open");
+    await shot(a,"tour");
+    await shot(b,"phone");
+    for(const tab of ["games","tempo","prompt","faves","park"]){
+      await b.click('[data-tab="'+tab+'"]');
+      check(await b.locator(".party-panel").evaluate(el=>el.scrollHeight<=el.clientHeight+1 && el.scrollWidth<=el.clientWidth+1),tab+" がスマホ内に収まる");
+    }
+    await a.click('[data-tab="park"]');
+    await b.click(".park");
+    await a.waitForFunction(()=>[...document.querySelectorAll(".park div")].some(el=>el.style.left==="50%"));
+    await b.click('[data-park="8"]');
+    await a.waitForSelector(".stamp-pop");
+    await shot(a,"park");
+    await a.click('[data-tab="tour"]');
+    await a.selectOption(".add-leg","6");
+    await a.selectOption(".add-leg","5");
+    await a.click(".set-tour");
+    await a.waitForSelector(".start:has-text('ツアー')");
+    await a.click(".start");
+    for(const p of [a,b]){
+      await p.waitForSelector(".submit-art");
+      await p.click(".sheet canvas");
+      await p.click(".submit-art");
+    }
+    for(const p of [a,b]){
+      await p.fill(".caption input","<猫>と犬");
+      await p.click(".caption button");
+    }
+    await a.waitForSelector(".prompt:has-text('<猫>と犬')");
+    await shot(a,"chain");
+    await a.click(".rematch");
+    await Promise.all([a,b].map(async p=>{
+      await p.waitForSelector(".one-stroke");
+      await p.waitForFunction(()=>document.querySelector(".sheet canvas")?.getContext("2d").getImageData(0,0,1,1).data[3]);
+      await p.click(".sheet canvas");
+    }));
+    await a.waitForSelector(".piece");
+    await Promise.all([a,b].map(p=>p.click("[data-vote]:enabled")));
+    await a.waitForSelector(".tour-board:has-text('総合結果')");
+    await shot(b,"ranks");
+    await a.click(".tour-board");
+    check((await a.textContent(".tour-ranking")).includes("1点"),"一筆入魂の票が総合順位に入る");
+    await a.click(".tour-ranking .dismiss");
+    await a.click(".rematch");
+    await a.waitForSelector(".lobby");
+    await a.click(".party-open");
+    await a.click('[data-tab="games"]');
+    await a.click('[data-mode="7"]');
+    await a.waitForSelector(".extras-open:has-text('協力探索')");
+    await a.click(".start");
+    await b.waitForSelector(".prompt:has-text('増えた星')");
+    await b.waitForFunction(()=>document.querySelector(".sheet canvas")?.getContext("2d").getImageData(0,0,1,1).data[3]);
+    await shot(b,"search");
+    await b.locator(".sheet canvas").click({position:{x:3,y:3}});
+    await a.waitForSelector("strong:has-text('♥4')");
+    check(true,"スマホの探索がPC側のライフにも反映される");
+    check(!errors.length,"パーティー画面エラーなし "+errors.join());
+  } finally {await browser.close()}
+}

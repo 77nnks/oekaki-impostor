@@ -64,7 +64,7 @@ export interface GameSettings {
   lastBoost: number;
   rotateTools: number;
   secret: number;
-  mode: number; // 0 通常、1 描き手推理、2 同時加筆、3 大喜利、4 リレー
+  mode: number; // 0 通常、1 描き手推理、2 同時加筆、3 大喜利、4 リレー、5 一筆、6 伝言、7 協力
   world: number;
   difficulty: number;
   memorizeSec: number; // 元の絵を覚える時間
@@ -245,7 +245,7 @@ export type ClientMsg =
   | { t: "like"; round: number; medal?:number }
   | { t: "guess"; round: number; suspect: string }
   | { t: "finishDraw"; round: number; cycle: number }
-  | { t: "skipAnswer"; round: number } // 1人モードだけ
+  | { t: "skipAnswer"; round: number } // オンラインは全員同意で次へ
   | { t: "clear" } // この回の線をまとめて取り消す
   | { t: "undo" } // 最後の線または全消去を取り消す
   | { t: "marks"; round: number; cycle: number; taps: Tap[]; done: boolean } // 編集のたびに本人の指摘一覧を更新

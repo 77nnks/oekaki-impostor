@@ -106,7 +106,8 @@ let forecast: { round:number; cycle:number; hidden:boolean } | undefined;
 function stampBar(ph: Playing): string {
   const full = ph.step==="draw" || ph.step==="memorize" || play.solo;
   const picks=favorites();
-  const buttons = [...picks,...STAMPS.map((_,i)=>i).filter(i=>!picks.includes(i))].map((i,position) => {
+  const visible=full?picks:picks.filter(i=>i!==11).slice(0,6);
+  const buttons = [...visible,...STAMPS.map((_,i)=>i).filter(i=>!visible.includes(i))].map((i,position) => {
     const s=STAMPS[i];
     if (i !== 11 && (position>=6 && !full || i === 10 && level(myAvatar().body)<2)) return "";
     return `<button class="stamp" data-i="${i}"><span aria-hidden="true">${stampIcons[i]}</span>${esc(s)}</button>`;
@@ -134,6 +135,7 @@ let keys: AbortController | null = null;
 /** 対戦が終わったら手元の状態を捨てる(次の対戦に持ち越さない) */
 export function resetPlay() {
   forecast=undefined;
+  recent.clear();
   keys?.abort();
   play.round = -1;
   play.strokes = [];
@@ -472,10 +474,9 @@ function answerSide(room: Room, ph: Playing, myId: string | null): string {
   const next = ph.round + 1 < ph.rounds ? room.players[(ph.round + 1) % room.players.length] : null;
   return `${replayControls()}<div class="cyc-chips${a.cycles.length > 5 ? " many" : ""}">${chips}</div>
     <table class="answer-table"><thead><tr><th>名前</th><th>今回</th><th>合計</th></tr></thead><tbody>${rows}</tbody></table>
-    ${!play.solo && myId !== a.drawerId && !watching(room, myId)
-      ? `<div class="medal-row"><select aria-label="贈る賞" class="medal">${MEDALS.map((m,i)=>`<option value="${i}">${m}賞</option>`).join("")}</select><button class="like" ${ph.liked ? "disabled" : ""}>${ph.liked ? "♥ 投票しました" : "♡ 面白い！"}</button></div>`
+    ${!play.solo && !watching(room,myId)
+      ? `<div class="medal-row">${myId === a.drawerId?"":`<select aria-label="贈る賞" class="medal">${MEDALS.map((m,i)=>`<option value="${i}">${m}賞</option>`).join("")}</select><button class="like" ${ph.liked ? "disabled" : ""}>${ph.liked ? "♥ 投票しました" : "♡ 面白い！"}</button>`}<button class="skip-answer skip-all" title="全員で次へ">次へ</button></div>`
       : `<div class="card next-card">${next ? "次のラウンドに進みます。全員が1回ずつ描いたら試合終了です。" : "これで全員が描きました。まもなく結果発表です。"}</div>`}
-    ${!play.solo && !watching(room,myId)?'<button class="skip-answer skip-all" title="全員で次へ">次へ</button>':""}
     ${play.solo ? `<button class="skip-answer primary">${next ? "次のラウンドへ" : "結果を見る"}</button>` : ""}`;
 }
 
@@ -564,6 +565,8 @@ export function updatePlay(root: HTMLElement, room: Room, secs: number) {
   }
   const like = root.querySelector<HTMLButtonElement>(".like");
   if (like && ph.kind === "playing" && ph.liked) {
+    const medal=root.querySelector<HTMLSelectElement>(".medal");
+    if(medal)medal.disabled=true;
     like.disabled = true;
     like.textContent = "♥ 投票しました";
   }
@@ -612,7 +615,7 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
   }, { signal: keys!.signal });
   onKey(e=>{
     const i=favorites()[Number(e.key)-1];
-    if(i===undefined || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if(!/^[1-8]$/.test(e.key) || i===undefined || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if(Date.now()-play.lastStampAt<STAMP_INTERVAL_MS) return;
     play.lastStampAt=Date.now();
     send({t:"stamp",stamp:i});

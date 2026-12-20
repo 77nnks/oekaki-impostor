@@ -370,6 +370,9 @@ function onMessage(msg: ServerMsg) {
       } else {
         document.querySelector<HTMLDialogElement>(".exit-game[open]")?.close();
       }
+      if(msg.tour?.index!==state.room?.tour?.index || msg.phase.kind==="lobby") {
+        document.querySelector<HTMLDialogElement>(".tour-ranking")?.close();
+      }
       if(msg.tour && msg.tour.index!==state.room?.tour?.index) {
         clearGallery();
         resetPlay();
@@ -466,6 +469,14 @@ const presets = [
 /** 待合室の時間と回数。部屋主だけが変えられ、ほかの人には今の値が見える */
 function settingsHtml(room: Room, isHost: boolean): string {
   const s = room.settings;
+  if(room.tour) {
+    return `<div class="settings tour-plan">
+      <strong>🏆 パーティーツアー ・ ${room.tour.modes.length}種目</strong>
+      <ol>${room.tour.modes.map((m,i)=>`<li><b>${i+1}</b> ${PARTY_MODES[m]}</li>`).join("")}</ol>
+      <small>各種目の結果画面で部屋主が次へ進めます</small>
+      <button class="tour-edit">コースを見る・変更</button>
+      ${isHost?'<button class="tour-cancel">単発に戻す</button>':""}</div>`;
+  }
   // CPUの強さは、CPUがいる部屋(1人モード)だけに出す
   const keys: RuleKey[] = s.mode===7?["memorizeSec","revealSec"]:s.mode>=3 ? ["drawSec"] : (Object.keys(SETTING_LABELS) as RuleKey[]).filter((k) => k !== "cpuLevel" || state.code === "1人");
   const rows = keys
@@ -644,6 +655,8 @@ function chooseExtras(s: GameSettings, host: boolean) {
 function bindRoom() {
   const room = state.room;
   if(room) {
+    ui.querySelector(".tour-edit")?.addEventListener("click",()=>openParty(room,state.playerId,m=>state.conn?.send(m)));
+    ui.querySelector(".tour-cancel")?.addEventListener("click",()=>state.conn?.send({t:"tour",modes:[]}));
     ui.querySelector(".party-ready")?.addEventListener("click",()=>state.conn?.send({t:"ready",value:!room.party?.ready.includes(state.playerId??"")}));
     ui.querySelector(".party-open")?.addEventListener("click",()=>openParty(room,state.playerId,m=>state.conn?.send(m)));
   }
@@ -722,13 +735,12 @@ function render(force = false) {
     const next=modes[index+1];
     const button=ui.querySelector<HTMLButtonElement>(".rematch");
     if(button && next!==undefined)button.textContent="次へ ・ "+PARTY_MODES[next];
-    const title=ui.querySelector(".lobby .stage-heading, .finale .theater h2, .workshop nav strong, .play-head .logo");
+    const title=ui.querySelector(".finale .theater h2, .workshop nav strong, .play-head .logo");
     if(title){
       const tag=document.createElement("small");
       tag.className="tour-tag";
       tag.textContent=`🏆 ${index+1}/${modes.length} ${PARTY_MODES[modes[index]]}`;
-      if(ph?.kind==="lobby") title.append(tag);
-      else if(title.matches(".logo")) title.textContent=tag.textContent;
+      if(title.matches(".logo")) title.textContent=tag.textContent;
       else title.prepend(tag);
     }
     if(ph?.kind==="finale" || (ph?.kind==="playing" && ph.studio?.stage==="results")){
