@@ -124,6 +124,7 @@ export class Game {
   private workshop?: Workshop;
   private mode = 0;
   private boards = new Map<string, RoundState>();
+  private customPrompt="";
   private lobbyReady = new Set<string>();
   private skips = new Set<string>();
   private ready = new Set<string>();
@@ -276,6 +277,13 @@ export class Game {
       return;
     }
     switch (msg.t) {
+      case "prompt":
+        if(this.phase.kind==="lobby" && this.host()?.id===p.id && typeof msg.text==="string" && msg.text.length<=60) {
+          this.customPrompt=msg.text.trim();
+          this.lobbyReady.clear();
+          this.broadcastRoom();
+        }
+        return;
       case "ready":
         if(this.phase.kind==="lobby" && p.connected && typeof msg.value==="boolean" && this.lobbyReady.has(p.id)!==msg.value) {
           if(msg.value) this.lobbyReady.add(p.id);
@@ -417,7 +425,7 @@ export class Game {
         const art=this.pickStage();
         this.matchArt.add(art.id);
         return art.id;
-      },this.io.rng);
+      },this.io.rng,this.customPrompt);
       return this.workshopStep(false);
     }
     if (!this.mode) return this.startRound(0);
@@ -843,7 +851,7 @@ export class Game {
       isHost: p === host,
       score: p.score,
     }));
-    return { t: "room", party:{ready:[...this.lobbyReady],skips:[...this.skips],medals:phase.kind==="finale"?Object.fromEntries(this.medals):{}}, players, watchers: this.watchers.filter((w) => w.connected).map((w) => ({ id: w.id, name: w.name, avatar: w.avatar })), phase, serverTime: this.io.now(), settings: this.settings(), matchSeconds: this.matchSeconds() };
+    return { t: "room", party:{prompt:this.customPrompt,ready:[...this.lobbyReady],skips:[...this.skips],medals:phase.kind==="finale"?Object.fromEntries(this.medals):{}}, players, watchers: this.watchers.filter((w) => w.connected).map((w) => ({ id: w.id, name: w.name, avatar: w.avatar })), phase, serverTime: this.io.now(), settings: this.settings(), matchSeconds: this.matchSeconds() };
   }
 
   private broadcastRoom() {

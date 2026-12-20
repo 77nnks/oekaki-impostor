@@ -393,7 +393,7 @@ function onMessage(msg: ServerMsg) {
       return renderSoft();
     case "stamp": {
       const who = state.room?.players.find((p) => p.id === msg.from) ?? state.room?.watchers.find((w) => w.id === msg.from);
-      showStamp(who ? (who.id === state.playerId ? `${who.name}(あなた)` : who.name) : "", msg.stamp, who?.avatar);
+      showStamp(who ? (who.id === state.playerId ? `${who.name}(あなた)` : who.name) : "", msg.stamp, who?.avatar,msg.from);
       return;
     }
     case "error":

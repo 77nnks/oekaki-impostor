@@ -1,3 +1,4 @@
+import { favorites } from "./party";
 import { flyMaster } from "./master";
 import { level } from "./bond";
 import { myAvatar } from "./wardrobe";
@@ -65,7 +66,8 @@ export function setSoloMode(solo: boolean) {
 const stampIcons = ["!?","★","？","♪","泣","✦","↑","♫","👏","Z","✋","☄"];
 const sparks = ["！","★","？","✧","💧","✦","✧","♪","✦","Z","★","✦"];
 
-export function showStamp(name: string, stamp: number, avatar?: Avatar) {
+const recent=new Map<number,Map<string,number>>();
+export function showStamp(name: string, stamp: number, avatar?: Avatar, sender=name) {
   const text = STAMPS[stamp];
   if (!text || !sound.stamps) return;
   let layer = document.querySelector<HTMLElement>(".stamp-layer");
@@ -84,6 +86,17 @@ export function showStamp(name: string, stamp: number, avatar?: Avatar) {
   el.insertAdjacentHTML("beforeend", `<div class="stamp-sparks" aria-hidden="true"><i>${spark}</i><i>${spark}</i><i>${spark}</i></div>`);
   if (layer.childElementCount >= 3) layer.firstElementChild?.remove();
   layer.append(el);
+  const times=recent.get(stamp)??new Map<string,number>();
+  recent.set(stamp,times);
+  const now=performance.now();
+  for(const [id,time] of times) if(now-time>2200) times.delete(id);
+  times.set(sender,now);
+  if(times.size>=2) {
+    const combo=document.createElement("strong");
+    combo.className="stamp-combo";
+    combo.textContent=`${stamp===10?"ハイタッチ成立！":stamp===8?"拍手喝采！":stamp===7?"みんなでダンス！":"息ぴったり！"} ×${times.size}`;
+    el.append(combo);
+  }
   if (stamp === 11) flyMaster();
   cheer(stamp, text, avatar?.body);
   setTimeout(() => el.remove(), 2600);
@@ -92,8 +105,10 @@ export function showStamp(name: string, stamp: number, avatar?: Avatar) {
 let forecast: { round:number; cycle:number; hidden:boolean } | undefined;
 function stampBar(ph: Playing): string {
   const full = ph.step==="draw" || ph.step==="memorize" || play.solo;
-  const buttons = STAMPS.map((s, i) => {
-    if (i !== 11 && (i >= 6 && !full || i === 10 && level(myAvatar().body)<2)) return "";
+  const picks=favorites();
+  const buttons = [...picks,...STAMPS.map((_,i)=>i).filter(i=>!picks.includes(i))].map((i,position) => {
+    const s=STAMPS[i];
+    if (i !== 11 && (position>=6 && !full || i === 10 && level(myAvatar().body)<2)) return "";
     return `<button class="stamp" data-i="${i}"><span aria-hidden="true">${stampIcons[i]}</span>${esc(s)}</button>`;
   }).join("");
   if (full) return `<details class="reactions"><summary>スタンプ</summary><div class="choices">${buttons}</div></details>`;
@@ -595,6 +610,13 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
     if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLSelectElement) return;
     fn(ev);
   }, { signal: keys!.signal });
+  onKey(e=>{
+    const i=favorites()[Number(e.key)-1];
+    if(i===undefined || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if(Date.now()-play.lastStampAt<STAMP_INTERVAL_MS) return;
+    play.lastStampAt=Date.now();
+    send({t:"stamp",stamp:i});
+  });
   root.querySelectorAll<HTMLButtonElement>(".stamp").forEach((b) =>
     b.addEventListener("click", () => {
       const now = Date.now();

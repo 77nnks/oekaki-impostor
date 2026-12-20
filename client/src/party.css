@@ -14,3 +14,6 @@
 .highlight-film canvas {width:100%;display:block;clip-path:inset(0);border-radius:12px}
 .highlight-film :is(header,p) {position:relative;z-index:1;background:var(--bg);margin:4px 0}
 .highlight-film p {font-weight:bold;border-radius:12px}
+.favorites {display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.stamp-combo {color:#7e3300;background:#ffe257;border-radius:12px;padding:3px 7px;font-weight:bold}
+@media(prefers-reduced-motion:no-preference){.stamp-combo {animation:hop .45s 4}}

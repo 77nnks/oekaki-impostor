@@ -24,9 +24,9 @@ export class Workshop {
   works: Sketch[];
   private prompt:string;
   private secrets:string[]=[];
-  constructor(readonly relay:boolean, readonly ids:string[], pick:()=>string, rng:()=>number) {
+  constructor(readonly relay:boolean, readonly ids:string[], pick:()=>string, rng:()=>number, custom="") {
     const index=(n:number)=>Math.floor(rng()*n);
-    this.prompt=scenes[index(scenes.length)]+events[index(events.length)];
+    this.prompt=custom || scenes[index(scenes.length)]+events[index(events.length)];
     const first=pick();
     const pool=[...tasks];
     this.works=ids.map((_,i)=>{

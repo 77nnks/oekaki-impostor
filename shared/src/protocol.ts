@@ -199,7 +199,7 @@ export type ServerMsg =
   | { t: "welcome"; playerId: string; roomCode: string }
   | {
       t: "room";
-      party?: { ready:string[]; skips:string[]; medals:Record<string,number[]> };
+      party?: { prompt:string; ready:string[]; skips:string[]; medals:Record<string,number[]> };
       players: PlayerInfo[];
       /** 観戦中の人(始まった部屋に入った人。次の試合から参加する) */
       watchers: WatcherInfo[];
@@ -223,6 +223,7 @@ export type ServerMsg =
 
 export const MEDALS = ["爆笑","画伯","擬態","大胆","天才"] as const;
 export type ClientMsg =
+  | { t:"prompt"; text:string }
   | { t:"ready"; value:boolean }
   | { t: "hello"; name: string; playerId?: string; protocol?: number; avatar?: Avatar }
   | { t: "avatar"; avatar: Avatar }

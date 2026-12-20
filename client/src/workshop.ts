@@ -118,7 +118,7 @@ export function workshopHtml(room:Room,id:string|null) {
     ${edit?'<button class="submit-art primary">完成！</button>':paint?(me?"提出済み":"観戦中"):" "}
     ${results && me?.isHost?'<button class="rematch primary">待合室へ</button>':""}
     ${menuButton}<button class="leave-game">退出</button></nav>
-    <div class="prompt">${tasks?tasks.map((t,i)=>escapeText(player(works[i].authors![0]).name)+"："+t).join("　"):prompt}</div>
+    <div class="prompt">${tasks?tasks.map((t,i)=>escapeText(player(works[i].authors![0]).name)+"："+t).join("　"):escapeText(prompt)}</div>
     ${paint?`<div class="paper-area">${works.length?easel:"みんなが制作中です"}${edit?toolbox:""}</div>`:
       `<section class="works count-${works.length}">${gallery}</section>
       <nav>${[0,1,3,5,8].map(i=>`<button data-cheer="${i}">${STAMPS[i]}</button>`).join("")}</nav>`}
