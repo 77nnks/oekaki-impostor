@@ -147,6 +147,16 @@ function chirp(index: number, pitch: number) {
   });
 }
 
+/** スマホでは判定のときに短く震わせる(音を消しているとき・対応していない端末では何もしない) */
+function buzz(pattern: number[]) {
+  if (isMuted()) return;
+  try {
+    navigator.vibrate?.(pattern);
+  } catch {
+    /* 対応していない */
+  }
+}
+
 export const sfx = {
   open() {
     tone(523, 554, 0.15, 0, "sine", 0.08);
@@ -166,12 +176,14 @@ export const sfx = {
   },
   /** 見破った・ばれなかった */
   good() {
+    buzz([30, 50, 30]);
     tone(523, 523, 0.12, 0, "triangle");
     tone(659, 659, 0.12, 0.1, "triangle");
     tone(784, 1046, 0.3, 0.2, "triangle");
   },
   /** はずれ・見破られた */
   bad() {
+    buzz([140]);
     tone(392, 196, 0.45, 0, "sawtooth", 0.07);
   },
   /** 指摘した・ボタンを押した */
