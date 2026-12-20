@@ -20,7 +20,19 @@ export function openParty(room:Room,id:string|null,send:(m:ClientMsg)=>void) {
   const n=Math.max(2,room.players.length);
   const preset={mode:0,memorizeSec:n===2?12:15,drawSec:n===2?25:20,revealSec:n===2?30:25,cycles:n===4?2:3,quick:1};
   const dialog=panel("party-panel","パーティー広場",`
-    <nav><button data-tab="tempo">遊び方</button><button data-tab="park">広場</button><button data-tab="games">新ゲーム</button><button data-tab="faves">スタンプ</button><button data-tab="prompt">お題</button></nav>
+    <nav><button data-tab="tour">ツアー</button><button data-tab="tempo">遊び方</button><button data-tab="park">広場</button><button data-tab="games">新ゲーム</button><button data-tab="faves">スタンプ</button><button data-tab="prompt">お題</button></nav>
+    <section data-page="tour">
+      <div class="courses">
+        <button data-course="5,2">サクッと</button>
+        <button data-course="2,3,5,4,0">わいわい</button>
+        <button data-course="2,3,6,5,4,7,0">じっくり</button>
+        <button data-course="">クリア</button>
+      </div>
+      <div class="route"></div>
+      <select class="add-leg" aria-label="種目追加"><option value="">＋ 種目を追加</option>${PARTY_MODES.map((m,i)=>i===1?"":`<option value="${i}">${m}</option>`).join("")}</select>
+      <button class="set-tour primary">コース設定</button>
+      <p>2〜8種目。対戦は順位点、大喜利・一筆は得票、協力はクリア面数。リレー・伝言は得点なし。通常設定を変えると解除。</p>
+    </section>
     <section data-page="park">
       <div class="park" aria-label="タップで移動"></div>
       <small>タップで移動・ジャンプ</small>
@@ -45,6 +57,22 @@ export function openParty(room:Room,id:string|null,send:(m:ClientMsg)=>void) {
       <button class="recommend primary" ${host?"":"disabled"}>${host?"待合室に適用":"部屋主が設定できます"}</button>
       <p>準備完了は合図です。全員が押す前でも部屋主が開始できます。</p>
     </section>`);
+  let modes=room.tour?.modes.slice()??[];
+  const apply=dialog.querySelector<HTMLButtonElement>(".set-tour")!;
+  const add=dialog.querySelector<HTMLSelectElement>(".add-leg")!;
+  const route=()=>{
+    dialog.querySelector(".route")!.textContent=modes.map(m=>PARTY_MODES[m]).join(" → ") || "単発プレイ";
+    apply.disabled=!host || modes.length===1;
+    apply.textContent=host?(modes.length?"コース設定":"単発に戻す"):"部屋主が設定";
+    add.disabled=!host || modes.length>=8;
+  };
+  route();
+  add.onchange=()=>{if(add.value)modes.push(Number(add.value));add.value="";route()};
+  dialog.querySelectorAll<HTMLButtonElement>("[data-course]").forEach(b=>{
+    b.disabled=!host;
+    b.onclick=()=>{modes=b.dataset.course?b.dataset.course.split(",").map(Number):[];route()};
+  });
+  apply.onclick=()=>{send({t:"tour",modes});dialog.close()};
   updatePark(room);
   dialog.querySelector<HTMLElement>(".park")!.onclick=e=>{
     const rect=dialog.querySelector(".park")!.getBoundingClientRect();

@@ -38,3 +38,8 @@
 }
 @keyframes park-leap {50%{translate:0 -28%;rotate:-12deg}}
 @media(prefers-reduced-motion:reduce){.park div{transition:none}}
+.tour-tag {display:block;color:#9d4118;font-size:12px}
+.tour-board {background:#ffde65;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.party-panel .route {background:#fff;border-radius:12px;margin:8px 0;padding:6px;overflow-wrap:anywhere;color:#166354;font-weight:bold}
+.party-panel nav button {padding:4px 2px;flex:1;white-space:nowrap;font-size:clamp(10px,2.65vw,15px)}
+@media(max-width:500px){.party-panel.panel{padding:8px}.party-panel nav{gap:2px}.party-panel button{font-size:11px}}

@@ -201,6 +201,7 @@ export type ServerMsg =
   | { t: "welcome"; playerId: string; roomCode: string }
   | {
       t: "room";
+      tour?: { modes:number[]; index:number; totals:Record<string,number> };
       party?: { spots:Record<string,number>; prompt:string; ready:string[]; skips:string[]; medals:Record<string,number[]> };
       players: PlayerInfo[];
       /** 観戦中の人(始まった部屋に入った人。次の試合から参加する) */
@@ -226,6 +227,7 @@ export type ServerMsg =
 export const PARTY_MODES=["通常","描き手推理","同時加筆","お絵描き大喜利","リレーお絵描き","一筆入魂","お絵描き伝言","協力探索"] as const;
 export const MEDALS = ["爆笑","画伯","擬態","大胆","天才"] as const;
 export type ClientMsg =
+  | {t:"tour"; modes:number[]}
   | {t:"move"; x:number}
   | {t:"caption"; turn:number; text:string}
   | {t:"hunt"; turn:number; x:number; y:number}

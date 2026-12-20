@@ -370,6 +370,11 @@ function onMessage(msg: ServerMsg) {
       } else {
         document.querySelector<HTMLDialogElement>(".exit-game[open]")?.close();
       }
+      if(msg.tour && msg.tour.index!==state.room?.tour?.index) {
+        clearGallery();
+        resetPlay();
+        document.querySelector<HTMLDialogElement>(".records[open]")?.close();
+      }
       state.room = msg;
       state.clockOffset = msg.serverTime - Date.now();
       if (msg.phase.kind !== "finale") state.finale = null;
@@ -504,8 +509,8 @@ function roomHtml(): string {
   const solo = state.code === "1人";
   if (ph.kind === "lobby") {
     const { mode, world, difficulty } = room.settings;
-    const tooFewStages = [1,2,4].includes(mode) && stagePool(world, difficulty).length < room.players.length;
-    const canStart = me?.isHost && !tooFewStages && room.players.length >= (mode === 1 ? 3 : 2);
+    const tooFewStages = (room.tour?.modes??[mode]).some(m=>[1,2,4].includes(m)) && stagePool(world, difficulty).length < room.players.length;
+    const canStart = me?.isHost && !tooFewStages && room.players.length >= (!room.tour && mode === 1 ? 3 : 2);
     return `<div class="room lobby">
       <section class="paper gathering">
         <h2>${solo ? icon("solo")+"1人で遊ぶ" : `<button class="party-open">🎉 パーティー</button><button class="party-ready" aria-pressed="${room.party?.ready.includes(me?.id??"")}" ${me?"":"disabled"}>${room.party?.ready.includes(me?.id??"")?"準備OK ✓":"準備完了"}</button>`}</h2>
@@ -517,7 +522,7 @@ function roomHtml(): string {
       </section>
       <section class="paper setup">
         ${settingsHtml(room, !!me?.isHost)}
-        ${me?.isHost ? `<button class="start primary big"${canStart ? "" : " disabled"}>${tooFewStages ? "ステージを増やしてください" : mode === 1 && !canStart ? "3人から開始" : "はじめる"}</button>` : `<p class="wait-host">部屋主が始めるのを待っています</p>`}
+        ${me?.isHost ? `<button class="start primary big"${canStart ? "" : " disabled"}>${tooFewStages ? "ステージを増やしてください" : mode === 1 && !canStart ? "3人から開始" : room.tour?`ツアー開始（${room.tour.modes.length}種目）`:"はじめる"}</button>` : `<p class="wait-host">部屋主が始めるのを待っています</p>`}
         <button class="leave back">← タイトルへ</button>
       </section>
     </div>`;
@@ -703,7 +708,7 @@ function render(force = false) {
     return;
   }
   const ph = state.room?.phase;
-  const key = ph?.kind === "playing" ? ph.studio ? `studio-${ph.studio.hunt?.found}-${ph.studio.hunt?.lives}-${ph.studio.stage}-${ph.round}-${ph.ready}-${ph.studio.voted}-${state.room?.players.find(p=>p.isHost)?.id}` : playKey(ph) : `${ph?.kind ?? "none"}`;
+  const key = ph?.kind === "playing" ? ph.studio ? `studio-${state.room?.tour?.index}-${ph.studio.hunt?.found}-${ph.studio.hunt?.lives}-${ph.studio.stage}-${ph.round}-${ph.ready}-${ph.studio.voted}-${state.room?.players.find(p=>p.isHost)?.id}` : playKey(ph) : `${ph?.kind ?? "none"}`;
   if (!force && key === shownKey && ph?.kind === "playing") return renderSoft();
   if (ph?.kind === "playing" && !ph.studio && key !== shownKey) enterStep(ph);
   if (ph?.kind !== "playing") resetPlay();
@@ -711,6 +716,30 @@ function render(force = false) {
   const keepPage = shownKey === key && !!ui.querySelector(".second-page");
   shownKey = key;
   ui.innerHTML = roomHtml();
+  const room=state.room;
+  if(room?.tour){
+    const {modes,index,totals}=room.tour;
+    const next=modes[index+1];
+    const button=ui.querySelector<HTMLButtonElement>(".rematch");
+    if(button && next!==undefined)button.textContent="次へ ・ "+PARTY_MODES[next];
+    const title=ui.querySelector(".lobby .stage-heading, .finale .theater h2, .workshop nav strong, .play-head .logo");
+    if(title){
+      const tag=document.createElement("small");
+      tag.className="tour-tag";
+      tag.textContent=`🏆 ${index+1}/${modes.length} ${PARTY_MODES[modes[index]]}`;
+      if(ph?.kind==="lobby") title.append(tag);
+      else if(title.matches(".logo")) title.textContent=tag.textContent;
+      else title.prepend(tag);
+    }
+    if(ph?.kind==="finale" || (ph?.kind==="playing" && ph.studio?.stage==="results")){
+      const board=document.createElement("button");
+      board.className="tour-board";
+      const ranking=[...room.players].sort((a,b)=>totals[b.id]-totals[a.id]);
+      board.textContent=(next===undefined?"総合結果":"途中順位")+" 🏆 "+ranking.filter(p=>totals[p.id]===totals[ranking[0].id]).map(p=>p.name).join("・");
+      board.onclick=()=>panel("tour-ranking","ツアー総合順位",ranking.map(p=>`<p>${ranking.findIndex(x=>totals[x.id]===totals[p.id])+1}位　${esc(p.name)}　${totals[p.id]}点</p>`).join(""));
+      ui.querySelector(".encore, .workshop nav")?.prepend(board);
+    }
+  }
   if (changed) ui.firstElementChild?.classList.add("arriving");
   const book = ui.querySelector<HTMLElement>(".room.lobby, .room.finale");
   clearBook?.();
