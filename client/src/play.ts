@@ -1,3 +1,4 @@
+import { favorites } from "./party";
 import { flyMaster } from "./master";
 import { level } from "./bond";
 import { myAvatar } from "./wardrobe";
@@ -10,7 +11,7 @@ import { portrait, type Mood } from "./portrait";
 // 段階が変わったときだけ画面を作り直し、それ以外(点数・残り秒・塗った量)は部分だけ書き換える
 // (描いている途中の線や、選んだ色を消さないため)。
 import type { Brush, BrushSize, ClientMsg, JudgeResult, PlayerInfo, RoundAnswer, ServerMsg, Stroke } from "../../shared/src/protocol";
-import { REVIEW_MS, type Tap, cycleBrushes, STAMPS, STAMP_INTERVAL_MS } from "../../shared/src/protocol";
+import { MEDALS, REVIEW_MS, type Tap, cycleBrushes, STAMPS, STAMP_INTERVAL_MS } from "../../shared/src/protocol";
 import { ART_HEIGHT, ART_WIDTH } from "../../shared/src/art";
 import { drawEraserTrail, drawStroke, drawStrokes, loadArt } from "./paint";
 import { bindReplay, replayControls } from "./replay";
@@ -65,7 +66,8 @@ export function setSoloMode(solo: boolean) {
 const stampIcons = ["!?","★","？","♪","泣","✦","↑","♫","👏","Z","✋","☄"];
 const sparks = ["！","★","？","✧","💧","✦","✧","♪","✦","Z","★","✦"];
 
-export function showStamp(name: string, stamp: number, avatar?: Avatar) {
+const recent=new Map<number,Map<string,number>>();
+export function showStamp(name: string, stamp: number, avatar?: Avatar, sender=name) {
   const text = STAMPS[stamp];
   if (!text || !sound.stamps) return;
   let layer = document.querySelector<HTMLElement>(".stamp-layer");
@@ -73,7 +75,7 @@ export function showStamp(name: string, stamp: number, avatar?: Avatar) {
     layer = document.createElement("div");
     layer.className = "stamp-layer";
     layer.setAttribute("role", "status");
-    document.body.append(layer);
+    (document.querySelector(".party-panel[open]")??document.body).append(layer);
   }
   const el = document.createElement("div");
   el.className = "stamp-pop";
@@ -84,15 +86,30 @@ export function showStamp(name: string, stamp: number, avatar?: Avatar) {
   el.insertAdjacentHTML("beforeend", `<div class="stamp-sparks" aria-hidden="true"><i>${spark}</i><i>${spark}</i><i>${spark}</i></div>`);
   if (layer.childElementCount >= 3) layer.firstElementChild?.remove();
   layer.append(el);
+  const times=recent.get(stamp)??new Map<string,number>();
+  recent.set(stamp,times);
+  const now=performance.now();
+  for(const [id,time] of times) if(now-time>2200) times.delete(id);
+  times.set(sender,now);
+  if(times.size>=2) {
+    const combo=document.createElement("strong");
+    combo.className="stamp-combo";
+    combo.textContent=`${stamp===10?"ハイタッチ成立！":stamp===8?"拍手喝采！":stamp===7?"みんなでダンス！":"息ぴったり！"} ×${times.size}`;
+    el.append(combo);
+  }
   if (stamp === 11) flyMaster();
   cheer(stamp, text, avatar?.body);
   setTimeout(() => el.remove(), 2600);
 }
 
+let forecast: { round:number; cycle:number; hidden:boolean } | undefined;
 function stampBar(ph: Playing): string {
   const full = ph.step==="draw" || ph.step==="memorize" || play.solo;
-  const buttons = STAMPS.map((s, i) => {
-    if (i !== 11 && (i >= 6 && !full || i === 10 && level(myAvatar().body)<2)) return "";
+  const picks=favorites();
+  const visible=full?picks:picks.filter(i=>i!==11).slice(0,6);
+  const buttons = [...visible,...STAMPS.map((_,i)=>i).filter(i=>!visible.includes(i))].map((i,position) => {
+    const s=STAMPS[i];
+    if (i !== 11 && (position>=6 && !full || i === 10 && level(myAvatar().body)<2)) return "";
     return `<button class="stamp" data-i="${i}"><span aria-hidden="true">${stampIcons[i]}</span>${esc(s)}</button>`;
   }).join("");
   if (full) return `<details class="reactions"><summary>スタンプ</summary><div class="choices">${buttons}</div></details>`;
@@ -117,6 +134,8 @@ let keys: AbortController | null = null;
 
 /** 対戦が終わったら手元の状態を捨てる(次の対戦に持ち越さない) */
 export function resetPlay() {
+  forecast=undefined;
+  recent.clear();
   keys?.abort();
   play.round = -1;
   play.strokes = [];
@@ -298,7 +317,7 @@ export function playHtml(room: Room, myId: string | null, secs: number): string 
       </div>
       ${amDrawer || ph.step !== "draw" ? zoomButtons : ""}
       ${compact ? stampBar(ph) : ""}
-      ${!amDrawer && ph.step === "draw" ? `<div class="curtain">${avatar?portrait(avatar,"focus"):""}<button class="catch-star" title="星をタップして集めよう">★ 星あつめ 0</button><p>${ph.simultaneous ? "全員が加筆中です" : esc(drawer?.name ?? "") + "さんが描き足しています…"}</p><p class="sub">覚えた絵を思い出しておきましょう</p></div>` : ""}
+      ${!amDrawer && ph.step === "draw" ? `<div class="curtain">${avatar?portrait(avatar,"focus"):""}<button class="catch-star" title="星をタップして集めよう">★ 星あつめ 0</button><p>${ph.simultaneous ? "全員が加筆中です" : esc(drawer?.name ?? "") + "さんが描き足しています…"}</p>${!ph.simultaneous && !play.solo && !watching(room,myId)?'<div class="forecast">今回の予想 <button>逃げ切る</button> <button>見破られる</button></div>':""}</div>` : ""}
       ${timer}
       ${ph.ready ? "" : stepBanner(ph, amDrawer, drawer, room.settings.mode)}
       ${ph.step === "judge" ? judgeOverlay(room, myId, amDrawer) : ""}
@@ -455,8 +474,8 @@ function answerSide(room: Room, ph: Playing, myId: string | null): string {
   const next = ph.round + 1 < ph.rounds ? room.players[(ph.round + 1) % room.players.length] : null;
   return `${replayControls()}<div class="cyc-chips${a.cycles.length > 5 ? " many" : ""}">${chips}</div>
     <table class="answer-table"><thead><tr><th>名前</th><th>今回</th><th>合計</th></tr></thead><tbody>${rows}</tbody></table>
-    ${!play.solo && myId !== a.drawerId && !watching(room, myId)
-      ? `<button class="like" ${ph.liked ? "disabled" : ""}>${ph.liked ? "♥ 投票しました" : "♡ 面白い！"}</button>`
+    ${!play.solo && !watching(room,myId)
+      ? `<div class="medal-row">${myId === a.drawerId?"":`<select aria-label="贈る賞" class="medal">${MEDALS.map((m,i)=>`<option value="${i}">${m}賞</option>`).join("")}</select><button class="like" ${ph.liked ? "disabled" : ""}>${ph.liked ? "♥ 投票しました" : "♡ 面白い！"}</button>`}<button class="skip-answer skip-all" title="全員で次へ">次へ</button></div>`
       : `<div class="card next-card">${next ? "次のラウンドに進みます。全員が1回ずつ描いたら試合終了です。" : "これで全員が描きました。まもなく結果発表です。"}</div>`}
     ${play.solo ? `<button class="skip-answer primary">${next ? "次のラウンドへ" : "結果を見る"}</button>` : ""}`;
 }
@@ -483,6 +502,9 @@ function judgeOverlay(room: Room, myId: string | null, amDrawer: boolean): strin
     title = !mine.length ? "見送り" : hits ? "見破った!" : mine.every(f=>f.alreadyFound) ? "発見済み" : "はずれ…";
     detail = !mine.length ? "今回は指摘しませんでした" : `${hits}か所発見 ・ ${delta >= 0 ? "+" : ""}${delta}点`;
   }
+  const phase=room.phase;
+  if(forecast && phase.kind==="playing" && forecast.round===phase.round && forecast.cycle===phase.cycle)
+    detail+=forecast.hidden===!j.finds.some(f=>f.hit)?" ・ 予想的中！":" ・ 予想はずれ";
   const others = room.players
     .map(p => {
       const list = j.finds.filter(f=>f.playerId===p.id);
@@ -536,8 +558,15 @@ export function updatePlay(root: HTMLElement, room: Room, secs: number) {
     }
   }
   const ph = room.phase;
+  const skip=root.querySelector<HTMLButtonElement>(".skip-all");
+  if(skip) {
+    skip.disabled=room.party?.skips.includes(play.me??"")??false;
+    skip.textContent=`次へ ${room.party?.skips.length??0}/${room.players.filter(p=>p.connected).length}`;
+  }
   const like = root.querySelector<HTMLButtonElement>(".like");
   if (like && ph.kind === "playing" && ph.liked) {
+    const medal=root.querySelector<HTMLSelectElement>(".medal");
+    if(medal)medal.disabled=true;
     like.disabled = true;
     like.textContent = "♥ 投票しました";
   }
@@ -551,11 +580,15 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
   const amDrawer = ph.drawerId === myId;
   const guess = root.querySelector<HTMLSelectElement>(".guess");
   if (guess) guess.onchange = () => send({ t: "guess", round: ph.round, suspect: guess.value });
-  root.querySelector(".like")?.addEventListener("click", () => send({ t: "like", round: ph.round }));
+  root.querySelector(".like")?.addEventListener("click", () => send({ t: "like", round: ph.round, medal:Number(root.querySelector<HTMLSelectElement>(".medal")?.value??0) }));
   const artCanvas = root.querySelector<HTMLCanvasElement>("canvas.art")!;
   const ink = root.querySelector<HTMLCanvasElement>("canvas.ink")!;
   const focus = bindZoom(ink);
   const star = root.querySelector<HTMLButtonElement>(".catch-star");
+  root.querySelectorAll<HTMLButtonElement>(".forecast button").forEach((b,i)=>b.onclick=()=>{
+    forecast={round:ph.round,cycle:ph.cycle,hidden:i===0};
+    b.parentElement!.textContent="予想："+b.textContent+"（判定で発表）";
+  });
   let caught = 0;
   if (star) star.onclick = () => {
     star.textContent = "★ "+(++caught);
@@ -580,6 +613,13 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
     if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLSelectElement) return;
     fn(ev);
   }, { signal: keys!.signal });
+  onKey(e=>{
+    const i=favorites()[Number(e.key)-1];
+    if(!/^[1-8]$/.test(e.key) || i===undefined || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if(Date.now()-play.lastStampAt<STAMP_INTERVAL_MS) return;
+    play.lastStampAt=Date.now();
+    send({t:"stamp",stamp:i});
+  });
   root.querySelectorAll<HTMLButtonElement>(".stamp").forEach((b) =>
     b.addEventListener("click", () => {
       const now = Date.now();

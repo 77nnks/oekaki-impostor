@@ -1,0 +1,65 @@
+.lobby .gathering h2 :is(.party-ready,.party-open) {font-size:clamp(11px,1.4vw,17px);padding:4px 8px;min-height:30px}
+.party-ready[aria-pressed=true],.party-panel button[aria-pressed=true] {background:#146558;color:white}
+.party-panel.panel {width:min(650px,96vw);background:#fff8e3;border:4px solid #71462e;font-size:clamp(12px,2.1vh,17px)}
+.party-panel nav {display:flex;gap:4px;justify-content:center}
+.party-panel :is(button,select,input) {font-size:inherit;padding:5px;min-height:30px;max-width:100%}
+.party-panel section {margin-top:10px}
+.forecast {position:absolute;bottom:1%;z-index:2;line-height:1.3;background:#fff5cc;color:#522e25;border-radius:20px;padding:5px;font-size:clamp(11px,2vh,16px)}
+.forecast button {font-size:inherit;padding:4px}
+.playing .medal-row button {padding:4px;font-size:clamp(10px,1.1vw,14px);white-space:nowrap}
+@media(max-height:460px){.party-panel.panel {padding:6px}.party-panel :is(p,h3,header){margin:4px}}
+.medal-row,.film-actions {display:flex;align-items:center;gap:4px;justify-content:center}
+.medal-row select,.film-actions button {min-width:0;font-size:clamp(11px,1.3vw,16px);padding:4px}
+.highlight-film.panel {width:min(90vw,104dvh);overflow:hidden}
+.highlight-film canvas {width:100%;display:block;clip-path:inset(0);border-radius:12px}
+.highlight-film :is(header,p) {position:relative;z-index:1;background:var(--bg);margin:4px 0}
+.highlight-film p {font-weight:bold;border-radius:12px}
+.favorites {display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.stamp-combo {color:#7e3300;background:#ffe257;border-radius:12px;padding:3px 7px;font-weight:bold}
+@media(prefers-reduced-motion:no-preference){.stamp-combo {animation:hop .45s 4}}
+.party-game small {display:block}
+.party-game {background:#ffdb79;margin:3px}
+.party-game:nth-of-type(2){background:#ffa99b}
+.party-game:nth-of-type(3){background:#9de5d5}
+.workshop.one-stroke .kit :is(.rub,.wipe,.back-line,.forward-line,.sketch-tool){display:none}
+.workshop .prompt {overflow-wrap:anywhere;line-height:1.25}
+.caption {text-align:center}
+.caption input {max-width:65vw}
+.park {height:min(35dvh,245px);background:radial-gradient(circle at 83% 17%,#fff4ab 6%,transparent 6.5%),linear-gradient(#7edbee,#ecfffd 65%,#badd70 66%,#76c682);position:relative;overflow:hidden;cursor:pointer;border-radius:22px;margin:6px}
+.park div {position:absolute;translate:-50% 0;max-width:23%;transition:left .5s ease}
+.park .portrait {width:min(16vw,18vh,100px);display:block;margin:auto}
+.park small {display:block;background:#fffce8;border-radius:14px;padding:1px 4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+@media(prefers-reduced-motion:no-preference){
+.park svg {animation:park-leap .5s ease-out}
+.chip .av-sad {animation:nap .5s alternate 2}
+.chip .av-happy,.player:has(.av-proud) .portrait {animation:hop .42s 3}
+.chip .av-shock {animation:stamp-startle .78s}
+.stand.rank-1 .av-paw {animation:stamp-five 1.2s 3}
+}
+@keyframes park-leap {50%{translate:0 -28%;rotate:-12deg}}
+@media(prefers-reduced-motion:reduce){.park div{transition:none}}
+.tour-tag {display:block;color:#9d4118;font-size:12px}
+.tour-board {background:#ffde65;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.party-panel .route {background:#fff;border-radius:12px;margin:8px 0;padding:6px;overflow-wrap:anywhere;color:#166354;font-weight:bold}
+.party-panel nav button {padding:4px 2px;flex:1;white-space:nowrap;font-size:clamp(10px,2.65vw,15px)}
+@media(max-width:500px){.party-panel.panel{padding:8px}.party-panel nav{gap:2px}.party-panel button{font-size:11px}}
+.tour-plan {display:flex;flex-direction:column;align-items:stretch;gap:8px;text-align:center}
+.tour-plan ol {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:0;padding:0;gap:4px;list-style:none}
+.tour-plan li {padding:6px 2px;text-align:left;font-weight:bold;border-radius:10px;background:#ffe9ac;font-size:clamp(11px,1.2vw,16px)}
+.tour-plan li:nth-child(even){background:#ceefdf}
+.tour-plan li b {display:inline-block;text-align:center;min-width:1.6em;border-radius:50%;background:white}
+.courses {display:grid;grid-template-columns:repeat(3,1fr) auto;gap:6px}
+.courses button:nth-child(1) {background:#a6e9d7}
+.courses button:nth-child(2) {background:#ffda80}
+.courses button:nth-child(3) {background:#ffb7aa}
+.courses button.chosen {outline:3px solid #176552}
+.courses small {display:block}
+.party-panel .route {border:2px dashed #ddb67b;line-height:1.5}
+.party-panel .set-tour {color:white;background:#146558}
+.party-panel .route,.tour-board {overflow-wrap:anywhere}
+@media(max-height:440px){
+  .tour-plan {gap:2px}.tour-plan li{padding:1px;font-size:10px}.tour-plan ol{gap:2px}
+  .tour-plan button{font-size:11px;min-height:24px;padding:2px}
+  .party-panel section{margin-top:5px}.party-panel .route{padding:2px;margin:4px}
+  .courses button{padding:1px}
+}

@@ -8,9 +8,9 @@ import { bond, level } from "./bond";
 import { loadArt } from "./paint";
 import { ART, findArt, stagePool } from "../../shared/src/art";
 import type { ClientMsg, FinaleResult, GameSettings, ServerMsg } from "../../shared/src/protocol";
-import { DEFAULT_SETTINGS, SETTING_CHOICES, WORLDS, DIFFICULTIES } from "../../shared/src/protocol";
+import { PARTY_MODES, MEDALS, DEFAULT_SETTINGS, SETTING_CHOICES, WORLDS, DIFFICULTIES } from "../../shared/src/protocol";
 import { APP_BUILD, IS_APP, Connection, createRoom, forgetLastRoom, getServerUrl, inviteUrl, lastRoom, prepareRejoin, setServerUrl } from "./net";
-import { clearGallery, galleryButton, openGallery, rememberAnswer } from "./gallery";
+import { highlights, clearGallery, galleryButton, openGallery, rememberAnswer } from "./gallery";
 import { setupLayout } from "./layout";
 import { startSolo } from "../../server/src/game/solo";
 import { DEFAULT_RULES, FAST_RULES } from "../../server/src/game/game";
@@ -29,6 +29,7 @@ import "./storybook.css";
 import { bookTabs } from "./pages";
 import "./fit.css";
 import "./stamps.css";
+import { openParty, updatePark } from "./party";
 import { menuButton, setupMenu } from "./settings";
 
 /** 中継サーバーへの接続と、1人モード(手元で動かす)の共通の形 */
@@ -308,6 +309,7 @@ function showConnStatus(st: "connecting" | "open" | "closed" | "lost") {
 }
 
 function leaveRoom(opts: { keepRejoin?: boolean } = {}) {
+  document.querySelector<HTMLDialogElement>(".party-panel")?.close();
   document.querySelector<HTMLDialogElement>(".panel[open]")?.close();
   resetPlay();
   document.querySelectorAll(".stamp-layer, .master-show").forEach(el => el.remove());
@@ -341,12 +343,14 @@ function onMessage(msg: ServerMsg) {
       return;
     case "room":
       if (state.room?.phase.kind !== msg.phase.kind) {
+        document.querySelector<HTMLDialogElement>(".party-panel[open]")?.close();
         document.querySelector<HTMLDialogElement>(".extra-rules[open]")?.close();
         document.querySelector<HTMLDialogElement>(".stage-picker[open]")?.close();
         document.querySelector<HTMLDialogElement>(".preferences[open]")?.close();
         document.querySelectorAll(".stamp-layer, .master-show").forEach(el => el.remove());
       }
       if (msg.phase.kind === "lobby") {
+        updatePark(msg);
         document.querySelector<HTMLDialogElement>(".records[open]")?.close();
         clearGallery();
         if(pendingMode && msg.players.some(p=>p.id===state.playerId && p.isHost)){
@@ -365,6 +369,14 @@ function onMessage(msg: ServerMsg) {
         state.played = msg.players.some((p) => p.id === state.playerId);
       } else {
         document.querySelector<HTMLDialogElement>(".exit-game[open]")?.close();
+      }
+      if(msg.tour?.index!==state.room?.tour?.index || msg.phase.kind==="lobby") {
+        document.querySelector<HTMLDialogElement>(".tour-ranking")?.close();
+      }
+      if(msg.tour && msg.tour.index!==state.room?.tour?.index) {
+        clearGallery();
+        resetPlay();
+        document.querySelector<HTMLDialogElement>(".records[open]")?.close();
       }
       state.room = msg;
       state.clockOffset = msg.serverTime - Date.now();
@@ -391,7 +403,13 @@ function onMessage(msg: ServerMsg) {
       return renderSoft();
     case "stamp": {
       const who = state.room?.players.find((p) => p.id === msg.from) ?? state.room?.watchers.find((w) => w.id === msg.from);
-      showStamp(who ? (who.id === state.playerId ? `${who.name}(あなた)` : who.name) : "", msg.stamp, who?.avatar);
+      const park=document.querySelector<HTMLElement>(".party-panel [data-page=park]:not([hidden]) .park");
+      if(park && who) {
+        const person=Array.from(park.children).find(c=>(c as HTMLElement).dataset.id===who.id);
+        if(person && !document.documentElement.classList.contains("still") && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+          person.querySelector("svg")?.animate([{rotate:"-18deg"},{rotate:"18deg",translate:"0 -28%"}],{duration:230,direction:"alternate",iterations:6});
+      }
+      showStamp(who ? (who.id === state.playerId ? `${who.name}(あなた)` : who.name) : "", msg.stamp, who?.avatar,msg.from);
       return;
     }
     case "error":
@@ -409,7 +427,7 @@ function playersHtml(room: Room): string {
   return `<ul class="players">${room.players
     .map(
       (p) =>
-        `<li class="player${p.id === state.playerId ? " me" : ""}${p.connected ? "" : " off"}">${portrait(p.avatar)}<span>${p.isHost ? icon("crown") : ""}${esc(p.name)}${p.id === state.playerId ? "(あなた)" : ""}<small>${titleOf(p.avatar)}</small></span></li>`,
+        `<li class="player${p.id === state.playerId ? " me" : ""}${p.connected ? "" : " off"}">${portrait(p.avatar)}<span>${room.party?.ready.includes(p.id)?"✅":""}${p.isHost ? icon("crown") : ""}${esc(p.name)}${p.id === state.playerId ? "(あなた)" : ""}<small>${titleOf(p.avatar)}</small></span></li>`,
     )
     .join("")}</ul>${
     room.watchers.length
@@ -451,8 +469,16 @@ const presets = [
 /** 待合室の時間と回数。部屋主だけが変えられ、ほかの人には今の値が見える */
 function settingsHtml(room: Room, isHost: boolean): string {
   const s = room.settings;
+  if(room.tour) {
+    return `<div class="settings tour-plan">
+      <strong>🏆 パーティーツアー ・ ${room.tour.modes.length}種目</strong>
+      <ol>${room.tour.modes.map((m,i)=>`<li><b>${i+1}</b> ${PARTY_MODES[m]}</li>`).join("")}</ol>
+      <small>各種目の結果画面で部屋主が次へ進めます</small>
+      <button class="tour-edit">コースを見る・変更</button>
+      ${isHost?'<button class="tour-cancel">単発に戻す</button>':""}</div>`;
+  }
   // CPUの強さは、CPUがいる部屋(1人モード)だけに出す
-  const keys: RuleKey[] = s.mode>=3 ? ["drawSec"] : (Object.keys(SETTING_LABELS) as RuleKey[]).filter((k) => k !== "cpuLevel" || state.code === "1人");
+  const keys: RuleKey[] = s.mode===7?["memorizeSec","revealSec"]:s.mode>=3 ? ["drawSec"] : (Object.keys(SETTING_LABELS) as RuleKey[]).filter((k) => k !== "cpuLevel" || state.code === "1人");
   const rows = keys
     .map((k) => {
       const [label] = SETTING_LABELS[k];
@@ -469,11 +495,11 @@ function settingsHtml(room: Room, isHost: boolean): string {
   const duration = room.players.length < 2 ? "2人以上で開始できます" :
     `${room.players.length}人で1試合 ・ ${s.quick ? "最長" : "約"}${Math.floor(room.matchSeconds / 60)}分${room.matchSeconds % 60}秒`;
   return `<div class="settings">
-    <h4 class="stage-heading"><button class="extras-open" title="特殊ルール">${s.mode===3?"お絵描き大喜利":s.mode===4?"リレーお絵描き":s.mode === 1 ? "描き手推理" : s.mode === 2 ? "同時加筆" : "特殊ルール"}${s.mode>=3?"":s.lastBoost + s.rotateTools + s.secret || ""}<span class="preset-caption"> ・ ${s.mode>=3?"変更":presets[active]?.label ?? "カスタム"}</span></button>
+    <h4 class="stage-heading"><button class="extras-open" title="特殊ルール">${s.mode>=5?PARTY_MODES[s.mode]:s.mode===3?"お絵描き大喜利":s.mode===4?"リレーお絵描き":s.mode === 1 ? "描き手推理" : s.mode === 2 ? "同時加筆" : "特殊ルール"}${s.mode>=3?"":s.lastBoost + s.rotateTools + s.secret || ""}<span class="preset-caption"> ・ ${s.mode>=3?"変更":presets[active]?.label ?? "カスタム"}</span></button>
       <button class="stage-pick" title="ステージ設定" ${isHost ? "" : "disabled"}>${WORLDS[s.world]}・${DIFFICULTIES[s.difficulty]}${isHost ? " ▾" : ""}</button></h4>
     ${isHost && s.mode<3 ? `<div class="presets">${buttons}</div>` : ""}
     ${rows}
-    ${s.mode===3?'<p>同じ絵とお題に全員で加筆。匿名発表のあと、自分以外の作品に1票！</p>':s.mode===4?'<p>秘密のお題を描いて次の人へ。全員が描き終えたら、合作を再生しよう！</p>':s.mode ? '<p class="sub">全員で1枚ずつ加筆 → 順番に記憶・探索</p>' : s.quick ? '<p class="sub">描き終わったら公開でき、全員の指摘・見送りで判定に進みます。</p>' : ""}
+    ${s.mode>=5?`<p>${["ペンを離したら提出。お題で一筆勝負！","絵と言葉を交互に伝えよう","全員で星を探そう。ライフ5で全3面！"][s.mode-5]}</p>`:s.mode===3?'<p>同じ絵とお題に全員で加筆。匿名発表のあと、自分以外の作品に1票！</p>':s.mode===4?'<p>秘密のお題を描いて次の人へ。全員が描き終えたら、合作を再生しよう！</p>':s.mode ? '<p class="sub">全員で1枚ずつ加筆 → 順番に記憶・探索</p>' : s.quick ? '<p class="sub">描き終わったら公開でき、全員の指摘・見送りで判定に進みます。</p>' : ""}
     <p class="duration">${duration}</p></div>`;
 }
 
@@ -494,11 +520,11 @@ function roomHtml(): string {
   const solo = state.code === "1人";
   if (ph.kind === "lobby") {
     const { mode, world, difficulty } = room.settings;
-    const tooFewStages = mode && mode!==3 && stagePool(world, difficulty).length < room.players.length;
-    const canStart = me?.isHost && !tooFewStages && room.players.length >= (mode === 1 ? 3 : 2);
+    const tooFewStages = (room.tour?.modes??[mode]).some(m=>[1,2,4].includes(m)) && stagePool(world, difficulty).length < room.players.length;
+    const canStart = me?.isHost && !tooFewStages && room.players.length >= (!room.tour && mode === 1 ? 3 : 2);
     return `<div class="room lobby">
       <section class="paper gathering">
-        <h2>${icon(solo ? "solo" : "group")}${solo ? "1人で遊ぶ" : "みんなで遊ぶ"}</h2>
+        <h2>${solo ? icon("solo")+"1人で遊ぶ" : `<button class="party-open">🎉 パーティー</button><button class="party-ready" aria-pressed="${room.party?.ready.includes(me?.id??"")}" ${me?"":"disabled"}>${room.party?.ready.includes(me?.id??"")?"準備OK ✓":"準備完了"}</button>`}</h2>
         ${solo ? `<p class="solo-lobby">CPUと交代で描いて、変化を探そう！</p>` : `<div class="invite-slip"><span>部屋コード</span><b class="big-code">${esc(state.code)}</b><button class="copy-code">コピー</button></div>
         <button class="share-link">招待リンクを送る</button>`}
         ${playersHtml(room)}
@@ -507,7 +533,7 @@ function roomHtml(): string {
       </section>
       <section class="paper setup">
         ${settingsHtml(room, !!me?.isHost)}
-        ${me?.isHost ? `<button class="start primary big"${canStart ? "" : " disabled"}>${tooFewStages ? "ステージを増やしてください" : mode === 1 && !canStart ? "3人から開始" : "はじめる"}</button>` : `<p class="wait-host">部屋主が始めるのを待っています</p>`}
+        ${me?.isHost ? `<button class="start primary big"${canStart ? "" : " disabled"}>${tooFewStages ? "ステージを増やしてください" : mode === 1 && !canStart ? "3人から開始" : room.tour?`ツアー開始（${room.tour.modes.length}種目）`:"はじめる"}</button>` : `<p class="wait-host">部屋主が始めるのを待っています</p>`}
         <button class="leave back">← タイトルへ</button>
       </section>
     </div>`;
@@ -522,7 +548,7 @@ function roomHtml(): string {
     const player = room.players.find((p) => p.id === s.playerId);
     const rank = scores.findIndex((other) => other.score === s.score) + 1;
     return player ? `<div class="stand rank-${rank}">${portrait(player.avatar, rank === 1 ? "happy" : "idle")}
-      <strong>${rank === 1 ? icon("crown") : ""}${rank}位</strong><span>${esc(s.name)}</span><small>${titleOf(player.avatar)}</small></div>` : "";
+      <strong>${rank === 1 ? icon("crown") : ""}${rank}位</strong><span>${esc(s.name)}</span><small>${room.party?.medals[player.id]?.map((n,i)=>n?MEDALS[i]+"賞×"+n:"").filter(Boolean).join(" ")||titleOf(player.avatar)}</small></div>` : "";
   }).join("");
   const rows = scores
     .map(
@@ -547,7 +573,7 @@ function roomHtml(): string {
       ${rewardHtml(state.beforeMatch)}
       ${me ? "" : `<p class="watch-note">観戦ありがとうございました。待合室に戻ると、空きがあれば次の試合に参加できます。</p>`}
       ${studioButton()}
-      ${galleryButton()}
+      <div class="film-actions">${galleryButton()}${scores.length?'<button class="highlights">▶ 名場面</button>':""}</div>
       ${me ? '<button class="open-records">戦績・称号を見る</button>' : ""}
       ${me?.isHost ? `<button class="rematch primary">もう一度遊ぶ<small>待合室へ</small></button>` : ""}
       <button class="leave back">← タイトルへ</button>
@@ -611,7 +637,7 @@ function chooseExtras(s: GameSettings, host: boolean) {
   ] as const;
   const modes = state.code === "1人" ? "" : `<label>遊び方
     <select class="match-mode" ${host ? "" : "disabled"}>
-      ${["通常", "描き手推理（3人〜）", "同時加筆","お絵描き大喜利","リレーお絵描き"].map((name,i) => `<option value="${i}" ${s.mode === i ? "selected" : ""}>${name}</option>`).join("")}
+      ${["通常", "描き手推理（3人〜）", "同時加筆",...PARTY_MODES.slice(3)].map((name,i) => `<option value="${i}" ${s.mode === i ? "selected" : ""}>${name}</option>`).join("")}
     </select></label><small>推理・同時加筆は1回固定。大喜利・リレーでは下の追加ルールはお休みです。</small>`;
   const dialog = panel("extra-rules", "特殊ルール", modes + items.map(([key, title, hint]) =>
     `<label><input type="checkbox" name="${key}" ${s[key] ? "checked" : ""} ${host ? "" : "disabled"}>
@@ -627,6 +653,13 @@ function chooseExtras(s: GameSettings, host: boolean) {
 }
 
 function bindRoom() {
+  const room = state.room;
+  if(room) {
+    ui.querySelector(".tour-edit")?.addEventListener("click",()=>openParty(room,state.playerId,m=>state.conn?.send(m)));
+    ui.querySelector(".tour-cancel")?.addEventListener("click",()=>state.conn?.send({t:"tour",modes:[]}));
+    ui.querySelector(".party-ready")?.addEventListener("click",()=>state.conn?.send({t:"ready",value:!room.party?.ready.includes(state.playerId??"")}));
+    ui.querySelector(".party-open")?.addEventListener("click",()=>openParty(room,state.playerId,m=>state.conn?.send(m)));
+  }
   ui.querySelector(".extras-open")?.addEventListener("click", () => {
     const room = state.room;
     if (room) chooseExtras(room.settings, room.players.some(p => p.id === state.playerId && p.isHost));
@@ -647,6 +680,7 @@ function bindRoom() {
       state.conn?.send({ t: "settings", settings: { [sel.dataset.k as keyof GameSettings]: Number(sel.value) } });
     }),
   );
+  ui.querySelector(".highlights")?.addEventListener("click",()=>room && highlights(room.players));
   ui.querySelector(".open-gallery")?.addEventListener("click", openGallery);
   ui.querySelector(".rematch")?.addEventListener("click", () => state.conn?.send({ t: "rematch" }));
   ui.querySelector(".share-link")?.addEventListener("click", (ev) => {
@@ -687,7 +721,7 @@ function render(force = false) {
     return;
   }
   const ph = state.room?.phase;
-  const key = ph?.kind === "playing" ? ph.studio ? `studio-${ph.studio.stage}-${ph.round}-${ph.ready}-${ph.studio.voted}-${state.room?.players.find(p=>p.isHost)?.id}` : playKey(ph) : `${ph?.kind ?? "none"}`;
+  const key = ph?.kind === "playing" ? ph.studio ? `studio-${state.room?.tour?.index}-${ph.studio.hunt?.found}-${ph.studio.hunt?.lives}-${ph.studio.stage}-${ph.round}-${ph.ready}-${ph.studio.voted}-${state.room?.players.find(p=>p.isHost)?.id}` : playKey(ph) : `${ph?.kind ?? "none"}`;
   if (!force && key === shownKey && ph?.kind === "playing") return renderSoft();
   if (ph?.kind === "playing" && !ph.studio && key !== shownKey) enterStep(ph);
   if (ph?.kind !== "playing") resetPlay();
@@ -695,6 +729,29 @@ function render(force = false) {
   const keepPage = shownKey === key && !!ui.querySelector(".second-page");
   shownKey = key;
   ui.innerHTML = roomHtml();
+  const room=state.room;
+  if(room?.tour){
+    const {modes,index,totals}=room.tour;
+    const next=modes[index+1];
+    const button=ui.querySelector<HTMLButtonElement>(".rematch");
+    if(button && next!==undefined)button.textContent="次へ ・ "+PARTY_MODES[next];
+    const title=ui.querySelector(".finale .theater h2, .workshop nav strong, .play-head .logo");
+    if(title){
+      const tag=document.createElement("small");
+      tag.className="tour-tag";
+      tag.textContent=`🏆 ${index+1}/${modes.length} ${PARTY_MODES[modes[index]]}`;
+      if(title.matches(".logo")) title.textContent=tag.textContent;
+      else title.prepend(tag);
+    }
+    if(ph?.kind==="finale" || (ph?.kind==="playing" && ph.studio?.stage==="results")){
+      const board=document.createElement("button");
+      board.className="tour-board";
+      const ranking=[...room.players].sort((a,b)=>totals[b.id]-totals[a.id]);
+      board.textContent=(next===undefined?"総合結果":"途中順位")+" 🏆 "+ranking.filter(p=>totals[p.id]===totals[ranking[0].id]).map(p=>p.name).join("・");
+      board.onclick=()=>panel("tour-ranking","ツアー総合順位",ranking.map(p=>`<p>${ranking.findIndex(x=>totals[x.id]===totals[p.id])+1}位　${esc(p.name)}　${totals[p.id]}点</p>`).join(""));
+      ui.querySelector(".encore, .workshop nav")?.prepend(board);
+    }
+  }
   if (changed) ui.firstElementChild?.classList.add("arriving");
   const book = ui.querySelector<HTMLElement>(".room.lobby, .room.finale");
   clearBook?.();

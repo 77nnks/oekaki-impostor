@@ -943,3 +943,84 @@ describe("複数指摘の一括判定", () => {
     expect(f.last(b,"judge")).toMatchObject({result:{finds:[{tap:null,delta:0}]}});
   });
 });
+
+describe("身内パーティー",()=>{
+  function group(n:number) {
+    const f=fakeIO(), g=new Game("TEST",f.io,FAST_RULES);
+    const ids=Array.from({length:n},(_,i)=>g.join("仲間"+i) as string);
+    function room(id=ids[0]){ return f.last(id,"room") as Extract<ServerMsg,{t:"room"}>; }
+    function studio(id=ids[0]){
+      const ph=room(id).phase;
+      if(ph.kind!=="playing" || !ph.studio)throw Error("制作中ではない");
+      return ph.studio;
+    }
+    return {g,f,ids,room,studio};
+  }
+  it("準備のリセットと同意スキップ、作者・観戦・重複投票を除く",()=>{
+    const {g,f,ids:[a,b,c],room}=group(3);
+    g.handle(b,{t:"ready",value:true});
+    expect(room().party?.ready).toEqual([b]);
+    g.handle(a,{t:"start"});
+    const w=g.join("観戦") as string;
+    f.advance(ROUND_MS(FAST_RULES)-FAST_RULES.roundEndMs);
+    for(const id of [w,a,b,b])g.handle(id,{t:"like",round:0,medal:2});
+    for(const id of [w,a,b,b])g.handle(id,{t:"skipAnswer",round:0});
+    expect(g.step).toBe("roundEnd");
+    expect(room().party?.skips).toEqual([a,b]);
+    g.handle(c,{t:"skipAnswer",round:0});
+    expect(g.step).toBe("memorize");
+    f.advance(ROUND_MS(FAST_RULES)*2);
+    expect(room().party?.medals[a]).toEqual([0,0,1,0,0]);
+  });
+  it("一筆は一本だけ、伝言は直前の内容だけ。最終結果から同じ部屋に戻る",()=>{
+    const {g,f,ids,studio,room}=group(4);
+    const [a,b]=ids;
+    g.handle(b,{t:"tour",modes:[5,6]});
+    expect(room().tour).toBeUndefined();
+    g.handle(a,{t:"tour",modes:[5,6]});
+    g.handle(a,{t:"start"});
+    const stroke={color:"#223344",points:[20,20,30,40],width:5,erase:false};
+    g.handle(a,{t:"sketch",turn:0,lines:[stroke,stroke],done:true});
+    g.resendState(a);
+    expect(studio().works[0].layers[0]).toEqual([]);
+    for(const id of ids)g.handle(id,{t:"sketch",turn:0,lines:[stroke],done:true});
+    expect(studio().stage).toBe("show");
+    f.advance(28000);
+    for(const id of ids)g.handle(id,{t:"vote",index:(studio(id).own!+1)%4});
+    expect(room().tour?.totals[a]).toBe(1);
+    g.handle(a,{t:"rematch"});
+    expect(room().tour?.index).toBe(1);
+    const watcher=g.join("観戦") as string;
+    expect(studio(watcher).works).toEqual([]);
+    for(const id of ids)g.handle(id,{t:"sketch",turn:0,lines:[stroke],done:true});
+    expect(studio().stage).toBe("guess");
+    for(const id of ids)g.handle(id,{t:"caption",turn:1,text:"伝言"+id});
+    expect(studio(a).prompt).toBe("伝言"+b);
+    expect(studio().works[0].layers).toEqual([[]]);
+    f.advance(40000+20000+28000);
+    expect(studio().stage).toBe("results");
+    g.handle(a,{t:"rematch"});
+    expect(g.phaseKind).toBe("lobby");
+    expect(room().tour).toBeUndefined();
+    expect(room().settings.mode).toBe(0);
+  });
+  it("協力の答えは記憶中に見えず、同じ星の重複は無効。全3面を交互に発見",()=>{
+    const {g,f,ids:[a,b],studio}=group(2);
+    g.handle(a,{t:"settings",settings:{mode:7,memorizeSec:10,revealSec:15}});
+    g.handle(a,{t:"start"});
+    for(let turn=0;turn<3;turn++){
+      expect(studio().works[0].layers[0]).toEqual([]);
+      f.advance(10000);
+      const stars=studio().works[0].layers[0];
+      expect(stars).toHaveLength(3+turn);
+      for(const star of stars){
+        const [x,y]=star.points;
+        for(const id of [a,b])g.handle(id,{t:"hunt",turn,x,y});
+        f.advance(300);
+      }
+      expect(studio(b).hunt).toMatchObject({lives:5,cleared:turn+1});
+      f.advance(7000);
+    }
+    expect(studio().stage).toBe("results");
+  });
+});

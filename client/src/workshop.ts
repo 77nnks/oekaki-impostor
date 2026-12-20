@@ -96,30 +96,37 @@ export function workshopHtml(room:Room,id:string|null) {
   const ph=room.phase;
   if(ph.kind!=="playing" || !ph.studio) return "";
   const {stage,prompt,works,own,voted,tasks}=ph.studio;
+  const {chain,hunt}=ph.studio;
+  const one=room.settings.mode===5;
   const relay=room.settings.mode===4;
+  const telephone=room.settings.mode===6;
+  const guess=stage==="guess";
   const me=room.players.find(p=>p.id===id);
   const paint=stage==="paint";
   const edit=paint && me && !ph.ready;
   const results=stage==="results";
   const top=Math.max(...works.map(w=>w.votes??0));
   const player=(pid:string)=>room.players.find(p=>p.id===pid)!;
-  const label=paint?(relay?`第${ph.round+1}走 / ${ph.rounds}`:"大喜利"):stage==="show"?`作品 ${ph.round+1} / ${ph.rounds}`:results?(relay?"合作の完成！":top?"大喜利 表彰式":"作品発表"):"お気に入りに1票";
+  const label=hunt?`協力探索 ${ph.round+1}/3　♥${hunt.lives}　★${hunt.found}/${hunt.total}　${results?hunt.cleared+"面クリア":""}`:
+    telephone?`伝言 ${results?"おしまい":stage==="show"?"作品 "+(ph.round+1):"第"+(ph.round+1)+"走"}`:
+    one && paint?"一筆入魂 ・ 離すと提出":paint?(relay?`第${ph.round+1}走 / ${ph.rounds}`:"大喜利"):stage==="show"?`作品 ${ph.round+1} / ${ph.rounds}`:results?(relay?"合作の完成！":top?"大喜利 表彰式":"作品発表"):"お気に入りに1票";
   const gallery=works.map((w,i)=>{
     const winner=results && !relay && top && w.votes===top;
     const authors=w.authors?.map(pid=>escapeText(player(pid).name)).join(" → ");
     const avatar=w.authors && player(w.authors[0]).avatar;
     return `<article class="piece ${winner?"gold":""}">${easel}
       <footer>${avatar && !relay?portrait(avatar,winner?"proud":"happy"):""}
-      ${results?`<b>${winner?"★ 大賞 ":""}${authors} ${relay?"":w.votes+"票"}</b><button class="movie">再生</button><button class="png">PNG</button>`:
+      ${hunt || telephone?"":results?`<b>${winner?"★ 大賞 ":""}${authors} ${relay?"":w.votes+"票"}</b><button class="movie">再生</button><button class="png">PNG</button>`:
         stage==="vote"?`<button data-vote="${i}" ${!me || own===i || voted!=null?"disabled":""}>${own===i?"自分の作品":voted===i?"投票済み":me?"作品 "+(i+1)+" に投票":"作品 "+(i+1)}</button>`:""}</footer></article>`;
   }).join("");
   return `<div class="room workshop desk" tabindex="-1"><nav>${portrait(me?.avatar??myAvatar(),results?"happy":"focus")}
     <strong>${label}</strong>${results?"":'<b class="clock"></b>'}
-    ${edit?'<button class="submit-art primary">完成！</button>':paint?(me?"提出済み":"観戦中"):" "}
+    ${one && edit?"":edit?'<button class="submit-art primary">完成！</button>':paint?(me?"提出済み":"観戦中"):" "}
     ${results && me?.isHost?'<button class="rematch primary">待合室へ</button>':""}
     ${menuButton}<button class="leave-game">退出</button></nav>
-    <div class="prompt">${tasks?tasks.map((t,i)=>escapeText(player(works[i].authors![0]).name)+"："+t).join("　"):prompt}</div>
-    ${paint?`<div class="paper-area">${works.length?easel:"みんなが制作中です"}${edit?toolbox:""}</div>`:
+    <div class="prompt">${chain?chain.map(escapeText).join(" → "):tasks?tasks.map((t,i)=>escapeText(player(works[i].authors![0]).name)+"："+t).join("　"):escapeText(prompt)}</div>
+    ${guess && me && !ph.ready?'<form class="caption"><input required maxlength="32" placeholder="何に見えた？"><button>伝える</button></form>':guess && ph.ready?"送信済み":""}
+    ${paint || guess || hunt?`<div class="paper-area">${works.length?easel:"みんなが制作中です"}${edit?toolbox:""}</div>`:
       `<section class="works count-${works.length}">${gallery}</section>
       <nav>${[0,1,3,5,8].map(i=>`<button data-cheer="${i}">${STAMPS[i]}</button>`).join("")}</nav>`}
   </div>`;
@@ -131,12 +138,32 @@ export function bindWorkshop(root:HTMLElement,room:Room,send:(m:ClientMsg)=>void
   const {works,stage}=ph.studio;
   if(stage==="results") sfx.fanfare();
   else sfx.step();
+  const caption=root.querySelector<HTMLFormElement>(".caption");
+  if(caption) caption.onsubmit=e=>{
+    e.preventDefault();
+    const text=caption.querySelector("input")!.value.trim();
+    if(text) send({t:"caption",turn:ph.round,text});
+  };
+  if((ph.studio.hunt || stage==="guess") && works.length) {
+    const api=sketch(root,works[0]);
+    const canvas=root.querySelector("canvas")!;
+    if(stage==="search") void api.ready.then(()=>{
+      canvas.onpointerdown=e=>{
+        if(!e.isPrimary || e.button!==0 || canvas.closest(".moving"))return;
+        const rect=canvas.getBoundingClientRect();
+        send({t:"hunt",turn:ph.round,x:(e.clientX-rect.left)*canvas.width/rect.width,y:(e.clientY-rect.top)*canvas.height/rect.height});
+      };
+    });
+    return;
+  }
   if(stage==="paint" && works.length) {
+    const one=room.settings.mode===5 && !!root.querySelector(".kit");
+    if(one)root.classList.add("one-stroke");
     const submit=root.querySelector<HTMLButtonElement>(".submit-art");
     let lines=works[0].layers.at(-1)!;
-    sketch(root,works[0],submit?next=>{
+    sketch(root,works[0],submit || one?next=>{
       lines=next;
-      send({t:"sketch",turn:ph.round,lines,done:false});
+      send({t:"sketch",turn:ph.round,lines,done:one});
     }:undefined);
     if(submit) submit.onclick=()=>send({t:"sketch",turn:ph.round,lines,done:true});
   }

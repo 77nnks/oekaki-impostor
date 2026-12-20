@@ -14,6 +14,7 @@ export function rememberAnswer(phase: Phase | undefined, answer: RoundAnswer) {
 }
 
 export function clearGallery() {
+  document.querySelector<HTMLDialogElement>(".highlight-film")?.close();
   dialog?.close();
   entries.clear();
 }
@@ -148,4 +149,51 @@ export function openGallery() {
   };
   panel.showModal();
   void update();
+}
+
+// 各ラウンドで一番得点の大きい加筆を選び、元絵と答えを切り替える。
+export function highlights(players:{id:string;name:string}[]) {
+  const scenes=[...entries.values()].filter(e=>e.answer.strokes.length);
+  const film=document.createElement("dialog");
+  film.className="panel highlight-film";
+  film.innerHTML='<header><h2>名場面</h2><button>閉じる</button></header><canvas></canvas><p></p>';
+  document.body.append(film);
+  film.showModal();
+  film.querySelector("button")!.onclick=()=>film.close();
+  const canvas=film.querySelector("canvas")!;
+  canvas.width=ART_WIDTH;
+  canvas.height=ART_HEIGHT;
+  const g=canvas.getContext("2d")!;
+  const label=film.querySelector("p")!;
+  const name=(id:string)=>players.find(p=>p.id===id)?.name??"";
+  let index=0;
+  let timer=0;
+  film.onclose=()=>{clearTimeout(timer);film.remove()};
+  async function scene() {
+    const entry=scenes[index++];
+    if(!entry) {
+      if(!scenes.length) label.textContent="見返せる加筆がありません";
+      else film.close();
+      return;
+    }
+    const a=entry.answer;
+    const image=await loadArt(entry.artId,entry.palette);
+    if(!film.open) return;
+    const best=a.cycles.reduce((x,y)=>x.points>=y.points?x:y);
+    const finders=[...new Set(a.judges.flatMap(j=>j.finds.filter(f=>f.hit).map(f=>f.playerId)))];
+    const caption=!finders.length && best.points?"全員をだました！":finders.length===1 && players.length>2?"唯一の発見者 "+name(finders[0]):"発見した人 "+finders.length+"人";
+    const points=a.strokes.find(s=>s.cycle===a.cycles.indexOf(best))?.stroke.points;
+    g.drawImage(image,0,0,ART_WIDTH,ART_HEIGHT);
+    label.textContent=`${index}/${scenes.length}　${name(a.drawerId)}の加筆前`;
+    timer=window.setTimeout(()=>{
+      drawAnswerLayer(g,a,true);
+      label.textContent=name(a.drawerId)+"　"+caption;
+      if(points && !document.documentElement.classList.contains("still") && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        canvas.style.transformOrigin=`${points[0]*100/ART_WIDTH}% ${points[1]*100/ART_HEIGHT}%`;
+        canvas.animate([{scale:"1"},{scale:"1.55"},{scale:"1.55"},{scale:"1"}],{duration:2700,easing:"ease-in-out"});
+      }
+      timer=window.setTimeout(scene,3000);
+    },1200);
+  }
+  void scene();
 }

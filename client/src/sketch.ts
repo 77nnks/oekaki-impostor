@@ -229,7 +229,7 @@ export function sketch(root: HTMLElement, work: Sketch, change?: (lines: SketchL
     kit.querySelector<HTMLButtonElement>(".wipe")!.onclick=()=>{if(lines.length) commit([]);};
     root.onkeydown=e=>{
       if(e.target===canvas && !e.ctrlKey && !e.metaKey) {
-        if(e.key.toLowerCase()==="e") use(true);
+        if(e.key.toLowerCase()==="e" && !root.classList.contains("one-stroke")) use(true);
         if(e.key.toLowerCase()==="p") { tool.value="pen"; use(false); }
       }
       if ((e.ctrlKey || e.metaKey) && ["z","y"].includes(e.key.toLowerCase())) {
@@ -267,7 +267,7 @@ export function sketch(root: HTMLElement, work: Sketch, change?: (lines: SketchL
       display();
     }
     canvas.onpointerdown=e=>{
-      if(!loaded || active || e.button!==0 || !e.isPrimary) return;
+      if((root.classList.contains("one-stroke") && lines.length) || !loaded || active || e.button!==0 || !e.isPrimary) return;
       playback++;
       display();
       drawingTool=tool.value;
