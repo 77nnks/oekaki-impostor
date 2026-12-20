@@ -92,11 +92,26 @@ export async function run() {
     // 2ラウンド目: 見つける番
     await p.waitForSelector(".playing.finder.step-reveal", { timeout: 30000 });
     // 最初はタッチ操作で指摘し、画面の保存は次の公開で行う。
-    await p.tap("canvas.ink.tappable");
+    const ink = p.locator("canvas.ink.tappable");
+    const box = await ink.boundingBox();
+    const point = x => ink.tap({position:{x:box.width*x, y:box.height*.55}});
+    await point(.25);
+    await point(.5);
+    await point(.75);
+    check((await p.textContent(".tap-count")).includes("3 / 5"),"3か所をタップして即登録");
+    await point(.5);
+    check((await p.textContent(".tap-count")).includes("2 / 5"),"丸を再タップで解除");
+    await p.tap(".tap-undo");
+    check((await p.textContent(".tap-count")).includes("1 / 5"),"最後の指摘だけ戻す");
+    await point(.75);
+    check(await noOverflow(p),"複数指摘の操作が画面に収まる");
     await p.tap(".tap-confirm:enabled");
     await p.waitForSelector(".playing.finder.step-judge .judge-title");
     check(true, "スマホの画面でも指摘できる");
     await p.waitForSelector(".playing.finder.step-reveal");
+    await p.waitForSelector(".step-reveal.review");
+    await p.tap("canvas.ink.tappable");
+    check((await p.textContent(".tap-count")).includes("1 / 5"),"最終確認でも指摘を追加できる");
     await shot(p, "04-reveal");
     await p.waitForSelector(".finale", { timeout: 40000 });
     check(await noOverflow(p), "結果が画面内に収まる");

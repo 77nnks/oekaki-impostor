@@ -508,3 +508,11 @@
   .extra-rules:has(.match-mode) small { font-size:.68rem; }
   .extra-rules .match-mode { padding:1px; }
 }
+
+.tap-tools {display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:clamp(12px,1.4vw,16px)}
+.tap-tools button {font-size:inherit;padding:4px 6px;white-space:nowrap}
+.playing .side :is(.tap-confirm,.tap-pass)[hidden] {display:none}
+.step-reveal.review .stage {outline:4px solid #ff902b;outline-offset:-2px}
+.step-reveal.review .timer-box {background:#a34008;color:white}
+.step-reveal.review .timer-box::before {content:"最終確認";display:block;font-size:12px}
+.step-reveal.review .timer-box span {display:none}

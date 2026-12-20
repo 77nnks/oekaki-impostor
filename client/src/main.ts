@@ -421,7 +421,8 @@ type RuleKey = Exclude<keyof GameSettings, "mode" | "world" | "difficulty" | "la
 const SETTING_LABELS: { [K in RuleKey]: [string, string] } = {
   memorizeSec: ["覚える時間", "秒"],
   drawSec: ["加筆の時間", "秒"],
-  revealSec: ["公開の時間", "秒"],
+  revealSec: ["探索（＋確認5秒）", "秒"],
+  tapLimit: ["指摘の上限", "か所"],
   cycles: ["加筆の回数", "回"],
   quick: ["進行", ""],
   cpuLevel: ["CPUの強さ", ""],
