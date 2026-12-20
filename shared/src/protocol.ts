@@ -13,7 +13,7 @@ import type { Avatar } from "./avatar";
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 22;
+export const PROTOCOL_VERSION = 23;
 export const REVIEW_MS = 5000;
 export type Tap = { x: number; y: number };
 
@@ -191,7 +191,7 @@ export interface FinaleResult {
 }
 
 /** 公開・判定・答え合わせの間に送れる定型スタンプ(自由入力のチャットは無し) */
-export const STAMPS = ["えっ!", "うまい!", "あやしい…", "なるほど", "くやしい!", "おみごと!", "ぴょん！", "ダンス♪", "パチパチ", "すやすや", "ハイタッチ！"] as const;
+export const STAMPS = ["えっ!", "うまい!", "あやしい…", "なるほど", "くやしい!", "おみごと!", "ぴょん！", "ダンス♪", "パチパチ", "すやすや", "ハイタッチ！", "パンパンやな"] as const;
 /** 同じ人が続けてスタンプを送れる間隔 */
 export const STAMP_INTERVAL_MS = 1500;
 

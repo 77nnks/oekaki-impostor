@@ -14,6 +14,15 @@ export async function run() {
       loaded = new URL(route.request().url()).pathname;
       await route.fulfill({path:"art/images/"+loaded.split("/").pop(), headers:{"Access-Control-Allow-Origin":"*"}});
     });
+    await p.addInitScript(() => {
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function (...args) {
+        if (this.src.endsWith("/master/pan.wav")) {
+          this.addEventListener("playing", () => window.masterPlayed = true, {once:true});
+        }
+        return play.apply(this, args);
+      };
+    });
     await p.goto(gameUrl+"?fast=1");
     await p.click(".to-solo");
     await p.selectOption('[data-k="drawSec"]', "15");
@@ -37,6 +46,13 @@ export async function run() {
     await p.emulateMedia({reducedMotion:"reduce"});
     check(!await pop.locator(".stamp-sparks").isVisible() && await pop.isVisible(), "動きを減らす設定では静止表示");
     await p.emulateMedia({reducedMotion:"no-preference"});
+    await p.click(".reactions summary");
+    await p.click(".stamp[data-i='11']");
+    await p.waitForSelector(".master-intro");
+    check(await p.textContent(".master-intro strong")==="パンパンやな" && await p.locator(".master-flight svg").count()===3,"師匠のアップと飛行3ポーズが出る");
+    check(await p.locator(".master-show").evaluate(el => getComputedStyle(el).pointerEvents==="none"), "全画面演出中も入力を遮らない");
+    await p.waitForFunction(() => window.masterPlayed, undefined, {timeout:3000});
+    check(true, "元動画のパンパンやなの音声を再生できる");
     const box = await p.locator(".viewport").boundingBox();
     const ink = p.locator("canvas.ink");
     await p.click(".zoom .plus");

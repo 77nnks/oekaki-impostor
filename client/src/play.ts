@@ -1,3 +1,4 @@
+import { flyMaster } from "./master";
 import { level } from "./bond";
 import { myAvatar } from "./wardrobe";
 import { bindZoom, zoomButtons } from "./zoom";
@@ -61,8 +62,8 @@ export function setSoloMode(solo: boolean) {
 }
 
 // ボタンの記号とアバターの飾りは STAMPS と同じ順番。
-const stampIcons = ["!?","★","？","♪","泣","✦","↑","♫","👏","Z","✋"];
-const sparks = ["！","★","？","✧","💧","✦","✧","♪","✦","Z","★"];
+const stampIcons = ["!?","★","？","♪","泣","✦","↑","♫","👏","Z","✋","☄"];
+const sparks = ["！","★","？","✧","💧","✦","✧","♪","✦","Z","★","✦"];
 
 export function showStamp(name: string, stamp: number, avatar?: Avatar) {
   const text = STAMPS[stamp];
@@ -77,19 +78,24 @@ export function showStamp(name: string, stamp: number, avatar?: Avatar) {
   const el = document.createElement("div");
   el.className = "stamp-pop";
   el.dataset.stamp = String(stamp);
-  const moods: Mood[] = ["shock", "happy", "focus", "proud", "sad", "happy", "happy","proud","happy","sad","happy"];
+  const moods: Mood[] = ["shock", "happy", "focus", "proud", "sad", "happy", "happy","proud","happy","sad","happy","shock"];
   el.innerHTML = `${avatar ? portrait(avatar, moods[stamp]) : ""}<b>${esc(text)}</b><span>${esc(name)}</span>`;
   const spark = sparks[stamp];
   el.insertAdjacentHTML("beforeend", `<div class="stamp-sparks" aria-hidden="true"><i>${spark}</i><i>${spark}</i><i>${spark}</i></div>`);
   if (layer.childElementCount >= 3) layer.firstElementChild?.remove();
   layer.append(el);
+  if (stamp === 11) flyMaster();
   cheer(stamp, text, avatar?.body);
   setTimeout(() => el.remove(), 2600);
 }
 
 function stampBar(ph: Playing): string {
-  const buttons = STAMPS.slice(0, ph.step==="draw" || ph.step==="memorize" || play.solo ? (level(myAvatar().body)>=2 ? 11 : 10) : 6).map((s, i) => `<button class="stamp" data-i="${i}"><span aria-hidden="true">${stampIcons[i]}</span>${esc(s)}</button>`).join("");
-  if (ph.step === "draw" || ph.step === "memorize" || play.solo) return `<details class="reactions"><summary>スタンプ</summary><div class="choices">${buttons}</div></details>`;
+  const full = ph.step==="draw" || ph.step==="memorize" || play.solo;
+  const buttons = STAMPS.map((s, i) => {
+    if (i !== 11 && (i >= 6 && !full || i === 10 && level(myAvatar().body)<2)) return "";
+    return `<button class="stamp" data-i="${i}"><span aria-hidden="true">${stampIcons[i]}</span>${esc(s)}</button>`;
+  }).join("");
+  if (full) return `<details class="reactions"><summary>スタンプ</summary><div class="choices">${buttons}</div></details>`;
   return `<div class="stamp-bar"><span class="cyc-label">スタンプ</span>${buttons}</div>`;
 }
 

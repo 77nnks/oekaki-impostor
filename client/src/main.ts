@@ -310,7 +310,7 @@ function showConnStatus(st: "connecting" | "open" | "closed" | "lost") {
 function leaveRoom(opts: { keepRejoin?: boolean } = {}) {
   document.querySelector<HTMLDialogElement>(".panel[open]")?.close();
   resetPlay();
-  document.querySelector(".stamp-layer")?.remove();
+  document.querySelectorAll(".stamp-layer, .master-show").forEach(el => el.remove());
   state.howto = false;
   state.played = false;
   state.recordNotice = "";
@@ -344,7 +344,7 @@ function onMessage(msg: ServerMsg) {
         document.querySelector<HTMLDialogElement>(".extra-rules[open]")?.close();
         document.querySelector<HTMLDialogElement>(".stage-picker[open]")?.close();
         document.querySelector<HTMLDialogElement>(".preferences[open]")?.close();
-        document.querySelector(".stamp-layer")?.remove();
+        document.querySelectorAll(".stamp-layer, .master-show").forEach(el => el.remove());
       }
       if (msg.phase.kind === "lobby") {
         document.querySelector<HTMLDialogElement>(".records[open]")?.close();

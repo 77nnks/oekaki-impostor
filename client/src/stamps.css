@@ -67,3 +67,65 @@
   .stamp-layer .stamp-pop .portrait { width:54px; left:-46px }
   .stamp-layer .stamp-pop:nth-last-child(n+3) { display:none }
 }
+
+/* 宇宙師匠。吹き出しとは別に、画面全体を使う入力非干渉の演出。 */
+.master-show {
+  position:fixed; inset:0; z-index:49; pointer-events:none; overflow:hidden;
+  display:grid; place-items:center; isolation:isolate;
+}
+.master-show::before {
+  content:""; position:absolute; inset:0;
+  background:repeating-conic-gradient(#9943ff77 0deg 2deg,transparent 3deg 12deg,#27d8ff80 13deg 15deg,transparent 17deg 28deg);
+  mask-image:radial-gradient(transparent 28%,black);
+  animation:master-rays 1.35s both;
+}
+.master-intro {
+  position:relative; width:min(94vw,92dvh); aspect-ratio:1; animation:master-impact 1.32s both;
+}
+.master-intro div {
+  position:absolute; inset:0; border-radius:50%; background:url(/master/intro.webp) 0 0 / 1200% 100%;
+  box-shadow:0 0 0 5px white,0 0 0 10px #32134d,0 0 65px #43eafa;
+  animation:master-speak 1s steps(11,end) forwards;
+}
+.master-intro strong {
+  position:absolute; bottom:7%; left:50%; transform:translateX(-50%) rotate(-6deg);
+  white-space:nowrap; color:#c2ff46; font:1000 min(14vw,15dvh)/1.2 var(--pop);
+  paint-order:stroke fill; -webkit-text-stroke:.105em #102e19;
+  text-shadow:0 .09em #102e19,0 .13em white;
+  animation:master-impact 1.1s .17s both;
+}
+.master-flight { position:absolute; inset:0; animation:master-fly 2.55s 1.12s both }
+.master-flight svg {
+  position:absolute; width:96%; height:96%; inset:2%; overflow:visible;
+  filter:drop-shadow(-5px 2px #26dbff) drop-shadow(6px 4px #ed43bc);
+  animation:master-pose .78s steps(1) infinite;
+}
+.master-flight svg:nth-child(2) { animation-delay:-.52s }
+.master-flight svg:nth-child(3) { animation-delay:-.26s }
+@keyframes master-speak { to { background-position:100% 0 } }
+@keyframes master-impact {
+  0% { scale:.24; opacity:0 }
+  15% { scale:1.04; opacity:1 }
+  26%,87% { scale:1; opacity:1 }
+  100% { scale:1.18; opacity:0 }
+}
+@keyframes master-rays { 0%,100% {opacity:0} 18%,80% {opacity:1} }
+@keyframes master-pose { 0% {opacity:1} 33.33333% {opacity:0} }
+@keyframes master-fly {
+  0% { transform:translate(-65%,55%) scale(.18) }
+  16% { transform:translate(0,0) scale(1.04) rotate(-6deg) }
+  33% { transform:translate(29%,-26%) scale(.41) rotate(12deg) }
+  51% { transform:translate(-30%,20%) scale(.4) rotate(-14deg) }
+  68% { transform:translate(-14%,-17%) scale(.62) rotate(8deg) }
+  82% { transform:translate(8%,0) scale(.94) }
+  100% { transform:translate(80%,-54%) scale(.29) rotate(24deg) }
+}
+.still .master-show { display:none }
+@media(prefers-reduced-motion:reduce) { .master-show { display:none } }
+.mobile .playing .stamp-bar { grid-template-columns:repeat(4,minmax(0,1fr)) }
+.mobile .playing .stamp-bar .stamp:last-child { grid-column:span 2 }
+.mobile .playing .stamp-bar .stamp span { display:none }
+@media (orientation:landscape) {
+  .mobile .playing .stamp-bar { grid-template-columns:repeat(6,1fr) 1.4fr }
+  .mobile .playing .stamp-bar .stamp:last-child { grid-column:auto }
+}
