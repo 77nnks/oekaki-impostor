@@ -5,6 +5,16 @@ import type { Stroke } from "../../shared/src/protocol";
 const s = (points: number[], size: 0 | 1 | 2 = 1): Stroke => ({ color: "#000000", brush: "pen", size, points });
 
 describe("升目に塗る", () => {
+  it("指摘円が升目の辺や角に接すれば当たり、少しでも離れたら外れ", () => {
+    const g = newGrid();
+    g[10*GRID_W+10]=1;
+    const hit=(x:number,y:number)=>hitCycle(g,x*CELL,y*CELL,4,new Set());
+    expect(hit(6,10.5)).toBe(1);
+    expect(hit(5.99,10.5)).toBeNull();
+    expect(hit(7.6,6.8)).toBe(1);
+    expect(hit(7.6,6.79)).toBeNull();
+  });
+
   it("太い線ほど多く塗り、同じ場所を2度塗っても増えない", () => {
     const thin = paintStroke(newGrid(), s([100, 100, 500, 100], 0), 0);
     const thick = paintStroke(newGrid(), s([100, 100, 500, 100], 2), 0);

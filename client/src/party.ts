@@ -123,7 +123,12 @@ export function updatePark(room:Room){
     const actor=members.get(p.id)??document.createElement("div");
     members.delete(p.id);
     actor.dataset.id=p.id;
-    actor.innerHTML=portrait(p.avatar,room.party?.ready.includes(p.id)?"proud":"happy")+"<small></small>";
+    const mood=room.party?.ready.includes(p.id)?"proud":"happy";
+    const look=JSON.stringify([p.avatar,mood]);
+    if(actor.dataset.look!==look){
+      actor.dataset.look=look;
+      actor.innerHTML=portrait(p.avatar,mood)+"<small></small>";
+    }
     actor.querySelector("small")!.textContent=p.name;
     actor.style.left=(room.party?.spots[p.id]??(i+.5)*100/room.players.length)+"%";
     actor.style.bottom=(6+12*(i%2))+"%";

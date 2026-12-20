@@ -7,7 +7,7 @@ import { cleanAvatar, type Avatar } from "../../../shared/src/avatar";
 // 1ラウンド: 覚える → [加筆 → 公開 → 判定] × cycles → 答え合わせ
 // 加筆の場所(升目)と線は、公開まで見つける人に送らない。
 import type { ClientMsg, FinaleResult, JudgeResult, Phase, PlayerInfo, RoundAnswer, RoundInfo, ServerMsg, Stroke } from "../../../shared/src/protocol";
-import { MEDALS, REVIEW_MS, type Tap, cycleBrushes, DEFAULT_SETTINGS, SETTING_CHOICES, STAMPS, STAMP_INTERVAL_MS, type GameSettings } from "../../../shared/src/protocol";
+import { HIT_CELLS, MEDALS, REVIEW_MS, type Tap, cycleBrushes, DEFAULT_SETTINGS, SETTING_CHOICES, STAMPS, STAMP_INTERVAL_MS, type GameSettings } from "../../../shared/src/protocol";
 import { ART_WIDTH, ART_HEIGHT, findArt, pickArt, stagePool } from "../../../shared/src/art";
 import { awardsFor, emptyStats } from "./awards";
 import { cpuFind, cpuStrokes } from "./cpu";
@@ -54,7 +54,7 @@ export const DEFAULT_RULES: Rules = {
   cellsPerPoint: 40,
   findPoints: 30,
   missPenalty: 15,
-  hitRadiusCells: 4,
+  hitRadiusCells: HIT_CELLS,
   maxStrokesPerCycle: 200,
   quick: DEFAULT_SETTINGS.quick,
   cpuLevel: DEFAULT_SETTINGS.cpuLevel,
@@ -206,7 +206,13 @@ export class Game {
       this.lobbyReady.delete(p.id);
       this.players = this.players.filter((x) => x !== p);
       this.promoteWatchers();
-    } else p.connected = false;
+    } else {
+      p.connected = false;
+      if(this.round?.info.step==="roundEnd" && this.phase.kind==="playing" && this.allSkipped()){
+        this.afterAnswer();
+        return;
+      }
+    }
     this.broadcastRoom();
   }
 
@@ -394,7 +400,7 @@ export class Game {
       case "skipAnswer":
         if (r && r.info.step === "roundEnd" && msg.round === r.info.round && p.connected && !this.skips.has(p.id)) {
           this.skips.add(p.id);
-          if(this.players.every(x=>x.cpu || !x.connected || this.skips.has(x.id))) this.afterAnswer();
+          if(this.allSkipped()) this.afterAnswer();
           else this.broadcastRoom();
         }
         return;
@@ -744,6 +750,11 @@ export class Game {
     r.info.nextArtId = next?.id;
     this.setStep("roundEnd", this.rules.roundEndMs, () => this.afterAnswer());
     for (const id of this.audience()) this.io.send(id, { t: "answer", answer: this.lastAnswer });
+  }
+
+  private allSkipped(){
+    const voters=this.players.filter(p=>p.connected && !p.cpu);
+    return voters.length>0 && voters.every(p=>this.skips.has(p.id));
   }
 
   private afterAnswer() {

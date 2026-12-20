@@ -1,5 +1,7 @@
 import type { Sketch, SketchLine, Studio } from "../../../shared/src/protocol";
 import {ART_WIDTH as W, ART_HEIGHT as H,findArt} from "../../../shared/src/art";
+import {background} from "./scoring";
+import {GRID_W,GRID_H} from "./paint";
 import {validLines} from "./studio";
 
 // 伝言の各列には絵と言葉を交互に格納。制作中は直前の情報だけを渡す。
@@ -65,16 +67,32 @@ export class Hunt {
   lives=5;
   cleared=0;
   private art="";
-  private stars:{x:number;y:number;found:boolean}[]=[];
+  private stars:{x:number;y:number;found:boolean;color:string}[]=[];
   private taps=new Map<string,number>();
   constructor(private pick:()=>string,private rng:()=>number){this.prepare()}
   private prepare(){
     this.art=this.pick();
     this.stage="study";
     const cells=Array.from({length:12},(_,i)=>i);
+    const art=findArt(this.art);
+    const rgb=background(art?.colorMap);
+    const light=(r:number,g:number,b:number)=>.299*r+.587*g+.114*b;
     this.stars=Array.from({length:3+this.turn},()=>{
       const n=cells.splice(Math.floor(this.rng()*cells.length),1)[0];
-      return {x:Math.round((n%4+.2+this.rng()*.6)*W/4),y:Math.round((Math.floor(n/4)+.2+this.rng()*.6)*H/3),found:false};
+      const x=Math.round((n%4+.2+this.rng()*.6)*W/4);
+      const y=Math.round((Math.floor(n/4)+.2+this.rng()*.6)*H/3);
+      const k=3*(Math.floor(y*GRID_H/H)*GRID_W+Math.floor(x*GRID_W/W));
+      const base=light(rgb[k],rgb[k+1],rgb[k+2]);
+      // 背景に溶け込む星を避け、後半は明暗差を少し小さくする。
+      const target=100-this.turn*15;
+      let color=base>128?"#38291f":"#fff4ce",best=Infinity;
+      for(const hex of art?.palette??[]){
+        const v=parseInt(hex.slice(1),16);
+        const contrast=Math.abs(light(v>>16,(v>>8)&255,v&255)-base);
+        const error=Math.abs(contrast-target);
+        if(contrast>=50 && error<best){best=error;color=hex}
+      }
+      return {x,y,color,found:false};
     });
   }
   tap(id:string,turn:number,x:number,y:number,now:number){
@@ -98,15 +116,14 @@ export class Hunt {
   view():Studio {
     const stage=this.stage;
     const lines:SketchLine[]=[];
-    const palette=findArt(this.art)?.palette??[];
-    if(stage!=="study") this.stars.forEach(({x,y,found},i)=>{
+    if(stage!=="study") this.stars.forEach(({x,y,found,color})=>{
       const points:number[]=[];
       for(let j=0;j<=10;j++){
         const r=(j%2?11:25)-this.turn*2, a=j*Math.PI/5;
         points.push(x+Math.round(r*Math.sin(a)),y-Math.round(r*Math.cos(a)));
       }
       const reveal=stage!=="search";
-      lines.push({width:6,points,color:found?"#05a468":reveal?"#f14034":palette[i%palette.length]??"#643c30",erase:false});
+      lines.push({width:6,points,color:found?"#05a468":reveal?"#f14034":color,erase:false});
       if(found || reveal){
         const ring=Array.from({length:33},(_,k)=>[x+Math.round(44*Math.cos(k*Math.PI/16)),y+Math.round(44*Math.sin(k*Math.PI/16))]).flat();
         lines.push({points:ring,width:7,color:found?"#05a468":"#f14034",erase:false});

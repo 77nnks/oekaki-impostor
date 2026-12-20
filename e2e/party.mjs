@@ -19,9 +19,12 @@ export async function run(){
     await b.click(".party-open");
     await shot(a,"tour");
     await shot(b,"phone");
-    for(const tab of ["games","tempo","prompt","faves","park"]){
+    for(const [width,height] of [[1280,720],[667,375],[375,667]]){
+      await b.setViewportSize({width,height});
+      for(const tab of ["tour","games","tempo","prompt","faves","park"]){
       await b.click('[data-tab="'+tab+'"]');
-      check(await b.locator(".party-panel").evaluate(el=>el.scrollHeight<=el.clientHeight+1 && el.scrollWidth<=el.clientWidth+1),tab+" がスマホ内に収まる");
+      check(await b.locator(".party-panel").evaluate(el=>el.scrollHeight<=el.clientHeight+1 && el.scrollWidth<=el.clientWidth+1),tab+" が "+width+"×"+height+" 内に収まる");
+      }
     }
     await a.click('[data-tab="park"]');
     await b.click(".park");

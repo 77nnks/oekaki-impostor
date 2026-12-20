@@ -95,11 +95,25 @@ export async function run() {
     const ink = p.locator("canvas.ink.tappable");
     const box = await ink.boundingBox();
     const point = x => ink.tap({position:{x:box.width*x, y:box.height*.55}});
+    const session=await p.context().newCDPSession(p);
+    const touch=(type,...xs)=>session.send("Input.dispatchTouchEvent",{
+      type,touchPoints:xs.map((x,id)=>({id,x:box.x+x*box.width,y:box.y+box.height*.55}))
+    });
+    await touch("touchStart",.4,.6);
+    await touch("touchMove",.3,.7);
+    await touch("touchEnd");
+    check(await p.textContent(".zoom .reset")!=="1×","2本指で拡大");
+    await p.tap(".zoom .reset");
+    check((await p.textContent(".tap-count")).includes("0 / 5"),"ピンチで誤指摘しない");
     await point(.25);
     await point(.5);
     await point(.75);
     check((await p.textContent(".tap-count")).includes("3 / 5"),"3か所をタップして即登録");
-    await point(.5);
+    await touch("touchStart",.5);
+    await touch("touchMove",.62);
+    await touch("touchEnd");
+    check((await p.textContent(".tap-count")).includes("3 / 5"),"指摘を移動しても数は維持");
+    await point(.62);
     check((await p.textContent(".tap-count")).includes("2 / 5"),"丸を再タップで解除");
     await p.tap(".tap-undo");
     check((await p.textContent(".tap-count")).includes("1 / 5"),"最後の指摘だけ戻す");

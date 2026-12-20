@@ -11,7 +11,7 @@ import { portrait, type Mood } from "./portrait";
 // 段階が変わったときだけ画面を作り直し、それ以外(点数・残り秒・塗った量)は部分だけ書き換える
 // (描いている途中の線や、選んだ色を消さないため)。
 import type { Brush, BrushSize, ClientMsg, JudgeResult, PlayerInfo, RoundAnswer, ServerMsg, Stroke } from "../../shared/src/protocol";
-import { MEDALS, REVIEW_MS, type Tap, cycleBrushes, STAMPS, STAMP_INTERVAL_MS } from "../../shared/src/protocol";
+import { HIT_CELLS, GRID_COLUMNS, MEDALS, REVIEW_MS, type Tap, cycleBrushes, STAMPS, STAMP_INTERVAL_MS } from "../../shared/src/protocol";
 import { ART_HEIGHT, ART_WIDTH } from "../../shared/src/art";
 import { drawEraserTrail, drawStroke, drawStrokes, loadArt } from "./paint";
 import { bindReplay, replayControls } from "./replay";
@@ -398,7 +398,7 @@ function side(room: Room, ph: Playing, amDrawer: boolean, drawer: PlayerInfo | u
     const guess = room.settings.mode === 1 ? `<select class="guess" aria-label="描いた人を予想">
       <option disabled ${ph.myGuess ? "" : "selected"}>誰が描いた？（指摘前に選択）</option>
       ${room.players.filter(p => p.id !== myId).map(p => `<option value="${esc(p.id)}" ${ph.myGuess === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : "";
-    return `${guess}${guideCard(STEP_IMAGES.find, "タップで指摘", `○を再タップで解除。時間切れで一括判定。<br>当たり: +${room.settings.lastBoost && ph.cycle + 1 === ph.cycles ? 45 : 30}点 / 発見済み: ±0<br>重複: ±0点<br>はずれ: -15点 / 見送り: ±0${memosFor(ph).length ? "<br>黄色の点線 = 自分のメモ" : ""}`)}
+    return `${guess}${guideCard(STEP_IMAGES.find, "タップで指摘", `○はドラッグで移動、再タップで解除。時間切れで一括判定。<br>当たり: +${room.settings.lastBoost && ph.cycle + 1 === ph.cycles ? 45 : 30}点 / 発見済み: ±0<br>重複: ±0点<br>はずれ: -15点 / 見送り: ±0${memosFor(ph).length ? "<br>黄色の点線 = 自分のメモ" : ""}`)}
       ${
         play.acted
           ? `<p class="acted">${play.taps.length ? play.taps.length+"か所を確定しました" : "今回は見送りました"}。結果を待っています</p>`
@@ -561,7 +561,8 @@ export function updatePlay(root: HTMLElement, room: Room, secs: number) {
   const skip=root.querySelector<HTMLButtonElement>(".skip-all");
   if(skip) {
     skip.disabled=room.party?.skips.includes(play.me??"")??false;
-    skip.textContent=`次へ ${room.party?.skips.length??0}/${room.players.filter(p=>p.connected).length}`;
+    const voters=room.players.filter(p=>p.connected);
+    skip.textContent=`次へ ${voters.filter(p=>room.party?.skips.includes(p.id)).length}/${voters.length}`;
   }
   const like = root.querySelector<HTMLButtonElement>(".like");
   if (like && ph.kind === "playing" && ph.liked) {
@@ -613,11 +614,22 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
     if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLSelectElement) return;
     fn(ev);
   }, { signal: keys!.signal });
+  const stamps=root.querySelectorAll<HTMLButtonElement>(".stamp");
+  let cooldown=0;
+  const updateCooldown=()=>{
+    clearTimeout(cooldown);
+    const remaining=play.lastStampAt+STAMP_INTERVAL_MS-Date.now();
+    stamps.forEach(b=>b.disabled=remaining>0);
+    if(remaining>0) cooldown=window.setTimeout(updateCooldown,remaining);
+  };
+  signal.addEventListener("abort",()=>clearTimeout(cooldown));
+  updateCooldown();
   onKey(e=>{
     const i=favorites()[Number(e.key)-1];
     if(!/^[1-8]$/.test(e.key) || i===undefined || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if(Date.now()-play.lastStampAt<STAMP_INTERVAL_MS) return;
     play.lastStampAt=Date.now();
+    updateCooldown();
     send({t:"stamp",stamp:i});
   });
   root.querySelectorAll<HTMLButtonElement>(".stamp").forEach((b) =>
@@ -627,8 +639,7 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
       play.lastStampAt = now;
       b.closest("details")?.removeAttribute("open");
       send({ t: "stamp", stamp: Number(b.dataset.i) });
-      root.querySelectorAll<HTMLButtonElement>(".stamp").forEach((x) => (x.disabled = true));
-      setTimeout(() => root.querySelectorAll<HTMLButtonElement>(".stamp").forEach((x) => (x.disabled = false)), STAMP_INTERVAL_MS);
+      updateCooldown();
     }),
   );
   // 見つける人は、加筆中は絵を見られない(覚えた絵で勝負する)
@@ -654,7 +665,7 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
       ig.strokeStyle = "#fff";
       ig.lineWidth = 10;
       ig.beginPath();
-      ig.arc(x, y, 34, 0, Math.PI * 2);
+      ig.arc(x, y, HIT_CELLS*ART_WIDTH/GRID_COLUMNS, 0, Math.PI * 2);
       ig.stroke();
       ig.strokeStyle = color;
       ig.lineWidth = 6;
@@ -705,16 +716,16 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
       });
     }
     if (ph.step === "reveal") play.taps.forEach(({x,y},i)=>{
-      mark(x,y,"#ce265b");
+      mark(x,y,"#1765b0");
       ig.save();
       ig.font = "bold 38px sans-serif";
       ig.textAlign = "center";
       ig.textBaseline = "middle";
       ig.lineWidth = 7;
       ig.strokeStyle = "white";
-      ig.fillStyle = "#ae164b";
-      const dx = Math.max(25,Math.min(x,ART_WIDTH-25));
-      const dy = Math.max(24,Math.min(y,ART_HEIGHT-24));
+      ig.fillStyle = "#14548e";
+      const dx = x + (x>ART_WIDTH-70?-43:43);
+      const dy = y + (y<70?34:-34);
       ig.strokeText(String(i+1),dx,dy);
       ig.fillText(String(i+1),dx,dy);
       ig.restore();
@@ -726,7 +737,7 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
         const name = room.players.find((p) => p.id === f.playerId)?.name;
         const n = number ?? (numbers.get(f.playerId) ?? 0) + 1;
         numbers.set(f.playerId,n);
-        mark(f.tap.x, f.tap.y, f.alreadyFound ? "#64748b" : f.hit ? "#2a7f74" : "#c0392b", `${name} ${n}`);
+        mark(f.tap.x, f.tap.y, f.alreadyFound ? "#64748b" : f.hit ? "#2a7f74" : "#c0392b", `${f.playerId===myId?"自分":name} ${n} ${f.alreadyFound?"重複":f.hit?"○":"×"}`);
       }
     }
   };
@@ -753,6 +764,7 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
     ink.classList.add("drawable");
     ink.addEventListener("pointerdown", (ev) => {
       const p = toArt(ev);
+      if (!ev.isPrimary || ev.button !== 0) return;
       if (sample.getAttribute("aria-pressed")==="true") {
         const rgb = ag.getImageData(Math.min(p.x,ART_WIDTH-1),Math.min(p.y,ART_HEIGHT-1),1,1).data;
         const distances = ph.palette.map(hex => [0,1,2].reduce((sum,i) =>
@@ -771,7 +783,7 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
       ig.beginPath();
       ig.arc(x, y, r, 0, Math.PI * 2);
       if (play.brush !== "eraser") {
-        ig.globalAlpha = 0.35;
+        ig.globalAlpha = Number(opacity.value)/100;
         ig.fillStyle = ph.palette[play.color];
         ig.fill();
         ig.globalAlpha = 1;
@@ -784,7 +796,7 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
       ig.stroke();
       ig.restore();
     };
-    ink.addEventListener("pointermove", (ev) => {
+    const extend = (ev: PointerEvent) => {
       const p = toArt(ev);
       if (!cur) {
         ig.clearRect(0, 0, ART_WIDTH, ART_HEIGHT);
@@ -809,12 +821,14 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
       if (cur.brush === "eraser") drawEraserTrail(ig, preview);
       else drawStroke(ig, preview);
       cursor(p.x, p.y);
-    });
+    };
+    ink.addEventListener("pointermove", extend);
     ink.addEventListener("pointerleave", () => {
       if (!cur) ig.clearRect(0, 0, ART_WIDTH, ART_HEIGHT);
     });
-    const end = () => {
-      if (!cur) return;
+    const end = (ev:PointerEvent) => {
+      if (!cur || !ink.hasPointerCapture(ev.pointerId)) return;
+      extend(ev);
       const s = cur;
       if (shape.value==="circle" && s.points.length>2) s.points.splice(0,2);
       redo.length=0;
@@ -827,7 +841,10 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
       send({ t: "stroke", stroke: s });
     };
     ink.addEventListener("pointerup", end);
-    ink.addEventListener("pointercancel", end);
+    ink.addEventListener("lostpointercapture", () => {
+      cur = null;
+      ig.clearRect(0,0,ART_WIDTH,ART_HEIGHT);
+    });
     onKey((ev) => {
       if ((ev.ctrlKey || ev.metaKey) && (ev.key.toLowerCase()==="y" || (ev.shiftKey && ev.key.toLowerCase()==="z"))) {
         ev.preventDefault();
@@ -890,7 +907,11 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
   if (!amDrawer && ph.step === "memorize" && !watching(room, myId)) {
     // 気になる所に印を付ける(もう一度押すと消える)
     ink.classList.add("tappable");
-    ink.addEventListener("pointerdown", (ev) => {
+    ink.addEventListener("pointerdown", ev => {
+      if(ev.isPrimary && ev.button===0) ink.setPointerCapture(ev.pointerId);
+    });
+    ink.addEventListener("pointerup", (ev) => {
+      if(!ink.hasPointerCapture(ev.pointerId)) return;
       const p = toArt(ev);
       const memos = memosFor(ph);
       const near = memos.findIndex((m) => Math.hypot(m.x - p.x, m.y - p.y) < MEMO_HIT);
@@ -924,14 +945,47 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
       rerender();
     }
     refresh();
+    let drag: {id:number; index:number; x:number; y:number; moved:boolean} | undefined;
     ink.addEventListener("pointerdown", ev => {
       if (!ev.isPrimary || ev.button !== 0) return;
       const p = toArt(ev);
-      const index = play.taps.findIndex(t=>Math.hypot(t.x-p.x,t.y-p.y)<=39);
-      if (index>=0) play.taps.splice(index,1);
-      else if (play.taps.length<limit) play.taps.push(p);
-      else { count.textContent="上限です。○で解除"; return; }
+      let index=-1, nearest=39;
+      play.taps.forEach((t,i)=>{
+        const d=Math.hypot(t.x-p.x,t.y-p.y);
+        if(d<=nearest){ index=i; nearest=d; }
+      });
+      if(index<0 && play.taps.length>=limit){count.textContent="上限です。○を移動・解除";return}
+      ink.setPointerCapture(ev.pointerId);
+      drag={id:ev.pointerId,index,x:ev.clientX,y:ev.clientY,moved:false};
+    });
+    const moveMark=(ev:PointerEvent)=>{
+      if(!drag || drag.id!==ev.pointerId)return;
+      if(!drag.moved && Math.hypot(ev.clientX-drag.x,ev.clientY-drag.y)<5)return;
+      drag.moved=true;
+      const point=toArt(ev);
+      drawMarks();
+      const radius=HIT_CELLS*ART_WIDTH/GRID_COLUMNS;
+      ig.save();
+      ig.beginPath();
+      ig.arc(point.x,point.y,radius,0,2*Math.PI);
+      ig.strokeStyle="white";ig.lineWidth=10;ig.stroke();
+      ig.strokeStyle="#1765b0";ig.lineWidth=6;ig.stroke();
+      ig.restore();
+    };
+    ink.addEventListener("pointermove",moveMark);
+    ink.addEventListener("pointerup",ev=>{
+      if(!drag || drag.id!==ev.pointerId || play.acted)return;
+      moveMark(ev);
+      const {index,moved}=drag;
+      drag=undefined;
+      if(index>=play.taps.length){refresh();return}
+      if(index<0) play.taps.push(toArt(ev));
+      else if(moved) play.taps[index]=toArt(ev);
+      else play.taps.splice(index,1);
       submit();
+    });
+    ink.addEventListener("lostpointercapture",ev=>{
+      if(drag?.id===ev.pointerId){drag=undefined;refresh()}
     });
     undo.onclick=()=>{play.taps.pop();submit();};
     confirm.onclick=pass.onclick=()=>{sfx.click();submit(true);};
