@@ -13,7 +13,7 @@ import type { Avatar } from "./avatar";
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 26;
+export const PROTOCOL_VERSION = 27;
 export const REVIEW_MS = 5000;
 export type Tap = { x: number; y: number };
 
@@ -64,7 +64,7 @@ export interface GameSettings {
   lastBoost: number;
   rotateTools: number;
   secret: number;
-  mode: number; // 0 通常、1 描き手推理、2 同時加筆、3 大喜利、4 リレー、5 一筆、6 伝言、7 協力
+  mode: number; // 0 通常、1 描き手推理、2 同時加筆、3 大喜利、4 リレー、5 一筆、6 伝言、7 協力、8 闇鍋、9 モンタージュ、10 追加注文
   world: number;
   difficulty: number;
   memorizeSec: number; // 元の絵を覚える時間
@@ -77,7 +77,7 @@ export interface GameSettings {
 }
 const turnSeconds = Array.from({ length: 60 }, (_, i) => (i + 1) * 5);
 export const SETTING_CHOICES: { readonly [K in keyof GameSettings]: readonly number[] } = {
-  mode: [0, 1, 2, 3, 4, 5, 6, 7],
+  mode: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
   world: WORLDS.map((_, i) => i),
   difficulty: DIFFICULTIES.map((_, i) => i),
   memorizeSec: [10, 12, 15, 20, 30],
@@ -107,6 +107,8 @@ export type Sketch = { art: string; layers: SketchLine[][]; authors?: string[]; 
 export interface Studio {
   stage: "paint" | "show" | "vote" | "results" | "guess" | "search" | "study";
   chain?:string[];
+  segment?:number;
+  orderCount?:number;
   page?:number;
   choices?:string[];
   reviews?:{task:string; guess?:string; medal?:number}[];
@@ -230,7 +232,7 @@ export type ServerMsg =
   | { t: "stamp"; from: string; stamp: number; pin?:ArtworkPin }
   | { t: "error"; message: string; update?: "app" | "server" }; // update: 版が合わない(app=アプリが古い、server=中継サーバーが古い)
 
-export const PARTY_MODES=["通常","描き手推理","同時加筆","お絵描き大喜利","リレーお絵描き","一筆入魂","お絵描き伝言","協力探索"] as const;
+export const PARTY_MODES=["通常","描き手推理","同時加筆","お絵描き大喜利","リレーお絵描き","一筆入魂","お絵描き伝言","協力探索","闇鍋お絵描き","お絵描きモンタージュ","注文の多いお絵描き"] as const;
 export const MEDALS = ["爆笑","画伯","擬態","大胆","天才"] as const;
 export type ClientMsg =
   | {t:"tour"; modes:number[]}

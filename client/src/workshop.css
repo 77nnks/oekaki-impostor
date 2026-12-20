@@ -99,3 +99,15 @@
   .desk [data-chain],.piece footer select {padding:3px;font-size:12px}
   .desk nav:has([data-chain]) {gap:2px}
 }
+
+.workshop .sheet:has(.join-guide) {position:relative}
+.join-guide {position:absolute;inset:0;pointer-events:none;transform:var(--view);transform-origin:0 0}
+.join-guide :is(i,b) {position:absolute;left:40%;width:20%;height:8px;border-inline:5px solid #1174d2;box-sizing:border-box;background:#bfe5ff99;outline:1px solid #fff}
+.join-guide i {top:0;border-top:2px dashed #1174d2}
+.join-guide b {bottom:0;border-bottom:2px dashed #1174d2}
+.workshop .order-ticket {align-self:center;color:#75310c;border:2px dashed #bc601e;background:#fff9dd;border-radius:12px;padding:5px 12px;box-shadow:0 3px #e6ae63}
+.workshop .order-ticket[data-count="4"] {color:#115948;background:#dbfae7;border-color:#228a72;box-shadow:0 3px #9acdba}
+@keyframes joint-open {from{clip-path:inset(0 48% round 20px)}to{clip-path:inset(0 0 round 12px)}}
+@media(prefers-reduced-motion:no-preference){
+  html:not(.still) .joint-reveal .easel {animation:joint-open .7s cubic-bezier(.15,.8,.3,1) both}
+}

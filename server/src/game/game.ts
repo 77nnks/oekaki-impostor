@@ -313,7 +313,7 @@ export class Game {
       case "tour":
         if(this.phase.kind==="lobby" && p===this.host() && !this.players.some(x=>x.cpu) &&
             Array.isArray(msg.modes) && msg.modes.length<=8 && msg.modes.length!==1 &&
-            msg.modes.every(m=>[0,2,3,4,5,6,7].includes(m))) {
+            msg.modes.every(m=>[0,2,3,4,5,6,7,8,9,10].includes(m))) {
           this.course=[...msg.modes];
           this.lobbyReady.clear();
           this.broadcastRoom();
@@ -475,7 +475,7 @@ export class Game {
   private tally() {
     const w=this.workshop;
     const scores=this.players.map(p=>w instanceof Workshop?w.score(w.ids.indexOf(p.id)):p.score);
-    const contest=!w || (w instanceof Workshop && !w.relay);
+    const contest=!w || (w instanceof Workshop && !w.relay && !w.combined);
     const best=Math.max(...scores);
     // 種目終了時のみ集計。再接続や結果の再送、ページ送りでは増やさない。
     for(const [i,p] of this.players.entries()){
@@ -495,7 +495,7 @@ export class Game {
     for(const [i,p] of this.players.entries()){
       let points:number;
       if(w instanceof Hunt) points=w.cleared;
-      else if(w instanceof Telephone || w?.relay) points=w.completed?3:0;
+      else if(w instanceof Telephone || w?.relay || w?.combined) points=w.completed?3:0;
       else if(w?.duo) points=scores[i]*3;
       else {
         // 同点は同順位。誰も票を得なかった作品には加点しない。
@@ -537,7 +537,7 @@ export class Game {
         const art=this.pickStage();
         this.matchArt.add(art.id);
         return art.id;
-      },this.io.rng,this.customPrompt);
+      },this.io.rng,this.customPrompt,this.mode);
       return this.workshopStep(false);
     }
     if (!this.mode) return this.startRound(0);
@@ -563,11 +563,15 @@ export class Game {
     const w=this.workshop!;
     if(advance) w.advance();
     const ms=w.stage==="study"?this.rules.memorizeMs:w.stage==="search"?this.rules.revealMs:w.stage==="guess"?20000:w.stage==="paint"?this.rules.drawMs:w.stage==="show"?7000:w.stage==="vote"?20000:0;
+    const orders=w instanceof Workshop && w.mode===10 && w.stage==="paint";
+    const end=orders && w.orderCount>1 && this.phase.kind==="playing"?this.phase.endsAt:this.io.now()+ms;
     if(w.stage==="results") this.tally();
     this.phase={kind:"playing",round:w.turn,rounds:this.order.length,step:w.stage==="paint"?"draw":"roundEnd",
-      artId:"",palette:[],cycle:0,cycles:1,drawerId:"",acted:[],endsAt:this.io.now()+ms};
+      artId:"",palette:[],cycle:0,cycles:1,drawerId:"",acted:[],endsAt:end};
     this.broadcastRoom();
-    if(ms) this.schedule(ms,()=>this.workshopStep(true));
+    // 発注時も同じ締切を維持し、遅延が累積しないよう絶対時刻で次の通知を予約する。
+    const due=orders?end-ms*(4-w.orderCount)/4:end;
+    if(ms) this.schedule(Math.max(0,due-this.io.now()),()=>this.workshopStep(true));
     else this.cancelTimer?.();
   }
 
@@ -948,6 +952,7 @@ export class Game {
   private matchSeconds() {
     const r = this.rules;
     if(this.mode===7)return 3*(r.memorizeMs+r.revealMs+7000)/1000;
+    if(this.mode===8 || this.mode===9)return this.rules.drawMs/1000+7;
     if(this.mode===6)return 2*(r.drawMs/1000+20)+7*this.players.length;
     if (this.mode>=3) return Math.ceil(((this.mode===4?this.players.length:1)*r.drawMs+7000*this.players.length+(this.mode!==4?20000:0))/1000);
     if (this.mode) return Math.ceil((r.drawMs + this.players.length * (r.memorizeMs + r.revealMs + r.judgeMs + r.roundEndMs)) / 1000);

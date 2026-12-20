@@ -956,6 +956,62 @@ describe("身内パーティー",()=>{
     }
     return {g,f,ids,room,studio};
   }
+  for(const n of [2,3,4])for(const mode of [8,9]){
+    it(`${n}人の合作 ${mode} は発表まで自分の担当だけを表示し全員分を一枚にする`,()=>{
+      const {g,f,ids,studio,room}=group(n);
+      const a=ids[0];
+      g.handle(a,{t:"tour",modes:[mode,10]});
+      g.handle(a,{t:"start"});
+      const watcher=g.join("観客") as string;
+      expect(studio(watcher).works).toEqual([]);
+      expect(new Set(ids.map(id=>studio(id).prompt)).size).toBe(n);
+      const line={points:[768,0,768,1024],width:12,color:"#234567",erase:false};
+      g.handle(a,{t:"sketch",turn:0,lines:[{...line,points:[0,0],fill:true}],done:true});
+      g.resendState(a);
+      expect(studio(a).works[0].layers[0]).toEqual([]);
+      for(const id of ids){
+        g.resendState(id);
+        expect(studio(id).works[0].layers).toEqual([[]]);
+        expect(studio(id).tasks).toBeUndefined();
+        g.handle(id,{t:"sketch",turn:0,lines:[line],done:true});
+      }
+      expect(studio(watcher).stage).toBe("show");
+      expect(studio().works).toHaveLength(1);
+      const work=studio().works[0];
+      expect(new Set(work.authors)).toEqual(new Set(ids));
+      expect(work.layers).toHaveLength(n);
+      for(const [i,lines] of work.layers.entries()){
+        expect(lines[0].points).toEqual(mode===8?line.points:[768,Math.round(i*1024/n),768,Math.round((i+1)*1024/n)]);
+      }
+      f.advance(7000);
+      expect(studio().stage).toBe("results");
+      expect(room().party?.night?.[a].wins).toBe(0);
+      expect(room().tour?.totals[a]).toBe(3);
+      g.handle(a,{t:"rematch"});
+      expect(studio().orderCount).toBe(1);
+    });
+  }
+  it("追加注文は同じ制限時間内に3回。早期確定できず、再接続で注文と線が戻る",()=>{
+    const {g,f,ids,room,studio}=group(3);
+    const a=ids[0];
+    g.handle(a,{t:"settings",settings:{mode:10,drawSec:20}});
+    g.handle(a,{t:"start"});
+    const line={points:[300,400],width:6,color:"#abcdef",erase:false};
+    for(const id of ids)g.handle(id,{t:"sketch",turn:0,lines:[line],done:true});
+    const deadline=()=>{const ph=room().phase;return ph.kind==="playing" && ph.endsAt};
+    const end=deadline();
+    for(let i=1;i<=4;i++){
+      g.resendState(a);
+      expect(studio().orderCount).toBe(i);
+      expect(studio().prompt.split(" → ")).toHaveLength(i);
+      expect(studio().works[0].layers[0]).toEqual([{...line}]);
+      expect(deadline()).toBe(end);
+      f.advance(5000);
+    }
+    expect(studio().stage).toBe("show");
+    f.advance(21000);
+    expect(studio().stage).toBe("vote");
+  });
   it("位置つきスタンプは答え合わせ中の正規座標のみ。戦績は再送で増えない",()=>{
     const {g,f,ids:[a,b],room}=group(2);
     const pin={round:0,piece:0,x:.2,y:.6};

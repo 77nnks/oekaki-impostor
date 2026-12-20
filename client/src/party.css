@@ -86,3 +86,14 @@
   html:not(.still) .step-draw .chip .av-focus {animation:artist-dip .85s ease-in-out infinite}
   html:not(.still) .step-roundEnd .chip .av-proud {animation:hop .43s 3}
 }
+
+.party-games {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.party-games .party-game {margin:0;min-height:58px;line-height:1.35}
+.party-games small {font-weight:500}
+.party-games .party-game:nth-child(4){background:#ffba80}
+.party-games .party-game:nth-child(5){background:#b7dcff}
+.party-games .party-game:nth-child(6){background:#efc5fa}
+@media(max-height:460px){
+  .party-games {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .party-games .party-game {font-size:12px;min-height:44px}
+}

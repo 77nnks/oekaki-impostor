@@ -506,7 +506,7 @@ function settingsHtml(room: Room, isHost: boolean): string {
       <button class="stage-pick" title="ステージ設定" ${isHost ? "" : "disabled"}>${WORLDS[s.world]}・${DIFFICULTIES[s.difficulty]}${isHost ? " ▾" : ""}</button></h4>
     ${isHost && s.mode<3 ? `<div class="presets">${buttons}</div>` : ""}
     ${rows}
-    ${s.mode>=5?`<p>${["一筆で提出！ 2人は秘密の絵を当て合い、3人以上は投票。","絵と言葉を交互に伝えよう","全員で星を探そう。ライフ5で全3面！"][s.mode-5]}</p>`:s.mode===3?'<p>2人は秘密の絵を当て合おう。3人以上は匿名発表のあとに1票！</p>':s.mode===4?'<p>秘密のお題を描いて次の人へ。全員が描き終えたら、合作を再生しよう！</p>':s.mode ? '<p class="sub">全員で1枚ずつ加筆 → 順番に記憶・探索</p>' : s.quick ? '<p class="sub">描き終わったら公開でき、全員の指摘・見送りで判定に進みます。</p>' : ""}
+    ${s.mode>=5?`<p>${["一筆で提出！ 2人は秘密の絵を当て合い、3人以上は投票。","絵と言葉を交互に伝えよう","全員で星を探そう。ライフ5で全3面！","同じ背景に秘密の担当を描こう。最後に全員分を重ねて公開！","体のパーツを分担。上下の目印をつなげて合体！","注文が3回追加されるよ。最後まで描き続けよう！"][s.mode-5]}</p>`:s.mode===3?'<p>2人は秘密の絵を当て合おう。3人以上は匿名発表のあとに1票！</p>':s.mode===4?'<p>秘密のお題を描いて次の人へ。全員が描き終えたら、合作を再生しよう！</p>':s.mode ? '<p class="sub">全員で1枚ずつ加筆 → 順番に記憶・探索</p>' : s.quick ? '<p class="sub">描き終わったら公開でき、全員の指摘・見送りで判定に進みます。</p>' : ""}
     <p class="duration">${duration}</p></div>`;
 }
 
@@ -793,7 +793,7 @@ function render(force = false) {
 /** 画面を作り直した後: 遊び方のボタンをつなぎ、開いていれば重ね直す */
 function afterRender() {
   const phase = state.room?.phase.kind;
-  setScene(phase === "playing" ? state.room?.settings.mode===3?"punchline":state.room?.settings.mode===4?"baton":"clue" : phase === "lobby" ? "cloud" : "palette");
+  setScene(phase === "playing" ? [3,10].includes(state.room?.settings.mode??0)?"punchline":[4,8,9].includes(state.room?.settings.mode??0)?"baton":"clue" : phase === "lobby" ? "cloud" : "palette");
   if (state.screen === "room" && phase !== "playing") {
     ui.querySelector(".room")?.insertAdjacentHTML("beforeend", menuButton);
   }
@@ -819,6 +819,20 @@ function renderSoft() {
   if(ph?.kind==="playing" && ph.studio) {
     const clock=ui.querySelector(".clock");
     if(clock) clock.textContent=secondsLeft(ph.endsAt)+"秒";
+    const count=ph.studio.orderCount;
+    const ticket=ui.querySelector<HTMLElement>(".order-ticket");
+    if(count && ticket && ticket.dataset.count!==String(count)){
+      if(ticket.dataset.count)sfx.step();
+      ticket.dataset.count=String(count);
+      ticket.textContent=`注文 ${count}/4　${ph.studio.prompt}`;
+      const submit=ui.querySelector<HTMLButtonElement>(".submit-art");
+      if(submit){
+        submit.disabled=count<4;
+        submit.textContent=count<4?`あと${4-count}注文`:"完成！";
+      }
+      if(!document.documentElement.classList.contains("still") && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+        ticket.animate([{translate:"0 -6px",scale:".97"},{translate:"0 0",scale:"1"}],{duration:280});
+    }
     return;
   }
   if (state.screen === "room" && state.room && ph?.kind === "playing") updatePlay(ui, state.room, secondsLeft(ph.endsAt));
