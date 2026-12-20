@@ -1,6 +1,9 @@
 # お絵描きインポスター
 
-**友達が目を離したすきに、絵の中に何を描き足せる？**
+[![太陽にひげを描き足すネコと、虫眼鏡で見破った探偵イヌ。クリックでゲームを開く](docs/images/readme-banner.webp)](https://oekaki-impostor.wanco-online.workers.dev)
+
+**「あれ、この太陽、さっきからひげ生えてたっけ？」**
+
 ひとりが絵にいたずらを仕込み、残りのみんなが変化を探す、交代制の間違い探しゲームです。
 
 <p align="center">
@@ -8,8 +11,6 @@
   <a href="https://github.com/77nnks/oekaki-impostor/releases/latest"><strong>Windows版をダウンロード</strong></a>　｜　
   <a href="docs/PLAYER_GUIDE.md">プレイヤーガイド</a>
 </p>
-
-[![お絵描きインポスターのタイトル画面。クリックしてブラウザ版を開く](docs/images/title.png)](https://oekaki-impostor.wanco-online.workers.dev)
 
 <p align="center"><b>オンライン 2〜4人</b>　·　1人でCPU対戦　·　スマホ・PC・Windows 10/11 対応</p>
 
@@ -20,6 +21,13 @@
 3. **全員そろったら**　部屋主が「はじめる」を押せばスタート。スマホとWindows版でも同じ部屋で遊べます。
 
 > 初めてなら「おためし練習」で両方の役を時間無制限で体験できます。1人で腕を磨くなら「1人で遊ぶ」からCPUと対戦しましょう。
+
+<details>
+<summary>「みんなで遊ぶ」の場所をタイトル画面で確認する</summary>
+
+![タイトル画面の右側にある青緑の「みんなで遊ぶ」ボタン](docs/images/title.png)
+
+</details>
 
 ## 通常対戦の遊び方
 
