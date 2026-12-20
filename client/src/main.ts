@@ -29,6 +29,7 @@ import "./storybook.css";
 import { bookTabs } from "./pages";
 import "./fit.css";
 import "./stamps.css";
+import { openParty } from "./party";
 import { menuButton, setupMenu } from "./settings";
 
 /** 中継サーバーへの接続と、1人モード(手元で動かす)の共通の形 */
@@ -341,6 +342,7 @@ function onMessage(msg: ServerMsg) {
       return;
     case "room":
       if (state.room?.phase.kind !== msg.phase.kind) {
+        document.querySelector<HTMLDialogElement>(".party-panel[open]")?.close();
         document.querySelector<HTMLDialogElement>(".extra-rules[open]")?.close();
         document.querySelector<HTMLDialogElement>(".stage-picker[open]")?.close();
         document.querySelector<HTMLDialogElement>(".preferences[open]")?.close();
@@ -409,7 +411,7 @@ function playersHtml(room: Room): string {
   return `<ul class="players">${room.players
     .map(
       (p) =>
-        `<li class="player${p.id === state.playerId ? " me" : ""}${p.connected ? "" : " off"}">${portrait(p.avatar)}<span>${p.isHost ? icon("crown") : ""}${esc(p.name)}${p.id === state.playerId ? "(あなた)" : ""}<small>${titleOf(p.avatar)}</small></span></li>`,
+        `<li class="player${p.id === state.playerId ? " me" : ""}${p.connected ? "" : " off"}">${portrait(p.avatar)}<span>${room.party?.ready.includes(p.id)?"✅":""}${p.isHost ? icon("crown") : ""}${esc(p.name)}${p.id === state.playerId ? "(あなた)" : ""}<small>${titleOf(p.avatar)}</small></span></li>`,
     )
     .join("")}</ul>${
     room.watchers.length
@@ -498,7 +500,7 @@ function roomHtml(): string {
     const canStart = me?.isHost && !tooFewStages && room.players.length >= (mode === 1 ? 3 : 2);
     return `<div class="room lobby">
       <section class="paper gathering">
-        <h2>${icon(solo ? "solo" : "group")}${solo ? "1人で遊ぶ" : "みんなで遊ぶ"}</h2>
+        <h2>${solo ? icon("solo")+"1人で遊ぶ" : `<button class="party-open">🎉 パーティー</button><button class="party-ready" aria-pressed="${room.party?.ready.includes(me?.id??"")}" ${me?"":"disabled"}>${room.party?.ready.includes(me?.id??"")?"準備OK ✓":"準備完了"}</button>`}</h2>
         ${solo ? `<p class="solo-lobby">CPUと交代で描いて、変化を探そう！</p>` : `<div class="invite-slip"><span>部屋コード</span><b class="big-code">${esc(state.code)}</b><button class="copy-code">コピー</button></div>
         <button class="share-link">招待リンクを送る</button>`}
         ${playersHtml(room)}
@@ -627,6 +629,11 @@ function chooseExtras(s: GameSettings, host: boolean) {
 }
 
 function bindRoom() {
+  const room = state.room;
+  if(room) {
+    ui.querySelector(".party-ready")?.addEventListener("click",()=>state.conn?.send({t:"ready",value:!room.party?.ready.includes(state.playerId??"")}));
+    ui.querySelector(".party-open")?.addEventListener("click",()=>openParty(room,state.playerId,m=>state.conn?.send(m)));
+  }
   ui.querySelector(".extras-open")?.addEventListener("click", () => {
     const room = state.room;
     if (room) chooseExtras(room.settings, room.players.some(p => p.id === state.playerId && p.isHost));

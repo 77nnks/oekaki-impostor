@@ -13,7 +13,7 @@ import type { Avatar } from "./avatar";
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 23;
+export const PROTOCOL_VERSION = 24;
 export const REVIEW_MS = 5000;
 export type Tap = { x: number; y: number };
 
@@ -80,7 +80,7 @@ export const SETTING_CHOICES: { readonly [K in keyof GameSettings]: readonly num
   mode: [0, 1, 2, 3, 4],
   world: WORLDS.map((_, i) => i),
   difficulty: DIFFICULTIES.map((_, i) => i),
-  memorizeSec: [10, 15, 20, 30],
+  memorizeSec: [10, 12, 15, 20, 30],
   drawSec: turnSeconds,
   tapLimit: Array.from({ length: 10 }, (_, i) => i + 1),
   revealSec: turnSeconds,
@@ -199,6 +199,7 @@ export type ServerMsg =
   | { t: "welcome"; playerId: string; roomCode: string }
   | {
       t: "room";
+      party?: { ready:string[]; skips:string[] };
       players: PlayerInfo[];
       /** 観戦中の人(始まった部屋に入った人。次の試合から参加する) */
       watchers: WatcherInfo[];
@@ -221,6 +222,7 @@ export type ServerMsg =
   | { t: "error"; message: string; update?: "app" | "server" }; // update: 版が合わない(app=アプリが古い、server=中継サーバーが古い)
 
 export type ClientMsg =
+  | { t:"ready"; value:boolean }
   | { t: "hello"; name: string; playerId?: string; protocol?: number; avatar?: Avatar }
   | { t: "avatar"; avatar: Avatar }
   | { t: "start" } // 部屋主が始める(待合室のみ)

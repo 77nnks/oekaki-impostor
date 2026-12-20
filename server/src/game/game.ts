@@ -124,6 +124,8 @@ export class Game {
   private workshop?: Workshop;
   private mode = 0;
   private boards = new Map<string, RoundState>();
+  private lobbyReady = new Set<string>();
+  private skips = new Set<string>();
   private ready = new Set<string>();
   private guesses = new Map<string, string>();
   private deductions = new Map<string, number>();
@@ -190,6 +192,7 @@ export class Game {
     const p = this.players.find((x) => x.id === playerId);
     if (!p) return;
     if (this.phase.kind === "lobby") {
+      this.lobbyReady.delete(p.id);
       this.players = this.players.filter((x) => x !== p);
       this.promoteWatchers();
     } else p.connected = false;
@@ -272,6 +275,13 @@ export class Game {
       return;
     }
     switch (msg.t) {
+      case "ready":
+        if(this.phase.kind==="lobby" && p.connected && typeof msg.value==="boolean" && this.lobbyReady.has(p.id)!==msg.value) {
+          if(msg.value) this.lobbyReady.add(p.id);
+          else this.lobbyReady.delete(p.id);
+          this.broadcastRoom();
+        }
+        return;
       case "start":
         if (this.phase.kind === "lobby" && this.host()?.id === p.id && this.players.length >= (this.mode === 1 ? 3 : this.minPlayers)) this.start();
         return;
@@ -289,6 +299,7 @@ export class Game {
           if (!stagePool(s.world, s.difficulty).length && (s.world || s.difficulty)) return;
           if (s.mode && this.players.some(x => x.cpu)) return;
           this.extras = { lastBoost: s.lastBoost, rotateTools: s.rotateTools, secret: s.secret };
+          this.lobbyReady.clear();
           this.mode = s.mode;
           this.world = s.world;
           this.difficulty = s.difficulty;
@@ -328,8 +339,10 @@ export class Game {
         }
         return;
       case "skipAnswer":
-        if (r && r.info.step === "roundEnd" && msg.round === r.info.round && this.players.some((x) => x.cpu)) {
-          this.afterAnswer();
+        if (r && r.info.step === "roundEnd" && msg.round === r.info.round && p.connected && !this.skips.has(p.id)) {
+          this.skips.add(p.id);
+          if(this.players.every(x=>x.cpu || !x.connected || this.skips.has(x.id))) this.afterAnswer();
+          else this.broadcastRoom();
         }
         return;
       case "clear":
@@ -381,6 +394,7 @@ export class Game {
   }
 
   private start() {
+    this.lobbyReady.clear();
     if (this.mode && this.mode!==3 && stagePool(this.world, this.difficulty).length < this.players.length) return;
     this.finale = null;
     this.lastJudge = null;
@@ -627,6 +641,7 @@ export class Game {
 
   /** 答え合わせ: 加筆をすべて、何回目かと一緒に見せる(もう隠す必要がない) */
   private roundEnd() {
+    this.skips.clear();
     const r = this.round!;
     const drawer = this.players.find((p) => p.id === r.info.drawerId)!;
     drawer.cells = countByCycle(r.grid, r.info.cycles).reduce((sum, n) => sum + n, 0);
@@ -821,7 +836,7 @@ export class Game {
       isHost: p === host,
       score: p.score,
     }));
-    return { t: "room", players, watchers: this.watchers.filter((w) => w.connected).map((w) => ({ id: w.id, name: w.name, avatar: w.avatar })), phase, serverTime: this.io.now(), settings: this.settings(), matchSeconds: this.matchSeconds() };
+    return { t: "room", party:{ready:[...this.lobbyReady],skips:[...this.skips]}, players, watchers: this.watchers.filter((w) => w.connected).map((w) => ({ id: w.id, name: w.name, avatar: w.avatar })), phase, serverTime: this.io.now(), settings: this.settings(), matchSeconds: this.matchSeconds() };
   }
 
   private broadcastRoom() {

@@ -89,6 +89,7 @@ export function showStamp(name: string, stamp: number, avatar?: Avatar) {
   setTimeout(() => el.remove(), 2600);
 }
 
+let forecast: { round:number; cycle:number; hidden:boolean } | undefined;
 function stampBar(ph: Playing): string {
   const full = ph.step==="draw" || ph.step==="memorize" || play.solo;
   const buttons = STAMPS.map((s, i) => {
@@ -117,6 +118,7 @@ let keys: AbortController | null = null;
 
 /** 対戦が終わったら手元の状態を捨てる(次の対戦に持ち越さない) */
 export function resetPlay() {
+  forecast=undefined;
   keys?.abort();
   play.round = -1;
   play.strokes = [];
@@ -298,7 +300,7 @@ export function playHtml(room: Room, myId: string | null, secs: number): string 
       </div>
       ${amDrawer || ph.step !== "draw" ? zoomButtons : ""}
       ${compact ? stampBar(ph) : ""}
-      ${!amDrawer && ph.step === "draw" ? `<div class="curtain">${avatar?portrait(avatar,"focus"):""}<button class="catch-star" title="星をタップして集めよう">★ 星あつめ 0</button><p>${ph.simultaneous ? "全員が加筆中です" : esc(drawer?.name ?? "") + "さんが描き足しています…"}</p><p class="sub">覚えた絵を思い出しておきましょう</p></div>` : ""}
+      ${!amDrawer && ph.step === "draw" ? `<div class="curtain">${avatar?portrait(avatar,"focus"):""}<button class="catch-star" title="星をタップして集めよう">★ 星あつめ 0</button><p>${ph.simultaneous ? "全員が加筆中です" : esc(drawer?.name ?? "") + "さんが描き足しています…"}</p>${!ph.simultaneous && !play.solo && !watching(room,myId)?'<div class="forecast">今回の予想 <button>逃げ切る</button> <button>見破られる</button></div>':""}</div>` : ""}
       ${timer}
       ${ph.ready ? "" : stepBanner(ph, amDrawer, drawer, room.settings.mode)}
       ${ph.step === "judge" ? judgeOverlay(room, myId, amDrawer) : ""}
@@ -458,6 +460,7 @@ function answerSide(room: Room, ph: Playing, myId: string | null): string {
     ${!play.solo && myId !== a.drawerId && !watching(room, myId)
       ? `<button class="like" ${ph.liked ? "disabled" : ""}>${ph.liked ? "♥ 投票しました" : "♡ 面白い！"}</button>`
       : `<div class="card next-card">${next ? "次のラウンドに進みます。全員が1回ずつ描いたら試合終了です。" : "これで全員が描きました。まもなく結果発表です。"}</div>`}
+    ${!play.solo && !watching(room,myId)?'<button class="skip-answer skip-all" title="全員で次へ">次へ</button>':""}
     ${play.solo ? `<button class="skip-answer primary">${next ? "次のラウンドへ" : "結果を見る"}</button>` : ""}`;
 }
 
@@ -483,6 +486,9 @@ function judgeOverlay(room: Room, myId: string | null, amDrawer: boolean): strin
     title = !mine.length ? "見送り" : hits ? "見破った!" : mine.every(f=>f.alreadyFound) ? "発見済み" : "はずれ…";
     detail = !mine.length ? "今回は指摘しませんでした" : `${hits}か所発見 ・ ${delta >= 0 ? "+" : ""}${delta}点`;
   }
+  const phase=room.phase;
+  if(forecast && phase.kind==="playing" && forecast.round===phase.round && forecast.cycle===phase.cycle)
+    detail+=forecast.hidden===!j.finds.some(f=>f.hit)?" ・ 予想的中！":" ・ 予想はずれ";
   const others = room.players
     .map(p => {
       const list = j.finds.filter(f=>f.playerId===p.id);
@@ -536,6 +542,11 @@ export function updatePlay(root: HTMLElement, room: Room, secs: number) {
     }
   }
   const ph = room.phase;
+  const skip=root.querySelector<HTMLButtonElement>(".skip-all");
+  if(skip) {
+    skip.disabled=room.party?.skips.includes(play.me??"")??false;
+    skip.textContent=`次へ ${room.party?.skips.length??0}/${room.players.filter(p=>p.connected).length}`;
+  }
   const like = root.querySelector<HTMLButtonElement>(".like");
   if (like && ph.kind === "playing" && ph.liked) {
     like.disabled = true;
@@ -556,6 +567,10 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
   const ink = root.querySelector<HTMLCanvasElement>("canvas.ink")!;
   const focus = bindZoom(ink);
   const star = root.querySelector<HTMLButtonElement>(".catch-star");
+  root.querySelectorAll<HTMLButtonElement>(".forecast button").forEach((b,i)=>b.onclick=()=>{
+    forecast={round:ph.round,cycle:ph.cycle,hidden:i===0};
+    b.parentElement!.textContent="予想："+b.textContent+"（判定で発表）";
+  });
   let caught = 0;
   if (star) star.onclick = () => {
     star.textContent = "★ "+(++caught);
