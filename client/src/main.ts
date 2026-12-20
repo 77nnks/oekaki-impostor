@@ -29,6 +29,7 @@ import "./storybook.css";
 import { bookTabs } from "./pages";
 import "./fit.css";
 import "./stamps.css";
+import {bindPins,nightBoard,showPin} from "./reactions";
 import { openParty, updatePark } from "./party";
 import { menuButton, setupMenu } from "./settings";
 
@@ -309,6 +310,7 @@ function showConnStatus(st: "connecting" | "open" | "closed" | "lost") {
 }
 
 function leaveRoom(opts: { keepRejoin?: boolean } = {}) {
+  document.querySelector<HTMLDialogElement>(".night-board")?.close();
   document.querySelector<HTMLDialogElement>(".party-panel")?.close();
   document.querySelector<HTMLDialogElement>(".panel[open]")?.close();
   resetPlay();
@@ -344,6 +346,8 @@ function onMessage(msg: ServerMsg) {
       state.playerId = msg.playerId;
       return;
     case "room":
+      if(state.room?.phase.kind!==msg.phase.kind || (msg.phase.kind==="playing" && msg.phase.studio?.stage!=="results"))
+        document.querySelector<HTMLDialogElement>(".night-board[open]")?.close();
       if (state.room?.phase.kind !== msg.phase.kind) {
         document.querySelector<HTMLDialogElement>(".party-panel[open]")?.close();
         document.querySelector<HTMLDialogElement>(".extra-rules[open]")?.close();
@@ -405,6 +409,7 @@ function onMessage(msg: ServerMsg) {
       return renderSoft();
     case "stamp": {
       const who = state.room?.players.find((p) => p.id === msg.from) ?? state.room?.watchers.find((w) => w.id === msg.from);
+      if(msg.pin && state.room)return showPin(state.room,msg.pin,msg.stamp,who?.name??"");
       const park=document.querySelector<HTMLElement>(".party-panel [data-page=park]:not([hidden]) .park");
       if(park && who) {
         const person=Array.from(park.children).find(c=>(c as HTMLElement).dataset.id===who.id);
@@ -767,12 +772,20 @@ function render(force = false) {
   const book = ui.querySelector<HTMLElement>(".room.lobby, .room.finale");
   clearBook?.();
   clearBook = book ? bookTabs(book, keepPage) : undefined;
+  if(room && state.code!=="1人" && (ph?.kind==="finale" || (ph?.kind==="playing" && ph.studio?.stage==="results"))){
+    const stats=document.createElement("button");
+    stats.textContent="今夜の戦績";
+    stats.className="open-night";
+    stats.onclick=()=>nightBoard(room);
+    ui.querySelector(".film-actions, .workshop > nav:last-child, .workshop > nav:only-of-type")?.append(stats);
+  }
   bindRoom();
   if (ph?.kind === "playing" && state.room) {
     if(ph.studio) {
       bindWorkshop(ui.querySelector<HTMLElement>(".workshop")!,state.room,m=>state.conn?.send(m));
       renderSoft();
     } else bindPlay(ui, state.room, state.playerId, (m) => state.conn?.send(m), () => render(true));
+    if(state.code!=="1人")bindPins(ui,state.room,m=>state.conn?.send(m));
   }
   afterRender();
 }

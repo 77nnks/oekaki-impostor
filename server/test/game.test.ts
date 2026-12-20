@@ -956,6 +956,28 @@ describe("身内パーティー",()=>{
     }
     return {g,f,ids,room,studio};
   }
+  it("位置つきスタンプは答え合わせ中の正規座標のみ。戦績は再送で増えない",()=>{
+    const {g,f,ids:[a,b],room}=group(2);
+    const pin={round:0,piece:0,x:.2,y:.6};
+    g.handle(a,{t:"start"});
+    g.handle(b,{t:"stamp",stamp:8,pin});
+    expect(f.last(a,"stamp")).toBeUndefined();
+    const ms=ROUND_MS(FAST_RULES);
+    f.advance(ms-FAST_RULES.roundEndMs);
+    for(const invalid of [{x:NaN},{y:-1},{x:1.01},{piece:1},{round:1},{page:0}]){
+      g.handle(b,{t:"stamp",stamp:8,pin:{...pin,...invalid}});
+    }
+    expect(f.last(a,"stamp")).toBeUndefined();
+    g.handle(b,{t:"stamp",stamp:8,pin});
+    expect(f.last(a,"stamp")).toMatchObject({stamp:8,pin});
+    f.advance(ms+FAST_RULES.roundEndMs);
+    g.resendState(a);
+    g.resendState(a);
+    expect(room().party?.night?.[a]).toMatchObject({games:1,escapes:0});
+    g.handle(a,{t:"rematch",again:true});
+    f.advance(ms*2);
+    expect(room().party?.night?.[b].games).toBe(2);
+  });
   it("2人は秘密の絵を当てた人に3点。賞の不正値や再回答は無効",()=>{
     const {g,f,ids:[a,b],studio,room}=group(2);
     g.handle(a,{t:"tour",modes:[3,4]});
@@ -976,6 +998,8 @@ describe("身内パーティー",()=>{
     expect(studio(b).reviews).toBeUndefined();
     f.advance(20000);
     expect(room().tour?.totals).toEqual({[a]:3,[b]:0});
+    expect(room().party?.night?.[a]).toMatchObject({games:1,wins:1,prizes:0});
+    expect(room().party?.night?.[b]).toMatchObject({wins:0,prizes:1});
     expect(studio(a).reviews![index]).toEqual({task:secret,guess:secret,medal:0});
   });
   it("リレー完走と伝言完走は全員に3点ずつ。見返しと再戦も同じ部屋で行う",()=>{
@@ -997,6 +1021,11 @@ describe("身内パーティー",()=>{
     g.handle(a,{t:"chainPage",page:1});
     expect(studio(a).page).toBe(1);
     expect(studio(b).page).toBe(0);
+    const pin={round:0,x:.2,y:.5,page:1,piece:0};
+    g.handle(a,{t:"stamp",stamp:1,pin});
+    expect(f.last(b,"stamp")).toBeUndefined();
+    expect(f.last(a,"stamp")).toMatchObject({pin});
+    expect(room().party?.night?.[a]).toMatchObject({games:2,wins:0});
     g.handle(a,{t:"rematch"});
     g.handle(a,{t:"settings",settings:{mode:3}});
     g.handle(a,{t:"start"});

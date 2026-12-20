@@ -409,13 +409,13 @@
 .mobile .stage .reactions .choices button { min-height:24px; }
 .mobile .stage .curtain .sub { display:none; }
 .judge-card.perfect { border-color:#dc9a2b; box-shadow:0 0 0 5px #ffda74,0 8px 32px #57301485; }
-.judge-card.perfect::before { content:"★ 全員をだました！ ★"; font-family:var(--pop); color:#ac4e17; }
+.judge-card .commentary { display:block; overflow-wrap:anywhere; font-family:var(--pop); color:#ac4e17; }
 @media(prefers-reduced-motion:no-preference){
   .stand.rank-1 .portrait { animation:hop .52s ease-in-out 3; }
   .lobby .player .portrait { animation:walk 3s ease-in-out alternate infinite; }
   .lobby .player:nth-child(even) .portrait { animation-delay:-2s; }
   .step-roundEnd .viewport canvas { transition:transform .45s ease-out; }
-  .judge-card.perfect::before { animation:twist .4s alternate 2; display:inline-block; }
+  .judge-card.perfect .commentary { animation:twist .4s alternate 2; display:inline-block; }
 }
 @keyframes hop { 45% { translate:0 -15%; rotate:-7deg; } }
 @keyframes twist { from {rotate:-12deg} to { rotate:12deg; translate:0 -8%; } }

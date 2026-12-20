@@ -3,6 +3,7 @@ import {STAMPS,PARTY_MODES} from "../../shared/src/protocol";
 import {level} from "./bond";
 import {myAvatar} from "./wardrobe";
 import {portrait} from "./portrait";
+import {nightBoard} from "./reactions";
 import {panel} from "./panel";
 import "./party.css";
 type Room = Extract<ServerMsg,{t:"room"}>;
@@ -35,7 +36,7 @@ export function openParty(room:Room,id:string|null,send:(m:ClientMsg)=>void) {
     </section>
     <section data-page="park">
       <div class="park" aria-label="タップで移動"></div>
-      <small>タップで移動・ジャンプ</small>
+      <small>タップで移動・ジャンプ</small> <button class="open-night">今夜の戦績</button>
       <div>${[6,7,8,9].map(i=>`<button data-park="${i}">${STAMPS[i]}</button>`).join("")}</div>
     </section>
     <section data-page="games">
@@ -74,6 +75,7 @@ export function openParty(room:Room,id:string|null,send:(m:ClientMsg)=>void) {
     b.onclick=()=>{modes=b.dataset.course?b.dataset.course.split(",").map(Number):[];route()};
   });
   apply.onclick=()=>{send({t:"tour",modes});dialog.close()};
+  dialog.querySelector<HTMLButtonElement>(".open-night")!.onclick=()=>nightBoard(room);
   updatePark(room);
   dialog.querySelector<HTMLElement>(".park")!.onclick=e=>{
     const rect=dialog.querySelector(".park")!.getBoundingClientRect();

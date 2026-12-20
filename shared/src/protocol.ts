@@ -13,7 +13,7 @@ import type { Avatar } from "./avatar";
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 25;
+export const PROTOCOL_VERSION = 26;
 export const REVIEW_MS = 5000;
 export type Tap = { x: number; y: number };
 
@@ -144,6 +144,9 @@ export type Phase =
   | ({ kind: "playing" } & RoundInfo)
   | { kind: "finale" };
 
+/** 同じ部屋で終了した種目の累計 */
+export type NightStats={games:number; wins:number; hits:number; escapes:number; prizes:number};
+export type ArtworkPin={round:number; piece:number; x:number; y:number; page?:number};
 /** 公開1回分の判定 */
 export interface JudgeResult {
   correctGuesses?: string[];
@@ -205,7 +208,7 @@ export type ServerMsg =
   | {
       t: "room";
       tour?: { modes:number[]; index:number; totals:Record<string,number> };
-      party?: { spots:Record<string,number>; prompt:string; ready:string[]; skips:string[]; medals:Record<string,number[]> };
+      party?: { night?:Record<string,NightStats>; spots:Record<string,number>; prompt:string; ready:string[]; skips:string[]; medals:Record<string,number[]> };
       players: PlayerInfo[];
       /** 観戦中の人(始まった部屋に入った人。次の試合から参加する) */
       watchers: WatcherInfo[];
@@ -224,7 +227,7 @@ export type ServerMsg =
   | { t: "judge"; result: JudgeResult }
   | { t: "answer"; answer: RoundAnswer }
   /** だれかがスタンプを送った(stamp は STAMPS の番号) */
-  | { t: "stamp"; from: string; stamp: number }
+  | { t: "stamp"; from: string; stamp: number; pin?:ArtworkPin }
   | { t: "error"; message: string; update?: "app" | "server" }; // update: 版が合わない(app=アプリが古い、server=中継サーバーが古い)
 
 export const PARTY_MODES=["通常","描き手推理","同時加筆","お絵描き大喜利","リレーお絵描き","一筆入魂","お絵描き伝言","協力探索"] as const;
@@ -255,4 +258,4 @@ export type ClientMsg =
   | { t: "marks"; round: number; cycle: number; taps: Tap[]; done: boolean } // 編集のたびに本人の指摘一覧を更新
   | { t: "tap"; x: number; y: number } // 1点だけで即確定する場合
   | { t: "pass" } // 見つける人が今回は指摘しない
-  | { t: "stamp"; stamp: number }; // 試合中の定型スタンプ
+  | { t: "stamp"; stamp: number; pin?:ArtworkPin }; // 試合中の定型スタンプ
