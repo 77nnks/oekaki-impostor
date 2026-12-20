@@ -1,4 +1,5 @@
 import type { JudgeResult, RoundAnswer } from "../../shared/src/protocol";
+import { moment } from "../../shared/src/moments";
 import { partialStrokes } from "../../shared/src/replay";
 import { drawAnswerLayer, drawStrokes } from "./paint";
 import { compare } from "./compare";
@@ -125,6 +126,8 @@ export function bindReplay(
     const lost = judge.cyclePoints - judge.drawerGain;
     label.textContent = `公開${cycle + 1} ・ 加筆 +${judge.cyclePoints}点` +
       (judge.forfeitedCycles.length ? ` ・ 没収 −${lost}点` : "");
+    const headline=moment(judge,players,answer.drawerId);
+    if(headline)label.textContent+=" ・ "+headline;
     if (autoplay && judge.forfeitedCycles.length) sfx.bad();
   };
 

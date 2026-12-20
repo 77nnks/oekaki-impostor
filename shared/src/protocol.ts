@@ -13,7 +13,7 @@ import type { Avatar } from "./avatar";
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 24;
+export const PROTOCOL_VERSION = 28;
 export const REVIEW_MS = 5000;
 export type Tap = { x: number; y: number };
 
@@ -64,7 +64,7 @@ export interface GameSettings {
   lastBoost: number;
   rotateTools: number;
   secret: number;
-  mode: number; // 0 通常、1 描き手推理、2 同時加筆、3 大喜利、4 リレー、5 一筆、6 伝言、7 協力
+  mode: number; // 0 通常、1 描き手推理、2 同時加筆、3 大喜利、4 リレー、5 一筆、6 伝言、7 協力、8 闇鍋、9 モンタージュ、10 追加注文、11 ウルフ、12 しりとり、13 うろ覚え、14 バトル
   world: number;
   difficulty: number;
   memorizeSec: number; // 元の絵を覚える時間
@@ -77,7 +77,7 @@ export interface GameSettings {
 }
 const turnSeconds = Array.from({ length: 60 }, (_, i) => (i + 1) * 5);
 export const SETTING_CHOICES: { readonly [K in keyof GameSettings]: readonly number[] } = {
-  mode: [0, 1, 2, 3, 4, 5, 6, 7],
+  mode: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
   world: WORLDS.map((_, i) => i),
   difficulty: DIFFICULTIES.map((_, i) => i),
   memorizeSec: [10, 12, 15, 20, 30],
@@ -103,10 +103,28 @@ export function cycleBrushes(rotate: number, cycle: number): readonly Brush[] {
 }
 
 export type SketchLine = { fill?: boolean; color: string; width: number; erase: boolean; points: number[] };
+export function withinBattleLimit(lines:SketchLine[]){
+  let length=0;
+  for(const line of lines){
+    if(line.fill)return false;
+    const p=line.points;
+    for(let k=2;k<p.length;k+=2)length+=Math.hypot(p[k]-p[k-2],p[k+1]-p[k-1]);
+  }
+  return length<=32000;
+}
 export type Sketch = { art: string; layers: SketchLine[][]; authors?: string[]; votes?: number };
 export interface Studio {
   stage: "paint" | "show" | "vote" | "results" | "guess" | "search" | "study";
+  festival?:{
+    active?:boolean; previous?:Sketch; sample?:number; word?:string;
+    labels?:string[]; points?:number[]; taps?:Tap[]; target?:number;
+  };
   chain?:string[];
+  segment?:number;
+  orderCount?:number;
+  page?:number;
+  choices?:string[];
+  reviews?:{task:string; guess?:string; medal?:number}[];
   hunt?:{lives:number; found:number; total:number; cleared:number};
   prompt: string;
   works: Sketch[];
@@ -141,6 +159,9 @@ export type Phase =
   | ({ kind: "playing" } & RoundInfo)
   | { kind: "finale" };
 
+/** 同じ部屋で終了した種目の累計 */
+export type NightStats={games:number; wins:number; hits:number; escapes:number; prizes:number};
+export type ArtworkPin={round:number; piece:number; x:number; y:number; page?:number};
 /** 公開1回分の判定 */
 export interface JudgeResult {
   correctGuesses?: string[];
@@ -202,7 +223,7 @@ export type ServerMsg =
   | {
       t: "room";
       tour?: { modes:number[]; index:number; totals:Record<string,number> };
-      party?: { spots:Record<string,number>; prompt:string; ready:string[]; skips:string[]; medals:Record<string,number[]> };
+      party?: { packCount?:number; ownPrompt?:string; night?:Record<string,NightStats>; spots:Record<string,number>; prompt:string; ready:string[]; skips:string[]; medals:Record<string,number[]> };
       players: PlayerInfo[];
       /** 観戦中の人(始まった部屋に入った人。次の試合から参加する) */
       watchers: WatcherInfo[];
@@ -221,10 +242,10 @@ export type ServerMsg =
   | { t: "judge"; result: JudgeResult }
   | { t: "answer"; answer: RoundAnswer }
   /** だれかがスタンプを送った(stamp は STAMPS の番号) */
-  | { t: "stamp"; from: string; stamp: number }
+  | { t: "stamp"; from: string; stamp: number; pin?:ArtworkPin }
   | { t: "error"; message: string; update?: "app" | "server" }; // update: 版が合わない(app=アプリが古い、server=中継サーバーが古い)
 
-export const PARTY_MODES=["通常","描き手推理","同時加筆","お絵描き大喜利","リレーお絵描き","一筆入魂","お絵描き伝言","協力探索"] as const;
+export const PARTY_MODES=["通常","描き手推理","同時加筆","お絵描き大喜利","リレーお絵描き","一筆入魂","お絵描き伝言","協力探索","闇鍋お絵描き","お絵描きモンタージュ","注文の多いお絵描き","お絵描きワードウルフ","お絵描きしりとり","うろ覚え選手権","間違い探しバトルロイヤル"] as const;
 export const MEDALS = ["爆笑","画伯","擬態","大胆","天才"] as const;
 export type ClientMsg =
   | {t:"tour"; modes:number[]}
@@ -232,16 +253,19 @@ export type ClientMsg =
   | {t:"caption"; turn:number; text:string}
   | {t:"hunt"; turn:number; x:number; y:number}
   | { t:"prompt"; text:string }
+  | { t:"pack"; text:string }
+  | { t:"festival"; turn:number; pending?:boolean; text?:string; choice?:number; funny?:number; taps?:Tap[]; lines?:SketchLine[] }
   | { t:"ready"; value:boolean }
   | { t: "hello"; name: string; playerId?: string; protocol?: number; avatar?: Avatar }
   | { t: "avatar"; avatar: Avatar }
   | { t: "start" } // 部屋主が始める(待合室のみ)
-  | { t: "rematch" } // 結果から待合室に戻る(部屋主のみ)
+  | { t: "rematch"; again?:boolean } // 結果から待合室に戻る(部屋主のみ)
   /** 時間と回数を変える(部屋主・待合室のみ)。変えた項目だけを送り、ほかは今の値のまま */
   | { t: "settings"; settings: Partial<GameSettings> }
   | { t: "stroke"; stroke: Stroke } // 描く人が加筆中に1本描いた
   | { t: "sketch"; turn: number; lines: SketchLine[]; done: boolean }
-  | { t: "vote"; index: number }
+  | { t: "vote"; index: number; guess?:number; medal?:number }
+  | { t: "chainPage"; page:number }
   | { t: "like"; round: number; medal?:number }
   | { t: "guess"; round: number; suspect: string }
   | { t: "finishDraw"; round: number; cycle: number }
@@ -251,4 +275,4 @@ export type ClientMsg =
   | { t: "marks"; round: number; cycle: number; taps: Tap[]; done: boolean } // 編集のたびに本人の指摘一覧を更新
   | { t: "tap"; x: number; y: number } // 1点だけで即確定する場合
   | { t: "pass" } // 見つける人が今回は指摘しない
-  | { t: "stamp"; stamp: number }; // 試合中の定型スタンプ
+  | { t: "stamp"; stamp: number; pin?:ArtworkPin }; // 試合中の定型スタンプ

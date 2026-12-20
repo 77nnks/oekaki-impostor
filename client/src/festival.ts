@@ -1,0 +1,161 @@
+import {ART_WIDTH as W,ART_HEIGHT as H,GRID_COLUMNS,HIT_CELLS} from "../../shared/src/art";
+import {withinBattleLimit,PARTY_MODES,STAMPS,type ServerMsg,type ClientMsg,type Tap} from "../../shared/src/protocol";
+import {easel,toolbox,sketch} from "./sketch";
+import {menuButton} from "./settings";
+import {sfx} from "./sound";
+import "./festival.css";
+
+type Room=Extract<ServerMsg,{t:"room"}>;
+function esc(s:string){
+  const node=document.createElement("span");
+  node.textContent=s;
+  return node.innerHTML;
+}
+function sample(i:number){
+  return `<div class="memory-card" role="img" aria-label="お手本" style="background-position:${(i%3)*50}% ${Math.floor(i/3)*100}%"></div>`;
+}
+export function festivalHtml(room:Room,id:string|null){
+  const ph=room.phase;
+  if(ph.kind!=="playing" || !ph.studio?.festival)return "";
+  const {festival:f,works,stage,prompt,own}=ph.studio;
+  const mode=room.settings.mode;
+  const me=room.players.find(p=>p.id===id);
+  const result=stage==="results",paint=stage==="paint";
+  const active=me && !ph.ready;
+  const name=(pid:string)=>esc(room.players.find(p=>p.id===pid)?.name??"");
+  const opts=works.map((w,i)=>i===own?"":`<option value="${i}">${i+1} ${w.authors?name(w.authors[0]):"番"}</option>`).join("");
+  let controls="",content="";
+  if(stage==="study")content=sample(f.sample!);
+  else if(paint || stage==="search"){
+    if(f.previous)controls+='<div class="previous">'+easel+'</div>';
+    if(paint && f.active && active){
+      if(mode===12)controls+='<input class="reading" aria-label="絵の読み" maxlength="16" placeholder="ひらがなで入力" required>';
+      controls+='<button class="submit-art primary">完成！</button>';
+    }
+    if(stage==="search" && active)controls+='<button class="battle-done primary">探索を終了</button>';
+    if(ph.ready)controls+="提出済み";
+    content=works.length?`<div class="paper-area festival-sheet">${easel}${paint && active?toolbox:""}</div>`:
+      `<div class="rest-art">次の絵を待っています…</div>`;
+  }else{
+    if(f.sample!==undefined)controls+=sample(f.sample);
+    if(stage==="vote" && active){
+      controls+=mode===13 && room.players.length===2?`<input type="hidden" class="pick" value="${1-own!}">`:`<label>${mode===11?"ウルフ":"似てる"} <select class="pick">${opts}</select></label>`;
+      if(mode===13)controls+=room.players.length===2?
+        '<label>再現度 <select class="funny"><option value="3">★★★</option><option value="2">★★</option><option value="1">★</option></select></label>':
+        `<label>爆笑 <select class="funny">${opts}</select></label>`;
+      controls+='<button class="cast primary">投票</button>';
+    }else if(stage==="guess" && f.active)controls+='<input class="reading" maxlength="20" required aria-label="多数派のお題" placeholder="かなで入力"><button class="cast primary">回答</button>';
+    else if(stage==="vote" && me)controls+="投票済み";
+    const best=Math.max(...(f.points??[0]));
+    content='<section class="works count-'+works.length+'">'+works.map((w,i)=>{
+      const author=w.authors?.[0];
+      const score=result && mode!==12?f.points?.[room.players.findIndex(p=>p.id===author)]:undefined;
+      const gold=best>0 && score===best;
+      return `<article class="piece ${gold?"gold":""}">${easel}<footer>
+      <b>${gold?"★ ":""}${i+1} ${author?name(author):own===i?"あなた":""} ${esc(f.labels?.[i]??"")} ${score!==undefined?score+"点":""}</b>
+      ${result?'<button class="movie">再生</button><button class="png">PNG</button>':""}</footer></article>`;
+    }).join("")+"</section>";
+  }
+  return `<div class="room workshop desk festival game-${mode} phase-${stage}"><nav>
+    <strong>${PARTY_MODES[mode]}${mode===12 && paint?" "+(ph.round+1)+"/4":""}</strong>
+    ${result?me?.isHost?'<button class="rematch primary">待合室へ</button>':"":'<b class="clock"></b>'}
+    ${menuButton}<button class="leave-game">退出</button></nav>
+    <div class="prompt" role="status">${esc(prompt)}</div>
+    ${controls?'<div class="festival-actions">'+controls+'</div>':""}
+    ${content}
+    <nav>${[0,1,8].map(i=>`<button data-cheer="${i}">${STAMPS[i]}</button>`).join("")}</nav></div>`;
+}
+
+export function bindFestival(root:HTMLElement,room:Room,send:(m:ClientMsg)=>void){
+  const ph=room.phase;
+  if(ph.kind!=="playing" || !ph.studio?.festival)return;
+  const {festival:f,stage,works}=ph.studio;
+  const turn=ph.round;
+  if(stage==="results")sfx.fanfare();else sfx.step();
+  const button=(sel:string)=>root.querySelector<HTMLButtonElement>(sel);
+  const word=root.querySelector<HTMLInputElement>(".reading");
+  const note=(text:string)=>root.querySelector(".prompt")!.textContent=text;
+  root.querySelectorAll<HTMLButtonElement>("[data-cheer]").forEach(b=>b.onclick=()=>send({t:"stamp",stamp:Number(b.dataset.cheer)}));
+  if(f.previous)sketch(root.querySelector<HTMLElement>(".previous")!,f.previous);
+  const sheet=root.querySelector<HTMLElement>(".festival-sheet");
+  if(sheet && stage==="paint"){
+    const submit=button(".submit-art");
+    let lines=works[0].layers[0];
+    if(room.settings.mode===14)sheet.querySelector("option[value=fill]")?.remove();
+    sketch(sheet,works[0],submit?next=>{
+      lines=next;
+      if(room.settings.mode===14){
+        submit.disabled=!withinBattleLimit(lines);
+        note(submit.disabled?"線が長すぎます。「戻す」で短くしてね":ph.studio!.prompt);
+        if(submit.disabled)return;
+      }
+      send({t:"sketch",turn,lines,done:false});
+    }:undefined);
+    if(submit)submit.onclick=()=>{
+      if(word){
+        if(!lines.some(l=>!l.erase))return note("絵を描いてから渡そう");
+        const text=word.value.normalize("NFKC").trim();
+        if(!/^[ぁ-ゖァ-ヶ][ぁ-ゖァ-ヶー]{0,15}$/.test(text))return note("読みをかなで入力してね");
+        send({t:"festival",turn,text,lines});
+      }else send({t:"sketch",turn,lines,done:true});
+    };
+  }
+  if(sheet && stage==="search"){
+    const api=sketch(sheet,works[0]);
+    const done=button(".battle-done");
+    const canvas=sheet.querySelector("canvas")!;
+    const taps:Tap[]=f.taps??[];
+    const overlay=document.createElement("div");
+    overlay.className="battle-marks";
+    canvas.parentElement!.append(overlay);
+    const refresh=()=>{
+      overlay.replaceChildren();
+      for(const tap of taps){
+        const mark=document.createElement("i");
+        mark.style.left=tap.x*100/W+"%";mark.style.top=tap.y*100/H+"%";
+        mark.style.width=(200*HIT_CELLS/GRID_COLUMNS)+"%";
+        overlay.append(mark);
+      }
+      if(done)done.textContent="探索を終了 "+taps.length+"/"+(room.players.length-1);
+    };
+    refresh();
+    if(done){
+      done.onclick=()=>send({t:"festival",turn,taps});
+      void api.ready.then(()=>{
+        canvas.onpointerdown=e=>{if(e.isPrimary && !e.button)canvas.setPointerCapture(e.pointerId)};
+        canvas.onpointerup=e=>{
+          if(!canvas.hasPointerCapture(e.pointerId))return;
+          const r=canvas.getBoundingClientRect();
+          const x=Math.round((e.clientX-r.left)*W/r.width),y=Math.round((e.clientY-r.top)*H/r.height);
+          if(x<0 || y<0 || x>W || y>H)return;
+          const k=taps.findIndex(p=>Math.hypot(x-p.x,y-p.y)<40);
+          if(k>=0)taps.splice(k,1);else if(taps.length<room.players.length-1)taps.push({x,y});else return;
+          refresh();
+          send({t:"festival",turn,taps,pending:true});
+        };
+      });
+    }
+  }
+  const thumb=root.querySelector<HTMLElement>(".festival-actions .memory-card");
+  if(thumb){
+    thumb.tabIndex=0;
+    thumb.setAttribute("role","button");
+    thumb.setAttribute("aria-label","お手本を拡大");
+    thumb.onclick=()=>thumb.classList.toggle("large");
+    thumb.onkeydown=e=>{
+      if(e.key==="Enter" || e.key===" "){e.preventDefault();thumb.click()}
+    };
+  }
+  const cast=button(".cast");
+  if(cast)cast.onclick=()=>{
+    if(word && !word.reportValidity())return;
+    const val=(s:string)=>root.querySelector<HTMLSelectElement>(s)?.value;
+    send({t:"festival",turn,text:word?.value,choice:Number(val(".pick")),funny:val(".funny")?Number(val(".funny")):undefined});
+  };
+  root.querySelectorAll<HTMLElement>(".piece").forEach((el,i)=>{
+    const api=sketch(el,works[i]);
+    const play=el.querySelector<HTMLButtonElement>(".movie"),save=el.querySelector<HTMLButtonElement>(".png");
+    if(play)play.onclick=api.replay;
+    if(save)save.onclick=api.download;
+  });
+}

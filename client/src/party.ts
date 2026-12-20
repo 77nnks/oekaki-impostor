@@ -3,6 +3,7 @@ import {STAMPS,PARTY_MODES} from "../../shared/src/protocol";
 import {level} from "./bond";
 import {myAvatar} from "./wardrobe";
 import {portrait} from "./portrait";
+import {nightBoard} from "./reactions";
 import {panel} from "./panel";
 import "./party.css";
 type Room = Extract<ServerMsg,{t:"room"}>;
@@ -31,21 +32,25 @@ export function openParty(room:Room,id:string|null,send:(m:ClientMsg)=>void) {
       <div class="route"></div>
       <select class="add-leg" aria-label="種目追加"><option value="">＋ 種目を追加</option>${PARTY_MODES.map((m,i)=>i===1?"":`<option value="${i}">${m}</option>`).join("")}</select>
       <button class="set-tour primary">コース設定</button>
-      <p>2〜8種目。対戦は順位点、大喜利・一筆は得票、協力はクリア面数。リレー・伝言は得点なし。通常設定を変えると解除。</p>
+      <p>2〜8種目。順位点は最大3点。2人のお題正解・合作と伝言の全員完走は3点。探索はクリア面数。</p>
     </section>
     <section data-page="park">
       <div class="park" aria-label="タップで移動"></div>
-      <small>タップで移動・ジャンプ</small>
+      <small>タップで移動・ジャンプ</small> <button class="open-night">今夜の戦績</button>
       <div>${[6,7,8,9].map(i=>`<button data-park="${i}">${STAMPS[i]}</button>`).join("")}</div>
     </section>
     <section data-page="games">
       <p>部屋主が選択 → 待合室ではじめる</p>
-      ${[5,6,7].map((mode,i)=>`<button class="party-game" data-mode="${mode}" ${host?"":"disabled"}>${PARTY_MODES[mode]}<small>${["一筆で描いて投票","絵 → 言葉 → 絵","仲間と星探し"][i]}</small></button>`).join("")}
+      <div class="party-games">${[5,6,7,8,9,10,11,12,13,14].map((mode,i)=>`<button class="party-game" data-mode="${mode}" ${host?"":"disabled"}><span aria-hidden="true" class="festival-icon" style="background-position:${([0,3,1,4,5,2,0,1,2,3][i]%3)*50}% ${[0,3,1,4,5,2,0,1,2,3][i]>=3?100:0}%"></span><span>${PARTY_MODES[mode]}<small>${["一筆でお題に挑戦","絵 → 言葉 → 絵","仲間と星探し","秘密の担当を一斉合成","顔や体を分担して合体","途中で注文が3回届く","3〜4人で少数派を探す","絵だけで4回つなぐ","10秒で覚えて描く","全員が描いて探す"][i]}</small></span></button>`).join("")}</div>
     </section>
     <section data-page="prompt">
       <h3>大喜利のお題を決めよう</h3>
       <input maxlength="60" aria-label="お題" placeholder="空欄でランダム" ${host?"":"disabled"}>
       <button class="prompt-save" ${host?"":"disabled"}>大喜利に設定</button>
+      <h3>みんなのお題パック ・ <span class="pack-count"></span>件</h3>
+      <input class="pack-word" aria-label="自分のお題" maxlength="32" placeholder="1人1件 ・ 空欄で取り消し">
+      <button class="pack-save">匿名で登録</button>
+      <p>大喜利・一筆・伝言で優先して抽選。投稿者は非公開。</p>
     </section>
     <section data-page="faves">
       <p>選んだ順に数字キー 1〜8 で送信。もう一度押すと解除。</p>
@@ -74,6 +79,7 @@ export function openParty(room:Room,id:string|null,send:(m:ClientMsg)=>void) {
     b.onclick=()=>{modes=b.dataset.course?b.dataset.course.split(",").map(Number):[];route()};
   });
   apply.onclick=()=>{send({t:"tour",modes});dialog.close()};
+  dialog.querySelector<HTMLButtonElement>(".open-night")!.onclick=()=>nightBoard(room);
   updatePark(room);
   dialog.querySelector<HTMLElement>(".park")!.onclick=e=>{
     const rect=dialog.querySelector(".park")!.getBoundingClientRect();
@@ -82,7 +88,7 @@ export function openParty(room:Room,id:string|null,send:(m:ClientMsg)=>void) {
   dialog.querySelectorAll<HTMLButtonElement>("[data-park]").forEach(b=>b.onclick=()=>send({t:"stamp",stamp:Number(b.dataset.park)}));
   dialog.querySelectorAll<HTMLButtonElement>(".party-game").forEach(b=>b.onclick=()=>{
     const mode=Number(b.dataset.mode);
-    send({t:"settings",settings:{mode,drawSec:mode===5?15:45,memorizeSec:10,revealSec:30}});
+    send({t:"settings",settings:{mode,drawSec:mode===5?15:mode===10?60:45,memorizeSec:10,revealSec:30}});
     dialog.close();
   });
   const input=dialog.querySelector("input")!;
@@ -91,6 +97,11 @@ export function openParty(room:Room,id:string|null,send:(m:ClientMsg)=>void) {
     send({t:"prompt",text:input.value});
     send({t:"settings",settings:{mode:3,drawSec:60}});
     dialog.close();
+  };
+  const word=dialog.querySelector<HTMLInputElement>(".pack-word")!;
+  word.value=room.party?.ownPrompt??"";
+  dialog.querySelector<HTMLButtonElement>(".pack-save")!.onclick=()=>{
+    send({t:"pack",text:word.value});dialog.close();
   };
   const picks=favorites();
   const refresh=()=>dialog.querySelectorAll<HTMLButtonElement>("[data-fave]").forEach((b,i)=>{
@@ -116,6 +127,8 @@ export function openParty(room:Room,id:string|null,send:(m:ClientMsg)=>void) {
   dialog.querySelector<HTMLButtonElement>("[data-tab]")!.click();
 }
 export function updatePark(room:Room){
+  const count=document.querySelector(".pack-count");
+  if(count)count.textContent=String(room.party?.packCount??0);
   const park=document.querySelector<HTMLElement>(".party-panel .park");
   if(!park)return;
   const members=new Map(Array.from(park.children).map(c=>[(c as HTMLElement).dataset.id,c as HTMLElement]));

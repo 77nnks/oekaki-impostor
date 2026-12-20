@@ -61,7 +61,14 @@ export async function run() {
     await B.waitForSelector(".playing.finder.step-reveal");
     // 公開は速い進行で2秒だけなので、判定の表示は出た瞬間に読み取っておく(遅い CI で次の回の判定を読まないため)
     const judgeText = (p) =>
-      p.waitForFunction(() => document.querySelector(".step-judge .judge-title")?.textContent?.trim()).then((h) => h.jsonValue());
+      p.evaluate(()=>new Promise(resolve=>{
+        const observer=new MutationObserver(()=>{
+          const title=document.querySelector(".step-judge .judge-title")?.textContent?.trim();
+          if(title){observer.disconnect();clearTimeout(timer);resolve(title)}
+        });
+        const timer=setTimeout(()=>{observer.disconnect();resolve("判定表示なし")},15000);
+        observer.observe(document.body,{subtree:true,childList:true,characterData:true});
+      }));
     const titleB = judgeText(B);
     const titleA = judgeText(A);
     await B.click(".zoom .plus");
@@ -77,7 +84,8 @@ export async function run() {
     await C.click(".tap-pass");
     const title = await titleB;
     check(title === "見破った!", `拡大した絵で描いた所を指摘すると当たり (${title})`);
-    check((await titleA) === "見破られた!", "描いた人には見破られたと出る");
+    const drawerTitle=await titleA;
+    check(drawerTitle === "見破られた!", `描いた人には見破られたと出る (${drawerTitle})`);
     // 短い公開を撮影の待ち時間で見逃さないよう、先に表示を監視する。
     await Promise.all([
       C.waitForSelector(".step-reveal .found-marks"),

@@ -1,3 +1,4 @@
+import {moment} from "../../shared/src/moments";
 import { favorites } from "./party";
 import { flyMaster } from "./master";
 import { level } from "./bond";
@@ -113,7 +114,7 @@ function stampBar(ph: Playing): string {
     return `<button class="stamp" data-i="${i}"><span aria-hidden="true">${stampIcons[i]}</span>${esc(s)}</button>`;
   }).join("");
   if (full) return `<details class="reactions"><summary>スタンプ</summary><div class="choices">${buttons}</div></details>`;
-  return `<div class="stamp-bar"><span class="cyc-label">スタンプ</span>${buttons}</div>`;
+  return `<div class="stamp-bar"><span class="cyc-label">${ph.step==="roundEnd" && sound.stamps?"絵をタップで応援":"スタンプ"}</span>${buttons}</div>`;
 }
 
 /** メモの印は1ラウンドに3つまで */
@@ -237,6 +238,15 @@ function chips(room: Room, myId: string | null): string {
         prop = "lens";
       } else if (ph.step === "draw" && ph.drawerId === id) {
         prop = "brush";
+        mood = "focus";
+      } else if(ph.step==="reveal"){
+        if(id===ph.drawerId)mood="shock";
+        else if(ph.acted.includes(id))mood="happy";
+        else {mood="focus";prop="lens"}
+      } else if(ph.step==="roundEnd" && play.answer){
+        const a=play.answer;
+        if(id===a.drawerId)mood=a.foundRegions.length?"shock":a.cycles.some(c=>c.points)?"proud":"idle";
+        else if(a.judges.some(j=>j.finds.some(f=>f.playerId===id && f.hit)))mood="proud";
       } else if (ph.step === "judge" && play.judge) {
         const mine = play.judge.finds.find(f=>f.playerId===id && f.hit) ?? play.judge.finds.find(f=>f.playerId===id);
         if (id === ph.drawerId) mood = play.judge.forfeitedCycles.length ? "shock" : "proud";
@@ -513,13 +523,14 @@ function judgeOverlay(room: Room, myId: string | null, amDrawer: boolean): strin
       return `<li>${esc(p.name)}: ${results.join("")}</li>`;
     })
     .join("");
-  const perfect = j.cyclePoints>0 && j.finds.length && j.finds.every(f=>!f.hit);
+  const headline=moment(j,room.players,phase.kind==="playing"?phase.drawerId:"");
+  const perfect = headline && j.cyclePoints>0 && j.finds.every(f=>!f.hit);
   const success = amDrawer && j.drawerGain > 0 && !j.forfeitedCycles.length;
   const confetti = success ? `<div class="burst" aria-hidden="true">${Array.from({length:24}, (_,i) =>
     `<i style="--angle:${i*15}deg;--delay:${i%4*45}ms;--color:${["#ef685e","#39bfab","#ffcf37","#a880ef","#fff"][i%5]}"></i>`).join("")}</div>` : "";
   const author = room.phase.kind === "playing" ? room.phase.drawerId : "";
   const reveal = j.correctGuesses ? `<p>描いたのは ${esc(room.players.find(p => p.id === author)?.name ?? "")} さん！${myId && j.correctGuesses.includes(myId) ? " 推理正解！" : ""}</p>` : "";
-  return `${confetti}<div class="judge-card${perfect?" perfect":""}"><h2 class="judge-title">${title}</h2>${reveal}<p>${esc(detail)}</p><ul>${others}</ul></div>`;
+  return `${confetti}<div class="judge-card${perfect?" perfect":""}">${headline?`<strong class="commentary">${esc(headline)}</strong>`:""}<h2 class="judge-title">${title}</h2>${reveal}<p>${esc(detail)}</p><ul>${others}</ul></div>`;
 }
 
 /** 部分だけの書き換え(段階が同じ間) */

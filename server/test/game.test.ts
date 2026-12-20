@@ -956,6 +956,143 @@ describe("身内パーティー",()=>{
     }
     return {g,f,ids,room,studio};
   }
+  for(const n of [2,3,4])for(const mode of [8,9]){
+    it(`${n}人の合作 ${mode} は発表まで自分の担当だけを表示し全員分を一枚にする`,()=>{
+      const {g,f,ids,studio,room}=group(n);
+      const a=ids[0];
+      g.handle(a,{t:"tour",modes:[mode,10]});
+      g.handle(a,{t:"start"});
+      const watcher=g.join("観客") as string;
+      expect(studio(watcher).works).toEqual([]);
+      expect(new Set(ids.map(id=>studio(id).prompt)).size).toBe(n);
+      const line={points:[768,0,768,1024],width:12,color:"#234567",erase:false};
+      g.handle(a,{t:"sketch",turn:0,lines:[{...line,points:[0,0],fill:true}],done:true});
+      g.resendState(a);
+      expect(studio(a).works[0].layers[0]).toEqual([]);
+      for(const id of ids){
+        g.resendState(id);
+        expect(studio(id).works[0].layers).toEqual([[]]);
+        expect(studio(id).tasks).toBeUndefined();
+        g.handle(id,{t:"sketch",turn:0,lines:[line],done:true});
+      }
+      expect(studio(watcher).stage).toBe("show");
+      expect(studio().works).toHaveLength(1);
+      const work=studio().works[0];
+      expect(new Set(work.authors)).toEqual(new Set(ids));
+      expect(work.layers).toHaveLength(n);
+      for(const [i,lines] of work.layers.entries()){
+        expect(lines[0].points).toEqual(mode===8?line.points:[768,Math.round(i*1024/n),768,Math.round((i+1)*1024/n)]);
+      }
+      f.advance(7000);
+      expect(studio().stage).toBe("results");
+      expect(room().party?.night?.[a].wins).toBe(0);
+      expect(room().tour?.totals[a]).toBe(3);
+      g.handle(a,{t:"rematch"});
+      expect(studio().orderCount).toBe(1);
+    });
+  }
+  it("追加注文は同じ制限時間内に3回。早期確定できず、再接続で注文と線が戻る",()=>{
+    const {g,f,ids,room,studio}=group(3);
+    const a=ids[0];
+    g.handle(a,{t:"settings",settings:{mode:10,drawSec:20}});
+    g.handle(a,{t:"start"});
+    const line={points:[300,400],width:6,color:"#abcdef",erase:false};
+    for(const id of ids)g.handle(id,{t:"sketch",turn:0,lines:[line],done:true});
+    const deadline=()=>{const ph=room().phase;return ph.kind==="playing" && ph.endsAt};
+    const end=deadline();
+    for(let i=1;i<=4;i++){
+      g.resendState(a);
+      expect(studio().orderCount).toBe(i);
+      expect(studio().prompt.split(" → ")).toHaveLength(i);
+      expect(studio().works[0].layers[0]).toEqual([{...line}]);
+      expect(deadline()).toBe(end);
+      f.advance(5000);
+    }
+    expect(studio().stage).toBe("show");
+    f.advance(21000);
+    expect(studio().stage).toBe("vote");
+  });
+  it("位置つきスタンプは答え合わせ中の正規座標のみ。戦績は再送で増えない",()=>{
+    const {g,f,ids:[a,b],room}=group(2);
+    const pin={round:0,piece:0,x:.2,y:.6};
+    g.handle(a,{t:"start"});
+    g.handle(b,{t:"stamp",stamp:8,pin});
+    expect(f.last(a,"stamp")).toBeUndefined();
+    const ms=ROUND_MS(FAST_RULES);
+    f.advance(ms-FAST_RULES.roundEndMs);
+    for(const invalid of [{x:NaN},{y:-1},{x:1.01},{piece:1},{round:1},{page:0}]){
+      g.handle(b,{t:"stamp",stamp:8,pin:{...pin,...invalid}});
+    }
+    expect(f.last(a,"stamp")).toBeUndefined();
+    g.handle(b,{t:"stamp",stamp:8,pin});
+    expect(f.last(a,"stamp")).toMatchObject({stamp:8,pin});
+    f.advance(ms+FAST_RULES.roundEndMs);
+    g.resendState(a);
+    g.resendState(a);
+    expect(room().party?.night?.[a]).toMatchObject({games:1,escapes:0});
+    g.handle(a,{t:"rematch",again:true});
+    f.advance(ms*2);
+    expect(room().party?.night?.[b].games).toBe(2);
+  });
+  it("2人は秘密の絵を当てた人に3点。賞の不正値や再回答は無効",()=>{
+    const {g,f,ids:[a,b],studio,room}=group(2);
+    g.handle(a,{t:"tour",modes:[3,4]});
+    g.handle(a,{t:"start"});
+    const secret=studio(b).prompt.match(/秘密の絵「(.+?)」/)![1];
+    const watcher=g.join("観客") as string;
+    expect(studio(watcher).prompt).not.toContain("秘密の絵");
+    f.advance(40000+14000);
+    expect(studio(watcher).choices).toBeUndefined();
+    const index=1-studio(a).own!,guess=studio(a).choices!.indexOf(secret);
+    expect(guess).toBeGreaterThanOrEqual(0);
+    g.handle(a,{t:"vote",index,guess,medal:8});
+    g.resendState(a);
+    expect(studio(a).voted).toBeUndefined();
+    g.handle(a,{t:"vote",index,guess,medal:0});
+    g.handle(a,{t:"vote",index,guess:(guess+1)%3,medal:1});
+    g.resendState(b);
+    expect(studio(b).reviews).toBeUndefined();
+    f.advance(20000);
+    expect(room().tour?.totals).toEqual({[a]:3,[b]:0});
+    expect(room().party?.night?.[a]).toMatchObject({games:1,wins:1,prizes:0});
+    expect(room().party?.night?.[b]).toMatchObject({wins:0,prizes:1});
+    expect(studio(a).reviews![index]).toEqual({task:secret,guess:secret,medal:0});
+  });
+  it("リレー完走と伝言完走は全員に3点ずつ。見返しと再戦も同じ部屋で行う",()=>{
+    const {g,f,ids,studio,room}=group(2);
+    const [a,b]=ids;
+    const lines=[{color:"#223344",points:[20,20],width:5,erase:false}];
+    g.handle(a,{t:"tour",modes:[4,6]});
+    g.handle(a,{t:"start"});
+    for(let turn=0;turn<2;turn++)for(const id of ids)g.handle(id,{t:"sketch",turn,lines,done:true});
+    f.advance(14000);
+    expect(room().tour?.totals[a]).toBe(3);
+    g.handle(a,{t:"rematch"});
+    for(const turn of [0,2]){
+      for(const id of ids)g.handle(id,{t:"sketch",turn,lines,done:true});
+      for(const id of ids)g.handle(id,{t:"caption",turn:turn+1,text:id});
+    }
+    f.advance(14000);
+    expect(room().tour?.totals).toEqual({[a]:6,[b]:6});
+    g.handle(a,{t:"chainPage",page:1});
+    expect(studio(a).page).toBe(1);
+    expect(studio(b).page).toBe(0);
+    const pin={round:0,x:.2,y:.5,page:1,piece:0};
+    g.handle(a,{t:"stamp",stamp:1,pin});
+    expect(f.last(b,"stamp")).toBeUndefined();
+    expect(f.last(a,"stamp")).toMatchObject({pin});
+    expect(room().party?.night?.[a]).toMatchObject({games:2,wins:0});
+    g.handle(a,{t:"rematch"});
+    g.handle(a,{t:"settings",settings:{mode:3}});
+    g.handle(a,{t:"start"});
+    f.advance(100000);
+    expect(studio(a).stage).toBe("results");
+    g.handle(b,{t:"rematch",again:true});
+    expect(g.phaseKind).toBe("playing");
+    expect(studio(a).stage).toBe("results");
+    g.handle(a,{t:"rematch",again:true});
+    expect(studio(a).stage).toBe("paint");
+  });
   it("未同意の最後の人が切断したら残った人の同意で次へ進む",()=>{
     const {g,f,ids:[a,b,c]}=group(3);
     g.handle(a,{t:"start"});

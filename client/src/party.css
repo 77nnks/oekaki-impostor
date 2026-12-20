@@ -63,3 +63,37 @@
   .party-panel section{margin-top:5px}.party-panel .route{padding:2px;margin:4px}
   .courses button{padding:1px}
 }
+
+.night-board.panel {width:min(560px,96vw);padding:clamp(8px,2vw,20px);font-size:clamp(12px,2.2vmin,17px)}
+.night-board table {width:100%;border-collapse:collapse;text-align:center;font-variant-numeric:tabular-nums}
+.night-board th {background:#13665b;color:white;white-space:nowrap}
+.night-board :is(td,th) {padding:clamp(3px,1vh,9px) 3px}
+.night-board td:first-child {text-align:left;max-width:10em;overflow-wrap:anywhere;font-weight:bold}
+.night-board tbody tr:nth-child(odd) {background:#ffe6ab}
+.night-board p {margin:6px 0;font-size:.9em}
+.workshop .sheet:has(.reactable) {position:relative}
+.workshop canvas.reactable,.stage canvas.reactable {cursor:pointer}
+.pin-picker,.art-cheer {display:flex;position:absolute;z-index:6;max-width:100%;background:#fff9dc;border:2px solid #673820;border-radius:14px;box-shadow:0 3px 8px #42261355;box-sizing:border-box}
+.pin-picker {padding:2px;flex-wrap:wrap;justify-content:center}
+.pin-picker button {padding:4px;font-size:12px;color:#143f39;min-height:30px}
+.art-cheer {pointer-events:none;padding:5px 9px;font-size:13px;font-weight:800;overflow-wrap:anywhere;color:#693211;background:#ffe683}
+@keyframes art-cheer-up {0%{scale:.7;opacity:0}15%{scale:1.06;opacity:1}75%{scale:1}100%{translate:0 -9px;opacity:0}}
+@keyframes search-look {0%,100%{rotate:-7deg}50%{rotate:8deg}}
+@keyframes artist-dip {25%{translate:0 8%;rotate:8deg}75%{translate:0 -6%;rotate:-6deg}}
+@media(prefers-reduced-motion:no-preference){
+  html:not(.still) .art-cheer {animation:art-cheer-up 1.9s both}
+  html:not(.still) .step-reveal .chip .av-focus {animation:search-look 1.8s ease-in-out infinite}
+  html:not(.still) .step-draw .chip .av-focus {animation:artist-dip .85s ease-in-out infinite}
+  html:not(.still) .step-roundEnd .chip .av-proud {animation:hop .43s 3}
+}
+
+.party-games {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.party-games .party-game {margin:0;min-height:58px;line-height:1.35}
+.party-games small {font-weight:500}
+.party-games .party-game:nth-child(4){background:#ffba80}
+.party-games .party-game:nth-child(5){background:#b7dcff}
+.party-games .party-game:nth-child(6){background:#efc5fa}
+@media(max-height:460px){
+  .party-games {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .party-games .party-game {font-size:12px;min-height:44px}
+}

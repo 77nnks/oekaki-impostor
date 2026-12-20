@@ -1,5 +1,7 @@
 // 結果画面のアルバム。答え合わせを受信した回だけ、待合室に戻るまで手元に残す。
 import { ART_HEIGHT, ART_WIDTH, findArt } from "../../shared/src/art";
+import {moment} from "../../shared/src/moments";
+import {panel as openPanel} from "./panel";
 import type { Phase, RoundAnswer } from "../../shared/src/protocol";
 import { compare } from "./compare";
 import { drawAnswerLayer, loadArt } from "./paint";
@@ -8,9 +10,54 @@ type Entry = { artId: string; palette: string[]; answer: RoundAnswer };
 const entries = new Map<number, Entry>();
 let dialog: HTMLDialogElement | undefined;
 
-export function rememberAnswer(phase: Phase | undefined, answer: RoundAnswer) {
+const moments:{entry:Entry;caption:string;cycle:number}[]=[];
+export function clearMoments(){
+  document.querySelector<HTMLDialogElement>(".moment-book")?.close();
+  moments.length=0;
+}
+export function momentCount(){return moments.length}
+export function openMoments(){
+  if(!moments.length)return;
+  const book=openPanel("moment-book","珍プレー名鑑",'<canvas></canvas><p></p><nav><button>前へ</button><b></b><button>次へ</button></nav>');
+  const canvas=book.querySelector("canvas")!;
+  canvas.width=ART_WIDTH;canvas.height=ART_HEIGHT;
+  const ctx=canvas.getContext("2d")!;
+  const [prev,next]=book.querySelectorAll<HTMLButtonElement>("nav button");
+  let revision=0;
+  async function page(index:number){
+    const token=++revision;
+    const {caption,entry,cycle}=moments[index];
+    book.querySelector("b")!.textContent=`${index+1} / ${moments.length}`;
+    book.querySelector("p")!.textContent=caption;
+    prev.disabled=index===0;next.disabled=index===moments.length-1;
+    prev.onclick=()=>page(index-1);next.onclick=()=>page(index+1);
+    ctx.clearRect(0,0,ART_WIDTH,ART_HEIGHT);
+    const img=await loadArt(entry.artId,entry.palette);
+    if(!book.open || revision!==token)return;
+    ctx.drawImage(img,0,0,ART_WIDTH,ART_HEIGHT);
+    drawAnswerLayer(ctx,{...entry.answer,strokes:entry.answer.strokes.filter(s=>s.cycle<=cycle)},true);
+    for(const f of entry.answer.judges[cycle].finds){
+      if(!f.tap || f.alreadyFound)continue;
+      ctx.beginPath();ctx.arc(f.tap.x,f.tap.y,29,0,2*Math.PI);
+      ctx.lineWidth=12;ctx.strokeStyle="white";ctx.stroke();
+      ctx.lineWidth=7;ctx.strokeStyle=f.hit?"#128771":"#ed4b33";ctx.stroke();
+    }
+  }
+  void page(0);
+}
+
+export function rememberAnswer(phase: Phase | undefined, answer: RoundAnswer,players:{id:string;name:string}[]) {
   if (phase?.kind !== "playing" || phase.step !== "roundEnd" || phase.round !== answer.round) return;
-  entries.set(answer.round, { artId: phase.artId, palette: phase.palette, answer });
+  const entry={artId:phase.artId,palette:phase.palette,answer};
+  if(!entries.has(answer.round)){
+    const name=players.find(p=>p.id===answer.drawerId)?.name??"";
+    answer.judges.forEach((j,cycle)=>{
+      const title=moment(j,players,answer.drawerId);
+      if(title)moments.unshift({entry,cycle,caption:`${name}の公開${cycle+1} ・ ${title}`});
+    });
+    moments.length=Math.min(12,moments.length);
+  }
+  entries.set(answer.round,entry);
 }
 
 export function clearGallery() {

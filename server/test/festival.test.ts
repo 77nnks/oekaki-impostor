@@ -1,0 +1,72 @@
+import {it,expect} from "vitest";
+import {Festival} from "../src/game/festival";
+import {seededRng} from "../src/game/rng";
+const ids=["a","b","c"];
+const ink=(x:number)=>({points:[x,100,x,200],width:10,color:"#133369",erase:false});
+const make=(mode:number,n=3)=>new Festival(mode,["a","b","c","d"].slice(0,n),seededRng(29),"art");
+it("少数派の秘密と逆転回答。誤投票と観戦者を除外",()=>{
+  const w=make(11);
+  const prompts=ids.map(id=>w.view(id).prompt);
+  const wolf=prompts.findIndex(p=>prompts.indexOf(p)===prompts.lastIndexOf(p));
+  const majority=prompts[(wolf+1)%3].split("「")[1].split("」")[0];
+  expect(w.view("z").works).toEqual([]);
+  expect(w.view("z").prompt).not.toContain(majority);
+  w.advance();
+  expect(w.act("z",{t:"festival",turn:0,choice:1})).toBe(false);
+  ids.forEach((id,i)=>{
+    expect(w.act(id,{t:"festival",turn:0,choice:i})).toBe(false);
+    expect(w.act(id,{t:"festival",turn:0,choice:i===wolf?(wolf+1)%3:wolf})).toBe(true);
+    expect(w.act(id,{t:"festival",turn:0,choice:wolf})).toBe(false);
+  });
+  w.advance();
+  expect(w.stage).toBe("guess");
+  expect(w.act(ids[(wolf+1)%3],{t:"festival",turn:0,text:majority})).toBe(false);
+  expect(w.act(ids[wolf],{t:"festival",turn:0,text:majority})).toBe(true);
+  w.advance();
+  expect(w.scores[wolf]).toBe(3);
+  expect(w.view("z").prompt).toContain("逆転");
+});
+it("しりとりは直前の絵だけ。かなの正規化・長音・ん・重複",()=>{
+  const w=make(12,2);
+  ["りんご","ゴリラ","らっこ","こーん"].forEach((text,turn)=>{
+    const id=w.ids[turn%2];
+    expect(w.act(w.ids[1-turn%2],{t:"festival",turn,text,lines:[ink(6)]})).toBe(false);
+    expect(w.act(id,{t:"festival",turn,text,lines:[ink(6)]})).toBe(true);
+    expect(JSON.stringify(w.view("z"))).not.toContain(text);
+    w.advance();
+  });
+  expect(w.scores).toEqual([2,2]);
+  const second=make(12,4);
+  ["さけ","けーき","きっさ","さけ"].forEach((text,turn)=>{
+    second.act(second.ids[turn],{t:"festival",turn,text,lines:[ink(80)]});second.advance();
+  });
+  expect(second.scores).toEqual([2,2,2,2]);
+});
+it("お手本は制作中に伏せ、似てる票と爆笑票を別集計",()=>{
+  const w=make(13);
+  expect(w.view("a").festival?.sample).toBeDefined();
+  w.advance();
+  expect(w.view("a").festival?.sample).toBeUndefined();
+  expect(w.view("z").works).toEqual([]);
+  w.advance();
+  for(const [i,id] of ids.entries())w.act(id,{t:"festival",turn:0,choice:i===0?2:0,funny:i===1?2:1});
+  w.advance();
+  expect(w.scores[0]).toBe(3);
+  expect(w.view("a").festival?.labels?.[1]).toContain("爆笑 2票");
+});
+it("バトルの重複・自己指摘を除き、上の絵と消しゴムを正しく反映",()=>{
+  const w=make(14);
+  w.update("a",0,[ink(100),ink(200)],true);
+  w.update("b",0,[ink(100),ink(300)],true);
+  w.update("c",0,[ink(300),{...ink(300),erase:true},ink(500)],true);
+  w.advance();
+  const tap=(x:number)=>({x,y:120});
+  expect(w.act("c",{t:"festival",turn:0,taps:[tap(NaN)]})).toBe(false);
+  expect(w.act("c",{t:"festival",turn:0,taps:[tap(100),tap(300),tap(500)]})).toBe(false);
+  w.act("a",{t:"festival",turn:0,taps:[tap(200),tap(100)]});
+  w.act("c",{t:"festival",turn:0,taps:[tap(100),tap(300)],pending:true});
+  expect(w.view("b").festival?.taps).toBeUndefined();
+  expect(w.view("c").festival?.taps).toHaveLength(2);
+  w.advance();
+  expect(w.scores).toEqual([2,0,2]);
+});

@@ -102,3 +102,19 @@ await song("baton",106,-2,"FGEADGCCFGEADGCC",[
   "F-A.G.F.","G-B.A.G.","E-G.F.E.","A-c.G.E.","D.F.A-c.","B.A.G-D.","E.G.c-G.","E--D.C..",
   "A-c.A.F.","B-d.B.G.","G-B.G.E.","c-A.G.E.","F.A.d-c.","B.A.G-B.","c.G.E.D.","C---.DE."
 ],.025,1);
+await song("wolf",109,1,"AEFDAEGAFADEFAEA",[
+  "A.C.E-A.","B-G.E..B","A.c.F-A.","D.F.A..G","A.c.E.A.","B.G.E..D","G.D.B-d.","c-A...E.",
+  "F.A.c-.A","E.A.c.E.","D.F.d.A.","B-G.E-D.","F.c.A-F.","E.A.c-B.","B.G.E..G","A---.C.E"
+],.08,1);
+await song("parade",124,0,"CFAGCFDGCFEAFGCC",[
+  "G.E.C.DE","F.A.c..A","E.A.E.A.","B-D.G...","G.E.C.DG","A.c.A..F","D.F.A.d.","B-G.D...",
+  "c-G.E.C.","A.F.A..G","B.E.G.B.","c-A.E.C.","F.A.c.A.","G.d.B..G","c.E.G..D","C---..DE"
+],.05,0);
+await song("memory",93,2,"FCGEAFDGFCEADGCC",[
+  "A---G.F.","E-G.c-G.","B-D.G..A","B--G.E..","A-c.E.G.","A-F.c..A","F-A.d-c.","B---G..E",
+  "F-A.c-G.","E--G.c..","B-G.E..G","A--E.C..","F-A.d-A.","G--B.d..","c-G.E.D.","C----..."
+],.02,2);
+await song("rivals",134,-2,"ADGEAFGEADGEFGAC",[
+  "A.A.c-AG","F.D.F.A.","G.B.d.B.","E.G.B..G","c.A.G.E.","F.F.A.c.","d.B.G..D","E---.G.B",
+  "A.c.A.c.","d.A.F..A","B.G.d.B.","E.B.G.E.","A.F.A.c.","B.d.G.B.","c-A.E.A.","C--.E.G."
+],.02,1);

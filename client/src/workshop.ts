@@ -1,5 +1,6 @@
+import {festivalHtml,bindFestival} from "./festival";
 import { ART } from "../../shared/src/art";
-import { STAMPS, type Sketch, type ClientMsg, type ServerMsg } from "../../shared/src/protocol";
+import { PARTY_MODES, MEDALS, STAMPS, type Sketch, type ClientMsg, type ServerMsg } from "../../shared/src/protocol";
 import { easel, sketch, toolbox } from "./sketch";
 import { panel } from "./panel";
 import { portrait } from "./portrait";
@@ -95,10 +96,13 @@ function freeDraw() {
 export function workshopHtml(room:Room,id:string|null) {
   const ph=room.phase;
   if(ph.kind!=="playing" || !ph.studio) return "";
+  if(ph.studio.festival)return festivalHtml(room,id);
   const {stage,prompt,works,own,voted,tasks}=ph.studio;
-  const {chain,hunt}=ph.studio;
+  const {chain,hunt,choices,reviews,page}=ph.studio;
   const one=room.settings.mode===5;
-  const relay=room.settings.mode===4;
+  const mode=room.settings.mode;
+  const combined=mode===8 || mode===9;
+  const relay=mode===4 || combined;
   const telephone=room.settings.mode===6;
   const guess=stage==="guess";
   const me=room.players.find(p=>p.id===id);
@@ -107,16 +111,24 @@ export function workshopHtml(room:Room,id:string|null) {
   const results=stage==="results";
   const top=Math.max(...works.map(w=>w.votes??0));
   const player=(pid:string)=>room.players.find(p=>p.id===pid)!;
-  const label=hunt?`協力探索 ${ph.round+1}/3　♥${hunt.lives}　★${hunt.found}/${hunt.total}　${results?hunt.cleared+"面クリア":""}`:
+  const solvers=reviews?.flatMap((r,i)=>r.guess===r.task?[player(works[1-i].authors![0]).name]:[]);
+  const summary=solvers?.length===2?"ふたりとも正解！":solvers?.length?solvers[0]+" が正解！":"ふたりとも正解ならず";
+  const label=combined?(paint?PARTY_MODES[mode]:results?"合作の完成！":mode===8?"一斉公開！":"合体！"):
+    mode===10 && paint?"注文の多いお絵描き":hunt?`協力探索 ${ph.round+1}/3　♥${hunt.lives}　★${hunt.found}/${hunt.total}　${results?hunt.cleared+"面クリア":""}`:
     telephone?`伝言 ${results?"おしまい":stage==="show"?"作品 "+(ph.round+1):"第"+(ph.round+1)+"走"}`:
+    reviews?"お題当て 結果":choices?(voted!=null?"回答済み":"お題当て"):
     one && paint?"一筆入魂 ・ 離すと提出":paint?(relay?`第${ph.round+1}走 / ${ph.rounds}`:"大喜利"):stage==="show"?`作品 ${ph.round+1} / ${ph.rounds}`:results?(relay?"合作の完成！":top?"大喜利 表彰式":"作品発表"):"お気に入りに1票";
   const gallery=works.map((w,i)=>{
-    const winner=results && !relay && top && w.votes===top;
+    const review=reviews?.[i];
+    const winner=review?review.task===review.guess:results && !relay && top && w.votes===top;
+    const badge=review?.medal!==undefined?MEDALS[review.medal]+"賞":"";
     const authors=w.authors?.map(pid=>escapeText(player(pid).name)).join(" → ");
+    const verdict=review?`${authors}の絵「${review.task}」 ${badge}<br>${escapeText(player(works[1-i].authors![0]).name)}の答え「${review.guess??"未回答"}」${winner?"◎ 正解":"×"}`:"";
     const avatar=w.authors && player(w.authors[0]).avatar;
     return `<article class="piece ${winner?"gold":""}">${easel}
       <footer>${avatar && !relay?portrait(avatar,winner?"proud":"happy"):""}
-      ${hunt || telephone?"":results?`<b>${winner?"★ 大賞 ":""}${authors} ${relay?"":w.votes+"票"}</b><button class="movie">再生</button><button class="png">PNG</button>`:
+      ${hunt || telephone?"":results?`<b>${verdict || ((winner?"★ 大賞 ":"")+authors+(relay?"":" "+w.votes+"票"))}</b><button class="movie">再生</button><button class="png">PNG</button>`:
+        choices?own===i?"自分の作品":voted!=null?"回答済み":`<select aria-label="秘密の絵" class="guess-choice">${choices.map((v,j)=>`<option value="${j}">${v}</option>`).join("")}</select><select aria-label="贈る賞" class="duo-medal">${MEDALS.map((m,j)=>`<option value="${j}">${m}賞</option>`).join("")}</select><button data-vote="${i}">回答</button>`:
         stage==="vote"?`<button data-vote="${i}" ${!me || own===i || voted!=null?"disabled":""}>${own===i?"自分の作品":voted===i?"投票済み":me?"作品 "+(i+1)+" に投票":"作品 "+(i+1)}</button>`:""}</footer></article>`;
   }).join("");
   return `<div class="room workshop desk" tabindex="-1"><nav>${portrait(me?.avatar??myAvatar(),results?"happy":"focus")}
@@ -124,19 +136,21 @@ export function workshopHtml(room:Room,id:string|null) {
     ${one && edit?"":edit?'<button class="submit-art primary">完成！</button>':paint?(me?"提出済み":"観戦中"):" "}
     ${results && me?.isHost?'<button class="rematch primary">待合室へ</button>':""}
     ${menuButton}<button class="leave-game">退出</button></nav>
-    <div class="prompt">${chain?chain.map(escapeText).join(" → "):tasks?tasks.map((t,i)=>escapeText(player(works[i].authors![0]).name)+"："+t).join("　"):escapeText(prompt)}</div>
+    <div class="prompt${mode===10 && paint?" order-ticket":""}" aria-live="polite">${chain?chain.map(escapeText).join(" → "):tasks?(combined?escapeText(prompt)+" ／ ":"")+tasks.map((t,i)=>escapeText(player(combined?works[0].authors![i]:works[i].authors![0]).name)+"："+escapeText(t)).join("　"):escapeText(reviews?summary:prompt)}${mode===9 && edit?" ・ 青い印まで線をつなごう":""}</div>
     ${guess && me && !ph.ready?'<form class="caption"><input required maxlength="32" placeholder="何に見えた？"><button>伝える</button></form>':guess && ph.ready?"送信済み":""}
     ${paint || guess || hunt?`<div class="paper-area">${works.length?easel:"みんなが制作中です"}${edit?toolbox:""}</div>`:
       `<section class="works count-${works.length}">${gallery}</section>
-      <nav>${[0,1,3,5,8].map(i=>`<button data-cheer="${i}">${STAMPS[i]}</button>`).join("")}</nav>`}
+      <nav>${chain && results?Array.from({length:ph.rounds},(_,i)=>`<button data-chain="${i}" aria-pressed="${page===i}">伝言 ${i+1}</button>`).join(""):""}${[0,1,3,5,8].map(i=>`<button data-cheer="${i}">${STAMPS[i]}</button>`).join("")}</nav>`}
   </div>`;
 }
 
 export function bindWorkshop(root:HTMLElement,room:Room,send:(m:ClientMsg)=>void) {
   const ph=room.phase;
   if(ph.kind!=="playing" || !ph.studio) return;
+  if(ph.studio.festival)return bindFestival(root,room,send);
   const {works,stage}=ph.studio;
-  if(stage==="results") sfx.fanfare();
+  if(stage==="results" && ph.studio.chain) sfx.click();
+  else if(stage==="results") sfx.fanfare();
   else sfx.step();
   const caption=root.querySelector<HTMLFormElement>(".caption");
   if(caption) caption.onsubmit=e=>{
@@ -161,6 +175,16 @@ export function bindWorkshop(root:HTMLElement,room:Room,send:(m:ClientMsg)=>void
     return;
   }
   if(stage==="paint" && works.length) {
+    const segment=ph.studio.segment;
+    if(room.settings.mode===8 || room.settings.mode===9)root.querySelector(".sketch-tool option[value=fill]")?.remove();
+    if(segment!==undefined){
+      const guide=document.createElement("div");
+      guide.className="join-guide";
+      guide.setAttribute("aria-hidden","true");
+      if(segment>0)guide.append(document.createElement("i"));
+      if(segment+1<ph.rounds)guide.append(document.createElement("b"));
+      root.querySelector(".sheet")!.append(guide);
+    }
     const one=room.settings.mode===5 && !!root.querySelector(".kit");
     if(one)root.classList.add("one-stroke");
     const submit=root.querySelector<HTMLButtonElement>(".submit-art");
@@ -176,9 +200,15 @@ export function bindWorkshop(root:HTMLElement,room:Room,send:(m:ClientMsg)=>void
     const play=piece.querySelector<HTMLButtonElement>(".movie");
     if(play) play.onclick=api.replay;
     if(stage==="show" && room.settings.mode===4) void api.replay();
+    if(stage==="show" && [8,9].includes(room.settings.mode))piece.classList.add("joint-reveal");
     const png=piece.querySelector<HTMLButtonElement>(".png");
     if(png) png.onclick=api.download;
   });
-  root.querySelectorAll<HTMLButtonElement>("[data-vote]").forEach(b=>b.onclick=()=>send({t:"vote",index:Number(b.dataset.vote)}));
+  root.querySelectorAll<HTMLButtonElement>("[data-chain]").forEach(b=>b.onclick=()=>send({t:"chainPage",page:Number(b.dataset.chain)}));
+  root.querySelectorAll<HTMLButtonElement>("[data-vote]").forEach(b=>b.onclick=()=>{
+    const guess=root.querySelector<HTMLSelectElement>(".guess-choice");
+    const medal=root.querySelector<HTMLSelectElement>(".duo-medal");
+    send({t:"vote",index:Number(b.dataset.vote),...(guess && medal?{guess:Number(guess.value),medal:Number(medal.value)}:{})});
+  });
   root.querySelectorAll<HTMLButtonElement>("[data-cheer]").forEach(b=>b.onclick=()=>send({t:"stamp",stamp:Number(b.dataset.cheer)}));
 }
