@@ -1,3 +1,7 @@
+import wolf from "./assets/music/wolf.mp3";
+import parade from "./assets/music/parade.mp3";
+import memory from "./assets/music/memory.mp3";
+import rivals from "./assets/music/rivals.mp3";
 import punchline from "./assets/music/punchline.mp3";
 import baton from "./assets/music/baton.mp3";
 import palette from "./assets/music/palette.mp3";
@@ -5,6 +9,10 @@ import clue from "./assets/music/clue.mp3";
 import cloud from "./assets/music/cloud.mp3";
 
 export const tracks = {
+  wolf:{title:"ひつじのふり",src:wolf},
+  parade:{title:"ことばのパレード",src:parade},
+  memory:{title:"ゆめの記憶帳",src:memory},
+  rivals:{title:"ライバル大集合",src:rivals},
   palette: { title: "パレット日和", src: palette },
   clue: { title: "こっそり行進曲", src: clue },
   cloud: { title: "雲のスケッチ", src: cloud },

@@ -24,10 +24,11 @@ export class Telephone {
   ready=new Set<string>();
   readonly steps:number;
   private chains:{texts:string[]; pictures:Sketch[]}[];
-  constructor(private ids:string[],rng:()=>number) {
+  constructor(private ids:string[],rng:()=>number, pack:string[]=[]) {
     this.steps=4;
     const pool=[...telephonePrompts];
-    this.chains=ids.map(()=>({texts:pool.splice(Math.floor(rng()*pool.length),1),pictures:[]}));
+    const custom=[...pack];
+    this.chains=ids.map(()=>({texts:custom.length?custom.splice(Math.floor(rng()*custom.length),1):pool.splice(Math.floor(rng()*pool.length),1),pictures:[]}));
     this.prepare();
   }
   private current(i:number){return this.chains[(i+this.turn)%this.ids.length]}

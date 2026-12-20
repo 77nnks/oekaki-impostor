@@ -1,0 +1,82 @@
+import {openBrowser,newPlayer,shooter,check,URL} from "./lib.mjs";
+export async function run(){
+  const browser=await openBrowser(),errors=[],shot=shooter("festival");
+  try{
+    const players=await Promise.all(["青","白","赤"].map(n=>newPlayer(browser,errors,n)));
+    const [a,b,c]=players;
+    for(const [i,p] of players.entries()){
+      await p.route(/\/art\/[a-f0-9]+\.webp$/,r=>r.fulfill({path:"art/images/"+r.request().url().split("/").pop(),headers:{"Access-Control-Allow-Origin":"*"}}));
+      await p.goto(URL);
+      await p.fill(".name",["青","白","赤"][i]);
+      await p.click(".to-online");
+    }
+    await b.setViewportSize({width:375,height:667});
+    await a.click(".create");
+    await b.fill(".code",await a.textContent(".big-code"));await b.click(".join");
+    await b.waitForSelector(".party-open");
+    await b.click(".party-open");await b.click("[data-tab=prompt]");
+    await b.fill(".pack-word","ひみつのお題");await b.click(".pack-save");
+    await a.click(".party-open");await a.click("[data-tab=prompt]");
+    await a.waitForSelector(".pack-count:has-text('1')");
+    check(!((await a.content()).includes("ひみつのお題")),"他人のお題は発表前に届かない");
+    await a.click(".party-panel .dismiss");
+    const draw=async p=>{
+      await p.waitForSelector(".submit-art");
+      await p.waitForFunction(()=>document.querySelector(".festival-sheet canvas")?.getContext("2d").getImageData(0,0,1,1).data[3]);
+      await p.click(".festival-sheet canvas");
+      await p.waitForSelector(".back-line:enabled");
+      await p.click(".submit-art");
+    };
+    for(const mode of [12,13,14,11]){
+      await a.click(".party-open");await a.click("[data-tab=games]");
+      if(mode===12)await shot(a,"menu");
+      await a.click('[data-mode="'+mode+'"]');
+      await a.waitForSelector(".extras-open:has-text('"+({12:"しりとり",13:"うろ覚え",14:"バトル",11:"ウルフ"})[mode]+"')");
+      if(mode===11){
+        check(await a.isDisabled(".start"),"ウルフは3人から");
+        await c.fill(".code",await a.textContent(".big-code"));await c.click(".join");
+      }
+      const group=players.slice(0,mode===11?3:2);
+      await a.click(".start");
+      if(mode===12){
+        for(const [i,word] of ["りんご","ごりら","らっぱ","ぱんだ"].entries()){
+          const p=group[i%2];
+          await p.fill(".reading",word);
+          await draw(p);
+        }
+        await a.waitForSelector(".prompt:has-text('3 / 3')");
+      }else{
+        if(mode===13){
+          await b.waitForSelector(".memory-card");await shot(b,"study");
+        }
+        await Promise.all(group.map(draw));
+        if(mode===14){
+          for(const p of group){
+            await p.waitForSelector(".battle-done");
+            await p.click(".festival-sheet canvas");
+            await p.waitForSelector(".battle-marks i");
+            await p.click(".battle-done");
+          }
+        }else{
+          if(mode===13){
+            await b.waitForSelector(".funny");
+            await b.click(".memory-card");
+            await b.click(".memory-card.large");
+            await shot(b,"vote");
+          }
+          for(const [i,p] of group.entries()){
+            if(mode===11)await p.selectOption(".pick",String((i+1)%group.length));
+            await p.click(".cast");
+          }
+        }
+      }
+      await a.waitForSelector(".rematch");
+      await b.waitForSelector(".phase-results");
+      await b.locator(".piece").last().evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
+      await shot(b,"result-"+mode);
+      check(await b.locator(".piece canvas").evaluateAll(list=>list.every(el=>el.clientHeight>0 && el.getBoundingClientRect().bottom<=innerHeight+1)),"種目"+mode+" スマホの作品表示");
+      await a.click(".rematch");await a.waitForSelector(".lobby");
+    }
+    check(!errors.length,"新種目の画面エラーなし "+errors.join());
+  }finally{await browser.close()}
+}

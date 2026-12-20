@@ -1,0 +1,60 @@
+.memory-card {background:url("./assets/memory.png") no-repeat;background-size:300% 200%;aspect-ratio:1;width:min(70vw,59dvh,520px);align-self:center;box-shadow:0 3px 0 #ac7137,0 6px 12px #59311430;border:4px solid white;border-radius:8%;box-sizing:border-box}
+.festival-actions {display:flex;align-items:center;justify-content:center;gap:5px;flex-wrap:wrap}
+.festival-actions :is(.memory-card,.previous) {width:clamp(72px,15vmin,142px);aspect-ratio:1}
+.festival-actions .previous {aspect-ratio:1.5}
+.previous .easel {width:100%;height:100%}
+.previous .zoom {display:none}
+.festival-actions .reading {width:min(34vw,200px)}
+.festival.desk .festival-actions select {min-width:64px;max-width:30vw}
+.festival-actions .memory-card {cursor:zoom-in}
+.festival-actions .memory-card.large {position:absolute;z-index:15;top:50%;left:50%;transform:translate(-50%,-50%);width:min(78vw,66dvh);cursor:zoom-out;box-shadow:0 0 0 100vmax #301a1077}
+.festival .rest-art {text-align:center;padding:2em;background:#ffe4ad;border-radius:20px}
+.festival .sheet:has(.battle-marks){position:relative}
+.battle-marks {position:absolute;inset:0;pointer-events:none;transform-origin:0 0;transform:var(--view)}
+.battle-marks i {position:absolute;border-radius:50%;translate:-50% -50%;aspect-ratio:1;box-sizing:border-box;border:2px solid #1172c9;box-shadow:0 0 0 2px white}
+.festival .prompt {overflow-wrap:anywhere}
+.festival .piece footer b {text-align:center}
+@media(max-height:460px),(max-width:500px){
+  .festival.desk {gap:3px;padding:4px}
+  .festival.desk :is(button,select,input) {font-size:11px;padding:3px;min-height:24px}
+  .festival .piece footer {font-size:10px}
+  .festival-actions :is(.memory-card,.previous){width:60px}
+  .festival-actions {gap:3px}
+}
+@media(max-height:460px) {
+  .festival .works {grid-template-columns:repeat(auto-fit,minmax(20%,1fr))}
+}
+
+.party-games .party-game {display:flex;align-items:center;text-align:left;gap:8px;color:#4e291c;padding:3px 7px;background:#fffdf5;border:2px solid #784429;border-radius:14px;font-size:clamp(11px,2.1vh,15px)}
+.party-games .party-game small {font-size:.8em;color:#734831}
+.party-games .party-game:is(:hover,:focus-visible):enabled {background:#ffed9f}
+.festival-icon {width:clamp(35px,6.8vh,54px);aspect-ratio:1;flex:none;background-image:url("./assets/festival.png");background-size:300% 200%;border-radius:10px}
+.party-games .party-game:nth-child(-n+3) .festival-icon,.party-games .party-game:nth-child(6) .festival-icon {background-image:url("./assets/memory.png")}
+@media(max-height:540px){
+  .party-games {grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+  .party-panel .party-games .party-game {min-height:34px;gap:4px;padding:1px 3px;font-size:11px}
+  .party-games .festival-icon {width:29px}
+  .party-games .party-game small {display:none}
+  .party-panel [data-page=games] p {display:none}
+  .party-panel [data-page=prompt] h3 {font-size:12px}
+}
+@media(max-width:430px){
+  .party-panel .party-games .party-game {padding:2px;gap:4px;font-size:11px;line-height:1.2}
+}
+@media(max-height:670px) and (orientation:portrait){
+  .party-panel .party-games .party-game {min-height:46px}
+}
+.moment-book.panel {width:min(840px,95vw);text-align:center;padding:10px}
+.moment-book canvas {max-width:100%;max-height:55dvh;aspect-ratio:1.5;border-radius:12px}
+.moment-book nav {display:flex;align-items:center;gap:12px;justify-content:center}
+.moment-book p {font-weight:bold;margin:6px}
+@media(max-height:450px){.moment-book canvas{max-height:40dvh}.moment-book header{margin:0}}
+.festival.phase-results {background:radial-gradient(circle at 50% 35%,#fffce5,#ffe4a9)}
+.festival.phase-results .prompt {color:#753109;font-weight:900}
+@keyframes award-lift {0%{opacity:0;translate:0 18px;scale:.97}75%{translate:0 -3px}100%{opacity:1;translate:0 0;scale:1}}
+@media(prefers-reduced-motion:no-preference){
+  html:not(.still) .phase-results .piece {animation:award-lift .42s ease-out backwards}
+  .phase-results .piece:nth-child(2){animation-delay:.1s}
+  .phase-results .piece:nth-child(3){animation-delay:.2s}
+  .phase-results .piece:nth-child(4){animation-delay:.3s}
+}

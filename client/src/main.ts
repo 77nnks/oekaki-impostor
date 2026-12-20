@@ -10,7 +10,7 @@ import { ART, findArt, stagePool } from "../../shared/src/art";
 import type { ClientMsg, FinaleResult, GameSettings, ServerMsg } from "../../shared/src/protocol";
 import { PARTY_MODES, MEDALS, DEFAULT_SETTINGS, SETTING_CHOICES, WORLDS, DIFFICULTIES } from "../../shared/src/protocol";
 import { APP_BUILD, IS_APP, Connection, createRoom, forgetLastRoom, getServerUrl, inviteUrl, lastRoom, prepareRejoin, setServerUrl } from "./net";
-import { highlights, clearGallery, galleryButton, openGallery, rememberAnswer } from "./gallery";
+import { clearMoments, highlights, clearGallery, galleryButton, openGallery, rememberAnswer } from "./gallery";
 import { setupLayout } from "./layout";
 import { startSolo } from "../../server/src/game/solo";
 import { DEFAULT_RULES, FAST_RULES } from "../../server/src/game/game";
@@ -321,6 +321,7 @@ function leaveRoom(opts: { keepRejoin?: boolean } = {}) {
   state.beforeMatch = null;
   state.playerId = null;
   clearGallery();
+  clearMoments();
   showConnStatus("open");
   state.conn?.close();
   state.conn = null;
@@ -346,6 +347,7 @@ function onMessage(msg: ServerMsg) {
       state.playerId = msg.playerId;
       return;
     case "room":
+      if(msg.phase.kind==="playing" && msg.phase.studio?.stage!=="results")document.querySelector<HTMLDialogElement>(".moment-book")?.close();
       if(state.room?.phase.kind!==msg.phase.kind || (msg.phase.kind==="playing" && msg.phase.studio?.stage!=="results"))
         document.querySelector<HTMLDialogElement>(".night-board[open]")?.close();
       if (state.room?.phase.kind !== msg.phase.kind) {
@@ -404,7 +406,7 @@ function onMessage(msg: ServerMsg) {
     case "drawn":
     case "judge":
     case "answer":
-      if (msg.t === "answer") rememberAnswer(state.room?.phase, msg.answer);
+      if (msg.t === "answer") rememberAnswer(state.room?.phase, msg.answer,state.room?.players??[]);
       if (onPlayMsg(msg)) return render(true);
       return renderSoft();
     case "stamp": {
@@ -485,7 +487,7 @@ function settingsHtml(room: Room, isHost: boolean): string {
       ${isHost?'<button class="tour-cancel">単発に戻す</button>':""}</div>`;
   }
   // CPUの強さは、CPUがいる部屋(1人モード)だけに出す
-  const keys: RuleKey[] = s.mode===7?["memorizeSec","revealSec"]:s.mode>=3 ? ["drawSec"] : (Object.keys(SETTING_LABELS) as RuleKey[]).filter((k) => k !== "cpuLevel" || state.code === "1人");
+  const keys: RuleKey[] = s.mode===7?["memorizeSec","revealSec"]:s.mode===14?["drawSec","revealSec"]:s.mode>=3 ? ["drawSec"] : (Object.keys(SETTING_LABELS) as RuleKey[]).filter((k) => k !== "cpuLevel" || state.code === "1人");
   const rows = keys
     .map((k) => {
       const [label] = SETTING_LABELS[k];
@@ -506,7 +508,7 @@ function settingsHtml(room: Room, isHost: boolean): string {
       <button class="stage-pick" title="ステージ設定" ${isHost ? "" : "disabled"}>${WORLDS[s.world]}・${DIFFICULTIES[s.difficulty]}${isHost ? " ▾" : ""}</button></h4>
     ${isHost && s.mode<3 ? `<div class="presets">${buttons}</div>` : ""}
     ${rows}
-    ${s.mode>=5?`<p>${["一筆で提出！ 2人は秘密の絵を当て合い、3人以上は投票。","絵と言葉を交互に伝えよう","全員で星を探そう。ライフ5で全3面！","同じ背景に秘密の担当を描こう。最後に全員分を重ねて公開！","体のパーツを分担。上下の目印をつなげて合体！","注文が3回追加されるよ。最後まで描き続けよう！"][s.mode-5]}</p>`:s.mode===3?'<p>2人は秘密の絵を当て合おう。3人以上は匿名発表のあとに1票！</p>':s.mode===4?'<p>秘密のお題を描いて次の人へ。全員が描き終えたら、合作を再生しよう！</p>':s.mode ? '<p class="sub">全員で1枚ずつ加筆 → 順番に記憶・探索</p>' : s.quick ? '<p class="sub">描き終わったら公開でき、全員の指摘・見送りで判定に進みます。</p>' : ""}
+    ${s.mode>=5?`<p>${["一筆で提出！ 2人は秘密の絵を当て合い、3人以上は投票。","絵と言葉を交互に伝えよう","全員で星を探そう。ライフ5で全3面！","同じ背景に秘密の担当を描こう。最後に全員分を重ねて公開！","体のパーツを分担。上下の目印をつなげて合体！","注文が3回追加されるよ。最後まで描き続けよう！","3〜4人で絵を見比べ、少数派を探そう！","文字は秘密。前の絵を見て4回つなごう！","10秒だけ見て、記憶を頼りに再現！","全員で加筆。ほかの人の加筆を探そう！"][s.mode-5]}</p>`:s.mode===3?'<p>2人は秘密の絵を当て合おう。3人以上は匿名発表のあとに1票！</p>':s.mode===4?'<p>秘密のお題を描いて次の人へ。全員が描き終えたら、合作を再生しよう！</p>':s.mode ? '<p class="sub">全員で1枚ずつ加筆 → 順番に記憶・探索</p>' : s.quick ? '<p class="sub">描き終わったら公開でき、全員の指摘・見送りで判定に進みます。</p>' : ""}
     <p class="duration">${duration}</p></div>`;
 }
 
@@ -528,7 +530,8 @@ function roomHtml(): string {
   if (ph.kind === "lobby") {
     const { mode, world, difficulty } = room.settings;
     const tooFewStages = (room.tour?.modes??[mode]).some(m=>[1,2,4].includes(m)) && stagePool(world, difficulty).length < room.players.length;
-    const canStart = me?.isHost && !tooFewStages && room.players.length >= (!room.tour && mode === 1 ? 3 : 2);
+    const needsThree=(room.tour?.modes??[mode]).some(m=>m===1 || m===11);
+    const canStart = me?.isHost && !tooFewStages && room.players.length >= (needsThree?3:2);
     return `<div class="room lobby">
       <section class="paper gathering">
         <h2>${solo ? icon("solo")+"1人で遊ぶ" : `<button class="party-open">🎉 パーティー</button><button class="party-ready" aria-pressed="${room.party?.ready.includes(me?.id??"")}" ${me?"":"disabled"}>${room.party?.ready.includes(me?.id??"")?"準備OK ✓":"準備完了"}</button>`}</h2>
@@ -540,7 +543,7 @@ function roomHtml(): string {
       </section>
       <section class="paper setup">
         ${settingsHtml(room, !!me?.isHost)}
-        ${me?.isHost ? `<button class="start primary big"${canStart ? "" : " disabled"}>${tooFewStages ? "ステージを増やしてください" : mode === 1 && !canStart ? "3人から開始" : room.tour?`ツアー開始（${room.tour.modes.length}種目）`:"はじめる"}</button>` : `<p class="wait-host">部屋主が始めるのを待っています</p>`}
+        ${me?.isHost ? `<button class="start primary big"${canStart ? "" : " disabled"}>${tooFewStages ? "ステージを増やしてください" : needsThree && !canStart ? "3人から開始" : room.tour?`ツアー開始（${room.tour.modes.length}種目）`:"はじめる"}</button>` : `<p class="wait-host">部屋主が始めるのを待っています</p>`}
         <button class="leave back">← タイトルへ</button>
       </section>
     </div>`;
@@ -793,7 +796,7 @@ function render(force = false) {
 /** 画面を作り直した後: 遊び方のボタンをつなぎ、開いていれば重ね直す */
 function afterRender() {
   const phase = state.room?.phase.kind;
-  setScene(phase === "playing" ? [3,10].includes(state.room?.settings.mode??0)?"punchline":[4,8,9].includes(state.room?.settings.mode??0)?"baton":"clue" : phase === "lobby" ? "cloud" : "palette");
+  setScene(phase === "playing" ? ([ "wolf","parade","memory","rivals"] as const)[(state.room?.settings.mode??0)-11] ?? ([3,10].includes(state.room?.settings.mode??0)?"punchline":[4,8,9].includes(state.room?.settings.mode??0)?"baton":"clue") : phase === "lobby" ? "cloud" : "palette");
   if (state.screen === "room" && phase !== "playing") {
     ui.querySelector(".room")?.insertAdjacentHTML("beforeend", menuButton);
   }

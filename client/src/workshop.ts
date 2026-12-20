@@ -1,3 +1,4 @@
+import {festivalHtml,bindFestival} from "./festival";
 import { ART } from "../../shared/src/art";
 import { PARTY_MODES, MEDALS, STAMPS, type Sketch, type ClientMsg, type ServerMsg } from "../../shared/src/protocol";
 import { easel, sketch, toolbox } from "./sketch";
@@ -95,6 +96,7 @@ function freeDraw() {
 export function workshopHtml(room:Room,id:string|null) {
   const ph=room.phase;
   if(ph.kind!=="playing" || !ph.studio) return "";
+  if(ph.studio.festival)return festivalHtml(room,id);
   const {stage,prompt,works,own,voted,tasks}=ph.studio;
   const {chain,hunt,choices,reviews,page}=ph.studio;
   const one=room.settings.mode===5;
@@ -145,6 +147,7 @@ export function workshopHtml(room:Room,id:string|null) {
 export function bindWorkshop(root:HTMLElement,room:Room,send:(m:ClientMsg)=>void) {
   const ph=room.phase;
   if(ph.kind!=="playing" || !ph.studio) return;
+  if(ph.studio.festival)return bindFestival(root,room,send);
   const {works,stage}=ph.studio;
   if(stage==="results" && ph.studio.chain) sfx.click();
   else if(stage==="results") sfx.fanfare();

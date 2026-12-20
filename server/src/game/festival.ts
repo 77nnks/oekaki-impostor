@@ -1,0 +1,184 @@
+import {ART_WIDTH as W, ART_HEIGHT as H,HIT_CELLS} from "../../../shared/src/art";
+import {withinBattleLimit} from "../../../shared/src/protocol";
+import type {ClientMsg,Sketch,SketchLine,Studio,Tap} from "../../../shared/src/protocol";
+import {hitCycle,newGrid,paintStroke} from "./paint";
+import {validLines} from "./studio";
+
+const pairs=[
+  ["ペンギン","ニワトリ"],["ライオン","トラ"],["イカ","タコ"],["ケーキ","プリン"],
+  ["カレー","シチュー"],["ウサギ","ネズミ"],["サッカー","ラグビー"],["エビ","カニ"],
+  ["バス","デンシャ"],["サメ","イルカ"],["オバケ","ゾンビ"],["リンゴ","トマト"],
+  ["タイヤキ","サカナ"],["ピアノ","オルガン"],["ユキダルマ","ダルマ"],["キツネ","タヌキ"]
+];
+const kana=(s:string)=>s.normalize("NFKC").trim().replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96));
+function ending(s:string){
+  const c=s.replace(/ー+$/,"").at(-1)??"";
+  return "あいうえおやゆよつ"["ぁぃぅぇぉゃゅょっ".indexOf(c)]??c;
+}
+const clean=(lines:SketchLine[])=>lines.map(({points,width,color,fill,erase})=>({points,width,color,fill,erase}));
+const blank=(art=""):Sketch=>({art,layers:[[]]});
+type Action=Extract<ClientMsg,{t:"festival"}>;
+
+export class Festival {
+  stage:Studio["stage"];
+  turn=0;
+  ready=new Set<string>();
+  private works:Sketch[];
+  private words:string[]=[];
+  private wolf:number;
+  private pair:string[];
+  private sample:number;
+  private guesses=new Map<number,number>();
+  private laughs=new Map<number,number>();
+  private taps=new Map<number,Tap[]>();
+  private answer="";
+  private linkCount=0;
+  private labels:string[]=[];
+  private message="";
+  scores:number[];
+  constructor(readonly mode:number,readonly ids:string[],rng:()=>number,art:string){
+    const pick=(n:number)=>Math.floor(rng()*n);
+    this.stage=mode===13?"study":"paint";
+    this.wolf=pick(ids.length);
+    this.pair=[...pairs[pick(pairs.length)]];
+    if(pick(2))this.pair.reverse();
+    this.sample=pick(6);
+    this.scores=ids.map(()=>0);
+    this.works=Array.from({length:mode===12?4:ids.length},()=>blank(mode===14?art:""));
+  }
+  get complete(){
+    if(this.stage==="guess" || this.mode===12)return this.ready.size===1;
+    return this.ready.size===this.ids.length;
+  }
+  duration(draw:number,reveal:number){
+    switch(this.stage){
+      case "study":return 10000;
+      case "paint":return draw;
+      case "search":return reveal;
+      case "vote":return this.mode===11?45000:25000;
+      case "guess":return 18000;
+      default:return 0;
+    }
+  }
+  update(id:string,turn:number,lines:SketchLine[],done:boolean){
+    const i=this.ids.indexOf(id);
+    if(i<0 || this.stage!=="paint" || this.ready.has(id) || turn!==this.turn || !validLines(lines))return false;
+    if(this.mode===12 && i!==turn%this.ids.length)return false;
+    if(this.mode===14 && !withinBattleLimit(lines))return false;
+    this.works[this.mode===12?turn:i].layers[0]=clean(lines);
+    if(done===true && this.mode!==12)this.ready.add(id);
+    return true;
+  }
+  act(id:string,m:Action){
+    const i=this.ids.indexOf(id);
+    if(i<0 || this.ready.has(id) || m.turn!==this.turn)return false;
+    const word=typeof m.text==="string" && m.text.length<=40?kana(m.text):"";
+    if(this.mode===12 && this.stage==="paint"){
+      if(!/^[ぁ-ゖ][ぁ-ゖー]{0,15}$/.test(word) || !Array.isArray(m.lines) || !this.update(id,m.turn,m.lines,false) || !m.lines.some(l=>!l.erase))return false;
+      this.words[this.turn]=word;
+    }else if(this.stage==="vote"){
+      const valid=(x:number|undefined)=>x!==undefined && Number.isInteger(x) && x>=0 && x<this.ids.length && x!==i;
+      if(!valid(m.choice))return false;
+      if(this.mode===13){
+        if(this.ids.length===2){
+          if(![1,2,3].includes(m.funny!))return false;
+        }else if(!valid(m.funny))return false;
+        this.laughs.set(i,m.funny!);
+      }
+      this.guesses.set(i,m.choice!);
+    }else if(this.stage==="guess" && i===this.wolf && word){
+      this.answer=word;
+    }else if(this.stage==="search"){
+      if(!Array.isArray(m.taps) || m.taps.length>this.ids.length-1 ||
+        !m.taps.every(p=>p && Number.isFinite(p.x) && Number.isFinite(p.y) && p.x>=0 && p.x<=W && p.y>=0 && p.y<=H))return false;
+      this.taps.set(i,m.taps.map(({x,y})=>({x,y})));
+      if(m.pending===true)return true;
+    }else return false;
+    this.ready.add(id);
+    return true;
+  }
+  private count(index:number,map=this.guesses){return [...map.values()].filter(x=>x===index).length}
+  private caught(){
+    const votes=this.count(this.wolf);
+    return votes>0 && this.ids.every((_,i)=>i===this.wolf || this.count(i)<votes);
+  }
+  private finish(){
+    this.stage="results";
+    if(this.mode===11){
+      const caught=this.caught(),counter=caught && this.answer===kana(this.pair[0]);
+      const wolfWins=!caught || counter;
+      this.message=(counter?"逆転！ ":caught?"多数派の勝ち！ ":"ウルフ逃げ切り！ ")+"多数派「"+this.pair[0]+"」／少数派「"+this.pair[1]+"」"+(caught?"　逆転回答「"+(this.answer||"時間切れ")+"」":"");
+      this.scores=this.ids.map((_,i)=>Number((i===this.wolf)===wolfWins)*3);
+      this.labels=this.ids.map((_,i)=>(i===this.wolf?"ウルフ":"多数派")+" ・ "+this.count(i)+"票");
+    }else if(this.mode===12){
+      const used=new Set<string>();
+      this.labels=this.works.map((_,i)=>{
+        const s=this.words[i];
+        const ok=!!s && ending(s)!=="ん" && !used.has(s) && (!i || ending(this.words[i-1]??"")===s[0]);
+        if(ok && i)this.linkCount++;
+        if(s)used.add(s);
+        return (ok?"○ ":"× ")+(s||"時間切れ");
+      });
+      this.message="つながった言葉 "+this.linkCount+" / 3　"+this.labels.join(" → ");
+      this.scores.fill(this.linkCount);
+    }else if(this.mode===13){
+      const duo=this.ids.length===2;
+      const raw=this.ids.map((_,i)=>duo?this.laughs.get(1-i)??0:this.count(i));
+      this.scores=raw.map(x=>duo?x:x?1+Math.round(2*raw.filter(v=>v<x).length/(raw.length-1)):0);
+      this.labels=raw.map((v,i)=>duo?"そっくり度 "+v+"/3":"似てる "+v+"票 ・ 爆笑 "+this.count(i,this.laughs)+"票");
+      this.message="お手本と見比べよう！";
+    }else this.judgeBattle();
+  }
+  private judgeBattle(){
+    // 各レイヤーを独立に消去し、上から見える升目だけを作者に帰属させる。
+    const grid=newGrid();
+    for(const [i,w] of this.works.entries()){
+      const layer=newGrid();
+      for(const l of w.layers[0])paintStroke(layer,{brush:l.erase?"eraser":"pen",color:l.color,size:0,points:l.points},i,undefined,l.width/2);
+      layer.forEach((v,k)=>{if(v>=0)grid[k]=i});
+    }
+    const caught=new Set<number>();
+    for(const [i,taps] of this.taps){
+      const found=new Set([i]);
+      for(const p of taps){
+        const other=hitCycle(grid,p.x,p.y,HIT_CELLS,found);
+        if(other!==null){found.add(other);caught.add(other);this.scores[i]++}
+      }
+    }
+    this.labels=this.scores.map((hits,i)=>{
+      const hidden=grid.includes(i) && !caught.has(i);
+      this.scores[i]=Math.round(3*(hits+Number(hidden))/this.ids.length);
+      return hits+"人発見 ・ "+(!grid.includes(i)?"加筆なし":hidden?"逃げ切り！":"発見された");
+    });
+    this.message="見つけた人数＋逃げ切りボーナスを3点満点に換算";
+  }
+  advance(){
+    this.ready.clear();
+    if(this.stage==="study"){this.stage="paint";return}
+    if(this.stage==="paint"){
+      if(this.mode===12){if(this.turn<3){this.turn++;return}}
+      else {this.stage=this.mode===14?"search":"vote";return}
+    }
+    if(this.stage==="vote" && this.mode===11 && this.caught()){this.stage="guess";return}
+    this.finish();
+  }
+  view(id:string):Studio{
+    const i=this.ids.indexOf(id),stage=this.stage;
+    const everyone=this.works.map((w,j)=>({...w,authors:[this.ids[j%this.ids.length]]}));
+    if(stage==="results")return {stage,prompt:this.message,works:everyone,
+      festival:{labels:this.labels,points:this.scores,sample:this.mode===13?this.sample:undefined}};
+    if(stage==="study")return {stage,prompt:"10秒でポーズと小物を覚えよう",works:[],festival:{sample:this.sample}};
+    if(stage==="search")return {stage,prompt:"自分以外の加筆をタップ！ 1人につき1か所",
+      works:[{art:this.works[0].art,layers:this.works.map(w=>w.layers[0])}],festival:{taps:this.taps.get(i)}};
+    if(stage==="guess")return {stage,prompt:i===this.wolf?"逆転チャンス！ 多数派のお題は？（かな）":"ウルフが多数派のお題を推理中…",
+      works:everyone,festival:{active:i===this.wolf}};
+    if(stage==="vote")return {stage,works:this.mode===11?everyone:this.works,own:i,voted:this.guesses.get(i),
+      prompt:this.mode===11?"相談して、違うお題の人に投票！":"お手本に似ている絵を選ぼう",festival:{sample:this.mode===13?this.sample:undefined}};
+    const active=i>=0 && (this.mode!==12 || this.turn%this.ids.length===i);
+    const prompt=!active?"制作中です…":this.mode===11?"お題「"+this.pair[Number(i===this.wolf)]+"」 ・ 言葉は秘密！":
+      this.mode===12?(this.turn?"前の絵の最後の文字から描こう":"好きな言葉を描こう")+" ・ 読みはひらがなで":
+      this.mode===13?"覚えた絵を再現しよう":"背景にまぎれる加筆を1か所描こう";
+    return {stage,prompt,works:active?[this.works[this.mode===12?this.turn:i]]:[],
+      festival:{active,previous:this.mode===12 && this.turn?this.works[this.turn-1]:undefined}};
+  }
+}

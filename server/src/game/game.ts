@@ -1,3 +1,4 @@
+import { Festival } from "./festival";
 import { Telephone,Hunt } from "./party";
 import { Workshop } from "./studio";
 import { cleanAvatar, type Avatar } from "../../../shared/src/avatar";
@@ -122,7 +123,7 @@ export class Game {
   /** 観戦中の人(始まった部屋に入った人。待合室に戻ると空きがあれば参加者になる) */
   private watchers: { id: string; name: string; connected: boolean; avatar: Avatar }[] = [];
   private extras = { lastBoost: 0, rotateTools: 0, secret: 0 };
-  private workshop?: Workshop | Telephone | Hunt;
+  private workshop?: Workshop | Telephone | Hunt | Festival;
   private mode = 0;
   private boards = new Map<string, RoundState>();
   private course:number[]=[];
@@ -132,6 +133,7 @@ export class Game {
   private spots=new Map<string,number>();
   private moved=new Map<string,number>();
   private customPrompt="";
+  private pack=new Map<string,string>();
   private lobbyReady = new Set<string>();
   private skips = new Set<string>();
   private ready = new Set<string>();
@@ -202,6 +204,7 @@ export class Game {
     const p = this.players.find((x) => x.id === playerId);
     if (!p) return;
     if (this.phase.kind === "lobby") {
+      this.pack.delete(p.id);
       this.spots.delete(p.id);
       this.moved.delete(p.id);
       this.lobbyReady.delete(p.id);
@@ -287,6 +290,12 @@ export class Game {
       if (!p.connected) return;
       if (msg.t==="rematch" && w.stage==="results" && this.host()?.id===p.id) return this.backToLobby(msg.again===true);
       if (msg.t==="stamp") return this.stamp(p.id,msg.stamp,msg.pin);
+      if(w instanceof Festival){
+        const changed=msg.t==="sketch"?w.update(p.id,msg.turn,msg.lines,msg.done):msg.t==="festival" && w.act(p.id,msg);
+        if(changed && w.complete)return this.workshopStep(true);
+        if(changed && ((msg.t==="festival" && !msg.pending) || (msg.t==="sketch" && msg.done)))this.io.send(p.id,this.roomMsg(p.id));
+        return;
+      }
       if(w instanceof Hunt){
         if(msg.t==="hunt" && w.tap(p.id,msg.turn,msg.x,msg.y,this.io.now())){
           if(w.complete || !w.lives) return this.workshopStep(true);
@@ -313,7 +322,7 @@ export class Game {
       case "tour":
         if(this.phase.kind==="lobby" && p===this.host() && !this.players.some(x=>x.cpu) &&
             Array.isArray(msg.modes) && msg.modes.length<=8 && msg.modes.length!==1 &&
-            msg.modes.every(m=>[0,2,3,4,5,6,7,8,9,10].includes(m))) {
+            msg.modes.every(m=>[0,2,3,4,5,6,7,8,9,10,11,12,13,14].includes(m))) {
           this.course=[...msg.modes];
           this.lobbyReady.clear();
           this.broadcastRoom();
@@ -324,6 +333,14 @@ export class Game {
           this.io.now()-(this.moved.get(p.id)??-Infinity)>=300) {
           this.moved.set(p.id,this.io.now());
           this.spots.set(p.id,Math.min(89,Math.max(11,Math.round(msg.x))));
+          this.broadcastRoom();
+        }
+        return;
+      case "pack":
+        if(this.phase.kind==="lobby" && p.connected && typeof msg.text==="string" && msg.text.length<=32){
+          const text=msg.text.trim();
+          if(text)this.pack.set(p.id,text);
+          else this.pack.delete(p.id);
           this.broadcastRoom();
         }
         return;
@@ -342,7 +359,7 @@ export class Game {
         }
         return;
       case "start":
-        if (this.phase.kind === "lobby" && this.host()?.id === p.id && this.players.length >= (!this.course.length && this.mode === 1 ? 3 : this.minPlayers)) this.start();
+        if (this.phase.kind === "lobby" && this.host()?.id === p.id && this.players.length >= ((this.course.length?this.course:[this.mode]).some(m=>m===1 || m===11) ? 3 : this.minPlayers)) this.start();
         return;
       case "settings":
         if (this.phase.kind !== "lobby" || this.host()?.id !== p.id || !msg.settings || typeof msg.settings !== "object") return;
@@ -474,8 +491,8 @@ export class Game {
 
   private tally() {
     const w=this.workshop;
-    const scores=this.players.map(p=>w instanceof Workshop?w.score(w.ids.indexOf(p.id)):p.score);
-    const contest=!w || (w instanceof Workshop && !w.relay && !w.combined);
+    const scores=this.players.map((p,i)=>w instanceof Festival?w.scores[i]:w instanceof Workshop?w.score(w.ids.indexOf(p.id)):p.score);
+    const contest=!w || (w instanceof Festival && w.mode!==12) || (w instanceof Workshop && !w.relay && !w.combined);
     const best=Math.max(...scores);
     // 種目終了時のみ集計。再接続や結果の再送、ページ送りでは増やさない。
     for(const [i,p] of this.players.entries()){
@@ -494,7 +511,8 @@ export class Game {
     if(!this.course.length)return;
     for(const [i,p] of this.players.entries()){
       let points:number;
-      if(w instanceof Hunt) points=w.cleared;
+      if(w instanceof Festival) points=w.scores[i];
+      else if(w instanceof Hunt) points=w.cleared;
       else if(w instanceof Telephone || w?.relay || w?.combined) points=w.completed?3:0;
       else if(w?.duo) points=scores[i]*3;
       else {
@@ -527,7 +545,10 @@ export class Game {
     this.voters.clear();
     this.ready.clear();
     if (this.mode>=3) {
-      if(this.mode===6) this.workshop=new Telephone([...this.order],this.io.rng);
+      const pack=[...new Set(this.pack.values())];
+      const prompt=[3,5].includes(this.mode) && pack.length?pack[Math.floor(this.io.rng()*pack.length)]:this.customPrompt;
+      if(this.mode>=11)this.workshop=new Festival(this.mode,[...this.order],this.io.rng,this.mode===14?this.pickStage().id:"");
+      else if(this.mode===6) this.workshop=new Telephone([...this.order],this.io.rng,pack);
       else if(this.mode===7) this.workshop=new Hunt(()=>{
         const art=this.pickStage();
         this.matchArt.add(art.id);
@@ -537,7 +558,7 @@ export class Game {
         const art=this.pickStage();
         this.matchArt.add(art.id);
         return art.id;
-      },this.io.rng,this.customPrompt,this.mode);
+      },this.io.rng,prompt,this.mode);
       return this.workshopStep(false);
     }
     if (!this.mode) return this.startRound(0);
@@ -562,7 +583,7 @@ export class Game {
   private workshopStep(advance:boolean) {
     const w=this.workshop!;
     if(advance) w.advance();
-    const ms=w.stage==="study"?this.rules.memorizeMs:w.stage==="search"?this.rules.revealMs:w.stage==="guess"?20000:w.stage==="paint"?this.rules.drawMs:w.stage==="show"?7000:w.stage==="vote"?20000:0;
+    const ms=w instanceof Festival?w.duration(this.rules.drawMs,this.rules.revealMs):w.stage==="study"?this.rules.memorizeMs:w.stage==="search"?this.rules.revealMs:w.stage==="guess"?20000:w.stage==="paint"?this.rules.drawMs:w.stage==="show"?7000:w.stage==="vote"?20000:0;
     const orders=w instanceof Workshop && w.mode===10 && w.stage==="paint";
     const end=orders && w.orderCount>1 && this.phase.kind==="playing"?this.phase.endsAt:this.io.now()+ms;
     if(w.stage==="results") this.tally();
@@ -908,7 +929,7 @@ export class Game {
     this.workshop=undefined;
     this.cancelTimer?.();
     this.round = null;
-    if(this.saved && this.leg+1<this.course.length && this.players.filter(p=>p.connected).length>=2) {
+    if(this.saved && this.leg+1<this.course.length && this.players.filter(p=>p.connected).length>=(this.course[this.leg+1]===11?3:2)) {
       this.leg++;
       this.start();
       return;
@@ -926,6 +947,7 @@ export class Game {
     this.players = this.players.filter((p) => p.connected);
     this.watchers = this.watchers.filter((w) => w.connected); // 試合のあいだ戻らなかった観戦は外す
     this.promoteWatchers();
+    for(const id of this.pack.keys())if(!this.players.some(p=>p.id===id))this.pack.delete(id);
     this.broadcastRoom();
     if(repeat)this.start();
   }
@@ -951,6 +973,10 @@ export class Game {
   /** 誰も早送りしないときの試合全体の秒数。観戦者は含めない。 */
   private matchSeconds() {
     const r = this.rules;
+    if(this.mode===11)return r.drawMs/1000+63;
+    if(this.mode===12)return 4*r.drawMs/1000;
+    if(this.mode===13)return r.drawMs/1000+35;
+    if(this.mode===14)return (r.drawMs+r.revealMs)/1000;
     if(this.mode===7)return 3*(r.memorizeMs+r.revealMs+7000)/1000;
     if(this.mode===8 || this.mode===9)return this.rules.drawMs/1000+7;
     if(this.mode===6)return 2*(r.drawMs/1000+20)+7*this.players.length;
@@ -996,7 +1022,7 @@ export class Game {
     const tour=this.course.length?{modes:[...this.course],index:this.leg,totals:Object.fromEntries(this.totals)}:undefined;
     const night=phase.kind!=="playing" || phase.studio?.stage==="results"
       ?Object.fromEntries(players.flatMap(p=>this.night.has(p.id)?[[p.id,{...this.night.get(p.id)!}]]:[])):undefined;
-    return { t: "room", tour, party:{night,spots:Object.fromEntries(this.spots),prompt:this.customPrompt,ready:[...this.lobbyReady],skips:[...this.skips],medals:phase.kind==="finale"?Object.fromEntries(this.medals):{}}, players, watchers: this.watchers.filter((w) => w.connected).map((w) => ({ id: w.id, name: w.name, avatar: w.avatar })), phase, serverTime: this.io.now(), settings: this.settings(), matchSeconds: this.matchSeconds() };
+    return { t: "room", tour, party:{night,packCount:this.pack.size,ownPrompt:this.pack.get(id),spots:Object.fromEntries(this.spots),prompt:this.customPrompt,ready:[...this.lobbyReady],skips:[...this.skips],medals:phase.kind==="finale"?Object.fromEntries(this.medals):{}}, players, watchers: this.watchers.filter((w) => w.connected).map((w) => ({ id: w.id, name: w.name, avatar: w.avatar })), phase, serverTime: this.io.now(), settings: this.settings(), matchSeconds: this.matchSeconds() };
   }
 
   private broadcastRoom() {

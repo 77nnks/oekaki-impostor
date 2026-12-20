@@ -1,5 +1,6 @@
 import {STAMPS,type ArtworkPin,type ClientMsg,type ServerMsg} from "../../shared/src/protocol";
 import {sound} from "./sound";
+import {openMoments,momentCount} from "./gallery";
 import {panel} from "./panel";
 
 type Room=Extract<ServerMsg,{t:"room"}>;
@@ -7,6 +8,12 @@ export function nightBoard(room:Room){
   const board=panel("night-board","今夜の戦績",`
     <table><thead><tr><th>名前</th><th>種目</th><th>首位</th><th>発見</th><th>完封</th><th>賞・票</th></tr></thead><tbody></tbody></table>
     <p>この部屋で終えた種目の合計。首位は同率を含み、協力種目は除きます。完封は加筆を一度も発見されなかった回数です。</p>`);
+  if(momentCount()){
+    const album=document.createElement("button");
+    album.textContent=`珍プレー名鑑（${momentCount()}）`;
+    album.onclick=openMoments;
+    board.append(album);
+  }
   const body=board.querySelector("tbody")!;
   for(const p of room.players){
     const s=room.party?.night?.[p.id];
