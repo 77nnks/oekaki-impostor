@@ -1,6 +1,7 @@
 // 結果画面のアルバム。答え合わせを受信した回だけ、待合室に戻るまで手元に残す。
 import { ART_HEIGHT, ART_WIDTH, findArt } from "../../shared/src/art";
 import type { Phase, RoundAnswer } from "../../shared/src/protocol";
+import { compare } from "./compare";
 import { drawAnswerLayer, loadArt } from "./paint";
 
 type Entry = { artId: string; palette: string[]; answer: RoundAnswer };
@@ -52,7 +53,7 @@ export function openGallery() {
   panel.className = "gallery";
   panel.setAttribute("aria-labelledby", "gallery-title");
   panel.innerHTML = `
-    <header><h2 id="gallery-title">この試合のアルバム</h2><button class="close-gallery" aria-label="閉じる">×</button></header>
+    <header><h2 id="gallery-title">この試合のアルバム</h2><button class="compare-gallery" aria-pressed="false">比較</button><button class="close-gallery" aria-label="閉じる">×</button></header>
     <select aria-label="ラウンドを選ぶ"></select>
     <div class="gallery-preview"><img alt=""></div>
     <div class="gallery-modes" role="group" aria-label="保存する絵">
@@ -71,6 +72,8 @@ export function openGallery() {
   const save = panel.querySelector<HTMLButtonElement>(".save-png")!;
   const share = panel.querySelector<HTMLButtonElement>(".share-png")!;
   const buttons = panel.querySelectorAll<HTMLButtonElement>("[data-mode]");
+  const toggle = panel.querySelector<HTMLButtonElement>(".compare-gallery")!;
+  let split = false;
   let mode: Mode = "finished";
   let file: File | undefined;
   let url = "";
@@ -78,6 +81,9 @@ export function openGallery() {
 
   const update = async () => {
     const current = ++revision;
+    panel.querySelector(".compare-sheet")?.remove();
+    preview.hidden = split;
+    toggle.setAttribute("aria-pressed",String(split));
     const entry = entries.get(Number(select.value))!;
     buttons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
     share.hidden = true;
@@ -89,6 +95,11 @@ export function openGallery() {
     url = "";
     status.textContent = "画像を準備中…";
     try {
+      if (split) {
+        const image = await loadArt(entry.artId,entry.palette);
+        if (revision !== current || !panel.open) return;
+        compare(preview.parentElement!,image,entry.answer);
+      }
       const png = await makePng(entry, mode);
       if (revision !== current || !panel.open) return;
       file = png;
@@ -97,13 +108,19 @@ export function openGallery() {
       preview.alt = select.selectedOptions[0].text + " " + modes[mode];
       save.disabled = false;
       share.hidden = !navigator.canShare?.({ files: [png] });
-      status.textContent = mode === "pair" ? "左が元の絵、右が完成した絵です。" : "名前や部屋コードは画像に入りません。";
+      status.textContent = split ? "左が元の絵、右が完成。保存は完成絵です。" : mode === "pair" ? "左が元の絵、右が完成した絵です。" : "名前や部屋コードは画像に入りません。";
     } catch {
       if (revision === current) status.textContent = "画像を作れませんでした。もう一度選んでください。";
     }
   };
+  toggle.onclick = () => {
+    split = !split;
+    mode = "finished";
+    void update();
+  };
   select.onchange = update;
   buttons.forEach((b) => b.onclick = () => {
+    split = false;
     mode = b.dataset.mode as Mode;
     void update();
   });

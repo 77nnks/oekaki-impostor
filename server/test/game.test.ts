@@ -93,8 +93,8 @@ describe("部屋の進行", () => {
       const m = f.last(pid, "room");
       return m?.t === "room" ? m.settings : null;
     };
-    expect(settings(b)).toEqual({ mode: 0, world: 0, difficulty: 0, lastBoost: 0, rotateTools: 0, secret: 0, memorizeSec: 15, drawSec: 20, revealSec: 15, cycles: 3, quick: 1, cpuLevel: 1 });
-    const want = { mode: 0, lastBoost: 0, rotateTools: 0, secret: 0, world: 0, difficulty: 0, memorizeSec: 30, drawSec: 45, revealSec: 20, cycles: 3, quick: 0, cpuLevel: 1 };
+    expect(settings(b)).toEqual({ tapLimit: 5, mode: 0, world: 0, difficulty: 0, lastBoost: 0, rotateTools: 0, secret: 0, memorizeSec: 15, drawSec: 20, revealSec: 30, cycles: 3, quick: 1, cpuLevel: 1 });
+    const want = { tapLimit: 5, mode: 0, lastBoost: 0, rotateTools: 0, secret: 0, world: 0, difficulty: 0, memorizeSec: 30, drawSec: 45, revealSec: 20, cycles: 3, quick: 0, cpuLevel: 1 };
     g.handle(b, { t: "settings", settings: want });
     expect(settings(b)?.drawSec).toBe(20);
     g.handle(a, { t: "settings", settings: { ...want, drawSec: 7 } });
@@ -256,7 +256,7 @@ describe("ラウンドの流れ", () => {
     expect(f.last(a, "drawn")?.t === "drawn" && (f.last(a, "drawn") as { totalStrokes: number }).totalStrokes).toBe(0);
   });
 
-  it("最後に置いた丸を本人だけに復元し、時間切れで採点する", () => {
+  it("指摘の編集を本人だけに復元し、時間切れで採点する", () => {
     const f = fakeIO();
     const g = new Game("ABCD", f.io, { ...DEFAULT_RULES, quick: 1 });
     const a = g.join("描く") as string;
@@ -266,16 +266,16 @@ describe("ラウンドの流れ", () => {
     f.advance(DEFAULT_RULES.memorizeMs);
     g.handle(a, { t: "stroke", stroke: line(200, 200, 600, 200, paletteOf(f, a)[0]) });
     f.advance(DEFAULT_RULES.drawMs);
-    const aim = { t: "aim", round: 0, cycle: 0, x: 400, y: 200 } as const;
-    g.handle(b, { ...aim, y: 800 });
+    const aim = { t: "marks" as const, round: 0, cycle: 0, taps: [{x:400,y:200}], done:false };
+    g.handle(b, { ...aim, taps: [{x:400,y:800}] });
     g.handle(b, aim);
-    g.handle(b, { ...aim, cycle: 1, y: 900 });
+    g.handle(b, { ...aim, cycle: 1, taps: [{x:400,y:900}] });
     g.handle(c, aim);
     g.handle(c, { t: "pass" });
     g.handle(c, aim);
     expect(g.step).toBe("reveal");
     g.resendState(b);
-    expect(f.last(b, "myTap")).toMatchObject({ tap: { x: 400, y: 200 }, acted: false });
+    expect(f.last(b, "myTap")).toMatchObject({ taps: [{ x: 400, y: 200 }], acted: false });
     expect(f.last(a, "myTap")).toBeUndefined();
     expect(JSON.stringify(f.last(c, "room"))).not.toContain('"x":400');
     f.advance(DEFAULT_RULES.revealMs);
@@ -639,7 +639,7 @@ describe("進行設定と再戦", () => {
   it("時間制では描き終わりや全員の回答で早送りしない", () => {
     const { f, g, a, b } = twoPlayers({ ...DEFAULT_RULES, quick: 0 });
     const room = f.last(a, "room");
-    expect(room?.t === "room" && room.matchSeconds).toBe(284);
+    expect(room?.t === "room" && room.matchSeconds).toBe(404);
     f.advance(DEFAULT_RULES.memorizeMs);
     g.handle(a, { t: "finishDraw", round: 0, cycle: 0 });
     expect(g.step).toBe("draw");
@@ -669,12 +669,12 @@ describe("進行設定と再戦", () => {
     expect(g.step).toBe("reveal");
     g.handle(c, { t: "pass" });
     expect(g.step).toBe("judge");
-    expect(g.scoreOf(b)).toBe(-10);
+    expect(g.scoreOf(b)).toBe(-15);
     f.advance(DEFAULT_RULES.judgeMs);
     g.handle(a, done); // 前の回の遅延メッセージ
-    f.advance(DEFAULT_RULES.revealMs);
+    f.advance(DEFAULT_RULES.drawMs - 1);
     expect(g.step).toBe("draw");
-    expect(g.scoreOf(b)).toBe(-10);
+    expect(g.scoreOf(b)).toBe(-15);
   });
 
   it("1人モードで答え合わせを飛ばしても、前のタイマーが次のラウンドに干渉しない", () => {
@@ -684,7 +684,7 @@ describe("進行設定と再戦", () => {
     g.join("CPU", undefined, true);
     g.handle(a, { t: "start" });
     const room = f.last(a, "room");
-    expect(room?.t === "room" && room.matchSeconds).toBe(98);
+    expect(room?.t === "room" && room.matchSeconds).toBe(118);
     f.advance(15000 + 20000 + 2000 + 4000);
     expect(g.step).toBe("roundEnd");
     g.handle(a, { t: "skipAnswer", round: 0 });
@@ -879,5 +879,67 @@ describe("お絵描き対戦の時間切れと再接続", () => {
     expect(game.phaseKind).toBe("playing");
     game.handle(a,{t:"rematch"});
     expect(game.phaseKind).toBe("lobby");
+  });
+});
+
+describe("複数指摘の一括判定", () => {
+  it("5か所を最終確認の最後まで編集でき、時間切れで全件判定する", () => {
+    const { f,g,a,b } = twoPlayers({...DEFAULT_RULES,cellsPerPoint:1});
+    f.advance(DEFAULT_RULES.memorizeMs);
+    const taps = [100,300,500,700,900].map(y=>({x:400,y}));
+    for(const {y} of taps) {
+      g.handle(a,{t:"stroke",stroke:{...line(100,y,1200,y,paletteOf(f,a)[0]),size:2}});
+    }
+    expect(f.last(a,"drawn")).toMatchObject({cyclePoints:100});
+    f.advance(DEFAULT_RULES.drawMs);
+    const marks = {t:"marks" as const,round:0,cycle:0,taps,done:false};
+    g.handle(b,marks);
+    f.advance(30000);
+    expect(g.step).toBe("reveal");
+    g.handle(b,{...marks,taps:taps.slice(0,3)});
+    f.advance(4999);
+    expect(f.last(b,"judge")).toBeUndefined();
+    g.handle(b,marks);
+    g.handle(b,{...marks,taps:[...taps,taps[0]],done:true});
+    g.handle(b,{...marks,taps:[{x:NaN,y:20}],done:true});
+    g.resendState(b);
+    expect(f.last(b,"myTap")).toMatchObject({taps,acted:false});
+    expect(g.scoreOf(b)).toBe(0);
+    f.advance(1);
+    expect(g.step).toBe("judge");
+    expect(g.scoreOf(a)).toBe(0);
+    expect(g.scoreOf(b)).toBe(150);
+  });
+
+  it("同じ加筆は1回分だけ加点し、誤答は個別に減点する", () => {
+    const { f,g,a,b } = twoPlayers();
+    f.advance(DEFAULT_RULES.memorizeMs);
+    g.handle(a,{t:"stroke",stroke:line(100,200,1000,200,paletteOf(f,a)[0])});
+    f.advance(DEFAULT_RULES.drawMs);
+    g.handle(b,{t:"marks",round:0,cycle:0,done:true,taps:[{x:200,y:200},{x:700,y:200},{x:500,y:800}]});
+    expect(g.step).toBe("judge");
+    expect(g.scoreOf(b)).toBe(15);
+    expect(f.last(b,"judge")).toMatchObject({result:{finds:[
+      {hit:true,delta:30},{alreadyFound:true,delta:0},{hit:false,delta:-15}
+    ]}});
+  });
+
+  it("上限と探索時間は独立し、無効な更新は最後の有効な編集を壊さない", () => {
+    const f=fakeIO(), g=new Game("TEST",f.io);
+    const a=g.join("描く") as string,b=g.join("探す") as string;
+    g.handle(a,{t:"settings",settings:{tapLimit:1,revealSec:5}});
+    g.handle(a,{t:"settings",settings:{tapLimit:11}});
+    g.handle(b,{t:"settings",settings:{tapLimit:10}});
+    expect(f.last(a,"room")).toMatchObject({settings:{tapLimit:1,revealSec:5}});
+    g.handle(a,{t:"start"});
+    f.advance(DEFAULT_RULES.memorizeMs+DEFAULT_RULES.drawMs);
+    const mark={t:"marks" as const,round:0,cycle:0,done:false,taps:[{x:100,y:100}]};
+    g.handle(b,mark);
+    g.handle(b,{...mark,taps:[]});
+    g.handle(b,{...mark,taps:[...mark.taps,...mark.taps],done:true});
+    f.advance(9999);
+    expect(g.step).toBe("reveal");
+    f.advance(1);
+    expect(f.last(b,"judge")).toMatchObject({result:{finds:[{tap:null,delta:0}]}});
   });
 });

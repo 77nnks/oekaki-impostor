@@ -28,6 +28,7 @@ import { icon, logo, sparkles } from "./artwork";
 import "./storybook.css";
 import { bookTabs } from "./pages";
 import "./fit.css";
+import "./stamps.css";
 import { menuButton, setupMenu } from "./settings";
 
 /** 中継サーバーへの接続と、1人モード(手元で動かす)の共通の形 */
@@ -421,7 +422,8 @@ type RuleKey = Exclude<keyof GameSettings, "mode" | "world" | "difficulty" | "la
 const SETTING_LABELS: { [K in RuleKey]: [string, string] } = {
   memorizeSec: ["覚える時間", "秒"],
   drawSec: ["加筆の時間", "秒"],
-  revealSec: ["公開の時間", "秒"],
+  revealSec: ["探索（＋確認5秒）", "秒"],
+  tapLimit: ["指摘の上限", "か所"],
   cycles: ["加筆の回数", "回"],
   quick: ["進行", ""],
   cpuLevel: ["CPUの強さ", ""],

@@ -7,10 +7,11 @@ const tasks = ["小さな王様","空飛ぶおやつ","こっそり隠れた猫"
 
 export function validLines(lines: SketchLine[]) {
   if (!Array.isArray(lines) || lines.length>300) return false;
-  let size = 0;
+  let size = 0, fills = 0;
   return lines.every(s=>s && typeof s.color==="string" && /^#[0-9a-f]{6}$/i.test(s.color)
     && Number.isInteger(s.width) && s.width>=1 && s.width<=80 && typeof s.erase==="boolean"
     && Array.isArray(s.points) && s.points.length>=2 && !(s.points.length%2)
+    && (s.fill === undefined || (s.fill === true && !s.erase && s.points.length===2 && ++fills<=8))
     && (size+=s.points.length)<=24000
     && s.points.every((v,i)=>Number.isInteger(v) && v>=0 && v<=(i%2?ART_HEIGHT:ART_WIDTH)));
 }
@@ -57,7 +58,7 @@ export class Workshop {
   update(id:string,turn:number,lines:SketchLine[],done:boolean) {
     const i=this.ids.indexOf(id);
     if (i<0 || this.stage!=="paint" || this.turn!==turn || this.ready.has(id) || !validLines(lines)) return false;
-    this.current(i).layers[turn]=lines.map(({color,width,erase,points})=>({color,width,erase,points}));
+    this.current(i).layers[turn]=lines.map(({color,width,erase,points,fill})=>({color,width,erase,points,fill}));
     if(done===true) this.ready.add(id);
     return true;
   }

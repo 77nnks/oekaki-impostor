@@ -29,7 +29,7 @@ const STEPS: { img: string; title: string; body: string }[] = [
   {
     img: stepFind,
     title: "3. 見つける",
-    body: "タップで○を置き、時間切れで自動確定。置き直しや「ここを指摘する」での即決、見送りもできます。",
+    body: "タップで最大5か所（変更可）。○を再タップで解除。最後の5秒も修正でき、時間切れで一括判定。",
   },
   {
     img: stepAnswer,
@@ -51,8 +51,8 @@ export function howtoHtml(): string {
       <p class="lead">AIが描いた絵に、<b>ばれないように</b>こっそり描き足すゲームです。描く人と見つける人を順番に交代します。</p>
       <div class="howto-steps">${cards}</div>
       <div class="howto-points">
-        <div class="pt draw"><h4>描く人の点</h4><p>面積と背景との色の差で得点。大胆な加筆は最大30%増。<br><b>見つかった部分だけ没収</b>します。近くの線はひとまとまりです。</p></div>
-        <div class="pt find"><h4>見つける人の点</h4><p>当たり <b>+30点</b> / はずれ <b>-10点</b><br>見送り・発見済みは±0点です。</p></div>
+        <div class="pt draw"><h4>描く人の点</h4><p>面積と背景との色の差で得点。1回最大100点。<br>発見分を没収し、残りに未発見の得点割合を掛けます。</p></div>
+        <div class="pt find"><h4>見つける人の点</h4><p>当たり <b>+30点</b> / はずれ <b>-15点</b><br>重複・見送り・発見済みは±0点です。</p></div>
         <div class="pt tools"><h4>描く道具</h4><p>絵から取った12色、太さ3段階、ペン・マーカー・水彩・鉛筆・スプレー。消しゴムはその回に自分が描いた線だけ消せます。</p></div>
       </div>
       <p class="hint">コツ: 大きく塗るほど点は伸びますが、目立つと見つかります。絵になじむ色と場所を選ぶのが勝負どころ。</p>

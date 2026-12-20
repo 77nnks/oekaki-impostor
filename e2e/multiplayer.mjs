@@ -27,8 +27,8 @@ export async function run() {
     }
     await A.waitForFunction(() => document.querySelectorAll(".player").length === 3);
     check((await B.$(".start")) === null, "部屋主以外には「はじめる」が出ない");
-    check((await A.$$("select.setting")).length === 5 && (await B.$$("select.setting")).length === 0, "時間と回数は部屋主だけが変えられる(CPUの強さは出ない)");
-    check((await B.$$(".setting-value")).length === 5, "ほかの人にも時間と回数が見える");
+    check((await A.$$("select.setting")).length === 6 && (await B.$$("select.setting")).length === 0, "時間と回数は部屋主だけが変えられる(CPUの強さは出ない)");
+    check((await B.$$(".setting-value")).length === 6, "ほかの人にも時間と回数が見える");
     check((await B.$$(".mini-guide img")).length === 4, "待合室に遊び方の流れが絵つきで出る");
     check((await B.$$("[data-preset]")).length === 0, "部屋主以外はプリセットを変更できない");
     check(await A.inputValue('[data-k="quick"]') === "1", "初期設定は完了したら進む");

@@ -4,7 +4,7 @@ import type { Avatar } from "./avatar";
 //
 //
 // 1ラウンドの流れ(描く人は1人、ほかの人は見つける人):
-//   覚える(元の絵を見せる) → [加筆 → 公開(見つける人は1回だけ指摘できる) → 判定] × 回数 → 答え合わせ → 次のラウンド
+//   覚える(元の絵を見せる) → [加筆 → 公開(複数指摘・最終確認) → 判定] × 回数 → 答え合わせ → 次のラウンド
 // 線は座標の列で送る。見つける人には「公開」のときだけ、それまでの線をまとめて送る(どの回の線かは送らない)。
 
 /**
@@ -13,7 +13,9 @@ import type { Avatar } from "./avatar";
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 20;
+export const PROTOCOL_VERSION = 22;
+export const REVIEW_MS = 5000;
+export type Tap = { x: number; y: number };
 
 /** 最新版のアプリを置いている場所(版が古いときに案内する) */
 export const RELEASES_URL = "https://github.com/77nnks/oekaki-impostor/releases/latest";
@@ -67,7 +69,8 @@ export interface GameSettings {
   difficulty: number;
   memorizeSec: number; // 元の絵を覚える時間
   drawSec: number; // 1回の加筆の時間
-  revealSec: number; // 1回の公開の時間
+  tapLimit: number;
+  revealSec: number; // 探索時間（最終確認を除く）
   cycles: number; // 1ラウンドの加筆の回数
   quick: number; // 0 制限時間まで待つ / 1 描き終わり・全員回答で進む
   cpuLevel: number; // CPUの強さ(0 かんたん / 1 ふつう / 2 むずかしい。1人モードだけで使う)
@@ -79,6 +82,7 @@ export const SETTING_CHOICES: { readonly [K in keyof GameSettings]: readonly num
   difficulty: DIFFICULTIES.map((_, i) => i),
   memorizeSec: [10, 15, 20, 30],
   drawSec: turnSeconds,
+  tapLimit: Array.from({ length: 10 }, (_, i) => i + 1),
   revealSec: turnSeconds,
   cycles: Array.from({ length: 10 }, (_, i) => i + 1),
   lastBoost: [0, 1],
@@ -87,7 +91,7 @@ export const SETTING_CHOICES: { readonly [K in keyof GameSettings]: readonly num
   quick: [0, 1],
   cpuLevel: [0, 1, 2],
 };
-export const DEFAULT_SETTINGS: GameSettings = { mode: 0, world: 0, difficulty: 0, memorizeSec: 15, drawSec: 20, revealSec: 15, cycles: 3, lastBoost: 0, rotateTools: 0, secret: 0, quick: 1, cpuLevel: 1 };
+export const DEFAULT_SETTINGS: GameSettings = { mode: 0, world: 0, difficulty: 0, memorizeSec: 15, drawSec: 20, revealSec: 30, tapLimit: 5, cycles: 3, lastBoost: 0, rotateTools: 0, secret: 0, quick: 1, cpuLevel: 1 };
 
 /** 1ラウンドの中の段階 */
 export type Step = "memorize" | "draw" | "reveal" | "judge" | "roundEnd";
@@ -98,7 +102,7 @@ export function cycleBrushes(rotate: number, cycle: number): readonly Brush[] {
   return [PAINT_BRUSHES[cycle % n], PAINT_BRUSHES[(cycle + 1) % n], "eraser"];
 }
 
-export type SketchLine = { color: string; width: number; erase: boolean; points: number[] };
+export type SketchLine = { fill?: boolean; color: string; width: number; erase: boolean; points: number[] };
 export type Sketch = { art: string; layers: SketchLine[][]; authors?: string[]; votes?: number };
 export interface Studio {
   stage: "paint" | "show" | "vote" | "results";
@@ -209,7 +213,7 @@ export type ServerMsg =
   | { t: "strokes"; round: number; strokes: Stroke[]; cycleStarts: number[] }
   /** 描く人だけに: この回の加筆でいま何点分塗ったか */
   | { t: "drawn"; mission?: string; cyclePoints: number; bonus: number; totalStrokes: number }
-  | { t: "myTap"; tap: { x: number; y: number } | null; acted: boolean } // 再接続時に本人だけへ
+  | { t: "myTap"; taps: Tap[]; acted: boolean } // 再接続時に本人だけへ
   | { t: "judge"; result: JudgeResult }
   | { t: "answer"; answer: RoundAnswer }
   /** だれかがスタンプを送った(stamp は STAMPS の番号) */
@@ -232,7 +236,7 @@ export type ClientMsg =
   | { t: "skipAnswer"; round: number } // 1人モードだけ
   | { t: "clear" } // この回の線をまとめて取り消す
   | { t: "undo" } // 最後の線または全消去を取り消す
-  | { t: "aim"; round: number; cycle: number; x: number; y: number } // 時間切れまで置き直せる指摘
-  | { t: "tap"; x: number; y: number } // 見つける人が公開中に指摘(1回だけ)
+  | { t: "marks"; round: number; cycle: number; taps: Tap[]; done: boolean } // 編集のたびに本人の指摘一覧を更新
+  | { t: "tap"; x: number; y: number } // 1点だけで即確定する場合
   | { t: "pass" } // 見つける人が今回は指摘しない
   | { t: "stamp"; stamp: number }; // 試合中の定型スタンプ

@@ -51,10 +51,20 @@ export async function run() {
     const original = await p.locator("canvas.art").evaluate((c) => c.toDataURL());
     await p.click('[data-view="finished"]');
     check(await p.locator("canvas.art").evaluate((c, prev) => c.toDataURL() !== prev, original), "元の絵と加筆後を切り替えられる");
+    await p.click('[data-view="compare"]');
+    const split=p.locator(".compare-sheet input");
+    await split.press("ArrowRight");
+    check(await split.inputValue()==="51","境界を動かして比較できる");
+    const box=await split.boundingBox();
+    await split.click({position:{x:box.width*0.75,y:box.height/2}});
+    check(Number(await split.inputValue())>70,"比較の境界をタップで移動できる");
     await p.click('[data-view="replay"]');
     await p.waitForSelector('.cyc-chip[aria-pressed="true"]');
     await p.click(".cyc-chip:first-child");
     check((await p.textContent(".answer-label")).includes("公開1"), "回を指定して再生を止められる");
+    await p.waitForSelector(".find-review:not([hidden]) select", {timeout:2000});
+    await p.selectOption(".find-review select","");
+    check(await p.isVisible(".find-review output"),"指摘の見返しで全員を選べる");
     await p.click('[data-view="answer"]');
     await shot(p, "03b-answer");
     await p.click(".skip-answer");
@@ -91,6 +101,9 @@ export async function run() {
     await p.waitForSelector('[data-gift="beret"]:disabled');
     await p.click(".open-gallery");
     check(await p.locator(".gallery option").count() === 2, "各ラウンドの絵を見返せる");
+    await p.click(".compare-gallery");
+    await p.waitForSelector(".gallery .compare-sheet input");
+    check(await p.isVisible(".compare-sheet canvas:first-child"),"アルバムでも比較できる");
     for (const mode of ["finished", "original", "answer", "pair"]) {
       await p.click(`.gallery [data-mode="${mode}"]`);
       await p.waitForSelector(".save-png:enabled");

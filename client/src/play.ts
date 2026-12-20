@@ -9,7 +9,7 @@ import { portrait, type Mood } from "./portrait";
 // 段階が変わったときだけ画面を作り直し、それ以外(点数・残り秒・塗った量)は部分だけ書き換える
 // (描いている途中の線や、選んだ色を消さないため)。
 import type { Brush, BrushSize, ClientMsg, JudgeResult, PlayerInfo, RoundAnswer, ServerMsg, Stroke } from "../../shared/src/protocol";
-import { cycleBrushes, STAMPS, STAMP_INTERVAL_MS } from "../../shared/src/protocol";
+import { REVIEW_MS, type Tap, cycleBrushes, STAMPS, STAMP_INTERVAL_MS } from "../../shared/src/protocol";
 import { ART_HEIGHT, ART_WIDTH } from "../../shared/src/art";
 import { drawEraserTrail, drawStroke, drawStrokes, loadArt } from "./paint";
 import { bindReplay, replayControls } from "./replay";
@@ -38,7 +38,7 @@ export const play = {
   syncCycleStart: false,
   judge: null as JudgeResult | null,
   answer: null as RoundAnswer | null,
-  pendingTap: null as { x: number; y: number } | null,
+  taps: [] as Tap[],
   acted: false,
   color: 0,
   brush: "pen" as Brush,
@@ -60,7 +60,10 @@ export function setSoloMode(solo: boolean) {
   play.solo = solo;
 }
 
-/** スタンプを、送った人の名前つきで画面の上にふわっと出す(画面の作り直しに巻き込まれないよう body に置く) */
+// ボタンの記号とアバターの飾りは STAMPS と同じ順番。
+const stampIcons = ["!?","★","？","♪","泣","✦","↑","♫","👏","Z","✋"];
+const sparks = ["！","★","？","✧","💧","✦","✧","♪","✦","Z","★"];
+
 export function showStamp(name: string, stamp: number, avatar?: Avatar) {
   const text = STAMPS[stamp];
   if (!text || !sound.stamps) return;
@@ -76,6 +79,8 @@ export function showStamp(name: string, stamp: number, avatar?: Avatar) {
   el.dataset.stamp = String(stamp);
   const moods: Mood[] = ["shock", "happy", "focus", "proud", "sad", "happy", "happy","proud","happy","sad","happy"];
   el.innerHTML = `${avatar ? portrait(avatar, moods[stamp]) : ""}<b>${esc(text)}</b><span>${esc(name)}</span>`;
+  const spark = sparks[stamp];
+  el.insertAdjacentHTML("beforeend", `<div class="stamp-sparks" aria-hidden="true"><i>${spark}</i><i>${spark}</i><i>${spark}</i></div>`);
   if (layer.childElementCount >= 3) layer.firstElementChild?.remove();
   layer.append(el);
   cheer(stamp, text, avatar?.body);
@@ -83,7 +88,7 @@ export function showStamp(name: string, stamp: number, avatar?: Avatar) {
 }
 
 function stampBar(ph: Playing): string {
-  const buttons = STAMPS.slice(0, ph.step==="draw" || ph.step==="memorize" || play.solo ? (level(myAvatar().body)>=2 ? 11 : 10) : 6).map((s, i) => `<button class="stamp" data-i="${i}"><span aria-hidden="true">${["!?","★","…","♪","泣","✦","↑","♫","👏","Z","✋"][i]}</span>${esc(s)}</button>`).join("");
+  const buttons = STAMPS.slice(0, ph.step==="draw" || ph.step==="memorize" || play.solo ? (level(myAvatar().body)>=2 ? 11 : 10) : 6).map((s, i) => `<button class="stamp" data-i="${i}"><span aria-hidden="true">${stampIcons[i]}</span>${esc(s)}</button>`).join("");
   if (ph.step === "draw" || ph.step === "memorize" || play.solo) return `<details class="reactions"><summary>スタンプ</summary><div class="choices">${buttons}</div></details>`;
   return `<div class="stamp-bar"><span class="cyc-label">スタンプ</span>${buttons}</div>`;
 }
@@ -139,7 +144,7 @@ export function enterStep(ph: Playing) {
     play.syncCycleStart = false;
   }
   if (ph.step === "reveal") {
-    play.pendingTap = null;
+    play.taps = [];
     play.acted = false;
   }
   if (play.color >= ph.palette.length) play.color = 0;
@@ -151,7 +156,7 @@ export function enterStep(ph: Playing) {
 export function onPlayMsg(msg: ServerMsg): boolean {
   switch (msg.t) {
     case "myTap":
-      play.pendingTap = msg.tap;
+      play.taps = msg.taps;
       play.acted = msg.acted;
       return true;
     case "strokes":
@@ -177,7 +182,9 @@ export function onPlayMsg(msg: ServerMsg): boolean {
     case "judge": {
       play.judge = msg.result;
       // 自分に関係する結果を音で知らせる(見つける人: 当たり/はずれ、描く人: ばれた/ばれなかった)
-      const mine = msg.result.finds.find((f) => f.playerId === play.me);
+      const mine = msg.result.finds.find(f=>f.playerId===play.me && f.hit)
+        ?? msg.result.finds.find(f=>f.playerId===play.me && !f.alreadyFound)
+        ?? msg.result.finds.find(f=>f.playerId===play.me);
       if (mine?.alreadyFound) sfx.step();
       else if (mine?.tap) (mine.hit ? sfx.good : sfx.bad)();
       else if (!mine && msg.result.finds.length) (msg.result.forfeitedCycles.length ? sfx.bad : sfx.good)();
@@ -206,7 +213,7 @@ function chips(room: Room, myId: string | null): string {
       } else if (ph.step === "draw" && ph.drawerId === id) {
         prop = "brush";
       } else if (ph.step === "judge" && play.judge) {
-        const mine = play.judge.finds.find((f) => f.playerId === id);
+        const mine = play.judge.finds.find(f=>f.playerId===id && f.hit) ?? play.judge.finds.find(f=>f.playerId===id);
         if (id === ph.drawerId) mood = play.judge.forfeitedCycles.length ? "shock" : "proud";
         else if (mine?.tap && !mine.alreadyFound) mood = mine.hit ? "happy" : "sad";
       }
@@ -317,7 +324,7 @@ function stepBanner(ph: Playing, amDrawer: boolean, drawer: PlayerInfo | undefin
     case "reveal":
       b = amDrawer
         ? { img: STEP_IMAGES.find, title: "公開中…", sub: "ばれないことを祈ろう" }
-        : { img: STEP_IMAGES.find, title: "変わった所を探せ!", sub: "最後の○で時間切れ時に自動確定" };
+        : { img: STEP_IMAGES.find, title: "変わった所を探せ!", sub: "タップで指摘・同じ丸を押すと解除" };
       break;
     case "roundEnd":
       return ""; // 再生中の絵を案内で隠さない
@@ -338,7 +345,7 @@ function timerLabel(ph: Playing, amDrawer: boolean): string {
     case "draw":
       return "秒で公開";
     case "reveal":
-      return amDrawer ? "秒 公開中" : "秒で絵が隠れます";
+      return amDrawer ? "秒 公開中" : "秒で自動確定";
     case "judge":
       return "秒で次へ";
     case "roundEnd":
@@ -366,11 +373,15 @@ function side(room: Room, ph: Playing, amDrawer: boolean, drawer: PlayerInfo | u
     const guess = room.settings.mode === 1 ? `<select class="guess" aria-label="描いた人を予想">
       <option disabled ${ph.myGuess ? "" : "selected"}>誰が描いた？（指摘前に選択）</option>
       ${room.players.filter(p => p.id !== myId).map(p => `<option value="${esc(p.id)}" ${ph.myGuess === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : "";
-    return `${guess}${guideCard(STEP_IMAGES.find, "指摘は1回だけ", `○は置き直しOK。時間切れで自動確定。<br>当たり: +${room.settings.lastBoost && ph.cycle + 1 === ph.cycles ? 45 : 30}点 / 発見済み: ±0<br>前の回の加筆を見つけてもOK<br>はずれ: -10点 / 見送り: ±0${memosFor(ph).length ? "<br>黄色の点線 = 自分のメモ" : ""}`)}
+    return `${guess}${guideCard(STEP_IMAGES.find, "タップで指摘", `○を再タップで解除。時間切れで一括判定。<br>当たり: +${room.settings.lastBoost && ph.cycle + 1 === ph.cycles ? 45 : 30}点 / 発見済み: ±0<br>重複: ±0点<br>はずれ: -15点 / 見送り: ±0${memosFor(ph).length ? "<br>黄色の点線 = 自分のメモ" : ""}`)}
       ${
         play.acted
-          ? `<p class="acted">${play.pendingTap ? "指摘しました" : "今回は見送りました"}。結果を待っています</p>`
-          : `<button class="tap-confirm primary big"${play.pendingTap ? "" : " disabled"}>ここを指摘する</button>
+          ? `<p class="acted">${play.taps.length ? play.taps.length+"か所を確定しました" : "今回は見送りました"}。結果を待っています</p>`
+          : `<div class="tap-tools">
+               <strong aria-live="polite" class="tap-count"></strong>
+               <button class="tap-undo">↶ 1つ戻す</button>
+             </div>
+             <button class="tap-confirm primary big">探索を終了</button>
              <button class="tap-pass big">今回は見送る</button>`
       }
       ${actedCard(room, ph)}`;
@@ -460,14 +471,18 @@ function judgeOverlay(room: Room, myId: string | null, amDrawer: boolean): strin
     title = lost ? "見破った人がいた!" : "だれも見破れず";
     detail = lost ? "描いた人の加筆が見つかりました" : "描いた人の加筆はばれませんでした";
   } else {
-    const mine = j.finds.find((f) => f.playerId === myId);
-    title = !mine?.tap ? "見送り" : mine.alreadyFound ? "発見済み" : mine.hit ? "見破った!" : "はずれ…";
-    detail = !mine?.tap ? "今回は指摘しませんでした" : `${mine.delta >= 0 ? "+" : ""}${mine.delta}点`;
+    const mine = j.finds.filter(f => f.playerId === myId && f.tap);
+    const delta = mine.reduce((sum,f) => sum + f.delta, 0);
+    const hits = mine.filter(f=>f.hit).length;
+    title = !mine.length ? "見送り" : hits ? "見破った!" : mine.every(f=>f.alreadyFound) ? "発見済み" : "はずれ…";
+    detail = !mine.length ? "今回は指摘しませんでした" : `${hits}か所発見 ・ ${delta >= 0 ? "+" : ""}${delta}点`;
   }
-  const others = j.finds
-    .map((f) => {
-      const name = room.players.find((p) => p.id === f.playerId)?.name ?? "";
-      return `<li>${esc(name)}: ${!f.tap ? "見送り" : f.alreadyFound ? "発見済み" : f.hit ? "当たり" : "はずれ"}</li>`;
+  const others = room.players
+    .map(p => {
+      const list = j.finds.filter(f=>f.playerId===p.id);
+      if (!list.length) return "";
+      const results = list.map(f=>!f.tap ? "見送り" : f.alreadyFound ? "–" : f.hit ? "○" : "×");
+      return `<li>${esc(p.name)}: ${results.join("")}</li>`;
     })
     .join("");
   const perfect = j.cyclePoints>0 && j.finds.length && j.finds.every(f=>!f.hit);
@@ -496,8 +511,11 @@ export function updatePlay(root: HTMLElement, room: Room, secs: number) {
   // 残り3秒からは目立たせて、1秒ごとに音を鳴らす(判定・答え合わせの間は鳴らさない)
   const ph0 = room.phase;
   const counting = ph0.kind === "playing" && (ph0.step === "memorize" || ph0.step === "draw" || ph0.step === "reveal");
+  const review = ph0.kind==="playing" && ph0.step==="reveal" && secs<=REVIEW_MS/1000;
+  root.querySelector(".step-reveal")?.classList.toggle("review",review);
+  const limit = review ? REVIEW_MS/1000 : 3;
   root.querySelector(".timer-box")?.classList.toggle("hurry", counting && secs <= 3);
-  if (counting && secs !== play.lastSecs && secs > 0 && secs <= 3 && play.lastSecs !== -1) sfx.tick();
+  if (counting && secs !== play.lastSecs && secs > 0 && secs <= limit && play.lastSecs !== -1) sfx.tick();
   if (ph0.kind==="playing" && ph0.step==="reveal" && secs===1 && play.lastSecs!==1) sfx.drum();
   play.lastSecs = secs;
   const role = root.querySelector(".step-draw .role.draw");
@@ -578,12 +596,12 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
       root.querySelector(".art-loading")?.remove();
       ag.drawImage(img, 0, 0, ART_WIDTH, ART_HEIGHT);
       if (ph.step === "roundEnd" && play.answer) {
-        return bindReplay(root, ag, img, play.answer, drawMarks, signal, focus);
+        return bindReplay(root, ag, img, play.answer, room.players, myId, drawMarks, signal, focus);
       } else if (showStrokes) drawStrokes(ag, play.strokes, [...play.starts, play.cycleStart]);
       drawMarks();
     });
   };
-  const drawMarks = (judge = ph.step === "judge" ? play.judge : null) => {
+  const drawMarks = (judge = ph.step === "judge" ? play.judge : null, number?:number) => {
     ig.clearRect(0, 0, ART_WIDTH, ART_HEIGHT);
     const mark = (x: number, y: number, color: string, label?: string) => {
       ig.save();
@@ -640,12 +658,29 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
         ig.restore();
       });
     }
-    if (ph.step === "reveal" && play.pendingTap) mark(play.pendingTap.x, play.pendingTap.y, "#e0577a");
+    if (ph.step === "reveal") play.taps.forEach(({x,y},i)=>{
+      mark(x,y,"#ce265b");
+      ig.save();
+      ig.font = "bold 38px sans-serif";
+      ig.textAlign = "center";
+      ig.textBaseline = "middle";
+      ig.lineWidth = 7;
+      ig.strokeStyle = "white";
+      ig.fillStyle = "#ae164b";
+      const dx = Math.max(25,Math.min(x,ART_WIDTH-25));
+      const dy = Math.max(24,Math.min(y,ART_HEIGHT-24));
+      ig.strokeText(String(i+1),dx,dy);
+      ig.fillText(String(i+1),dx,dy);
+      ig.restore();
+    });
     if (judge) {
+      const numbers = new Map<string, number>();
       for (const f of judge.finds) {
         if (!f.tap) continue;
         const name = room.players.find((p) => p.id === f.playerId)?.name;
-        mark(f.tap.x, f.tap.y, f.alreadyFound ? "#64748b" : f.hit ? "#2a7f74" : "#c0392b", name);
+        const n = number ?? (numbers.get(f.playerId) ?? 0) + 1;
+        numbers.set(f.playerId,n);
+        mark(f.tap.x, f.tap.y, f.alreadyFound ? "#64748b" : f.hit ? "#2a7f74" : "#c0392b", `${name} ${n}`);
       }
     }
   };
@@ -825,31 +860,42 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
 
   if (!amDrawer && ph.step === "reveal" && !play.acted && !watching(room, myId)) {
     ink.classList.add("tappable");
-    ink.addEventListener("pointerdown", (ev) => {
-      if (!ev.isPrimary || ev.button !== 0) return;
-      play.pendingTap = toArt(ev);
-      send({ t: "aim", round: ph.round, cycle: ph.cycle, ...play.pendingTap });
+    const confirm = root.querySelector<HTMLButtonElement>(".tap-confirm")!;
+    const pass = root.querySelector<HTMLButtonElement>(".tap-pass")!;
+    const undo = root.querySelector<HTMLButtonElement>(".tap-undo")!;
+    const count = root.querySelector<HTMLElement>(".tap-count")!;
+    const limit = room.settings.tapLimit;
+    function refresh() {
+      count.textContent = `指摘 ${play.taps.length} / ${limit}${play.taps.length===limit?"（上限）":""}`;
+      undo.disabled = confirm.hidden = !play.taps.length;
+      pass.hidden = !!play.taps.length;
       drawMarks();
-      root.querySelector<HTMLButtonElement>(".tap-confirm")?.removeAttribute("disabled");
-    });
-    onKey((ev) => {
-      if (ev.key !== "Enter") return;
-      // ボタンやリンクに焦点があるときは、そのボタンの Enter を優先する
-      if (ev.target instanceof Element && ev.target.closest("button, a")) return;
-      root.querySelector<HTMLButtonElement>(".tap-confirm:not([disabled])")?.click();
-    });
-    root.querySelector(".tap-confirm")?.addEventListener("click", () => {
-      if (!play.pendingTap) return;
-      sfx.click();
+    }
+    function submit(done=false) {
+      send({t:"marks", round:ph.round, cycle:ph.cycle, taps:[...play.taps], done});
+      if (!done) return refresh();
       play.acted = true;
-      send({ t: "tap", x: play.pendingTap.x, y: play.pendingTap.y });
       rerender();
+    }
+    refresh();
+    ink.addEventListener("pointerdown", ev => {
+      if (!ev.isPrimary || ev.button !== 0) return;
+      const p = toArt(ev);
+      const index = play.taps.findIndex(t=>Math.hypot(t.x-p.x,t.y-p.y)<=39);
+      if (index>=0) play.taps.splice(index,1);
+      else if (play.taps.length<limit) play.taps.push(p);
+      else { count.textContent="上限です。○で解除"; return; }
+      submit();
     });
-    root.querySelector(".tap-pass")?.addEventListener("click", () => {
-      play.acted = true;
-      play.pendingTap = null;
-      send({ t: "pass" });
-      rerender();
+    undo.onclick=()=>{play.taps.pop();submit();};
+    confirm.onclick=pass.onclick=()=>{sfx.click();submit(true);};
+    onKey(ev=>{
+      if (ev.target instanceof Element && ev.target.closest("button,a,select,input")) return;
+      if (ev.key==="Enter" && play.taps.length) confirm.click();
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase()==="z") {
+        ev.preventDefault();
+        undo.click();
+      }
     });
   }
 }

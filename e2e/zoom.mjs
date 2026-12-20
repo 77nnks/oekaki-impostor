@@ -32,6 +32,11 @@ export async function run() {
     await p.click(".stamp[data-i='0']");
     await p.waitForSelector(".stamp-pop");
     check(true, "加筆中にスタンプを送れる");
+    const pop = p.locator(".stamp-pop");
+    check(await pop.evaluate(el => el.getAnimations({subtree:true}).some(a=>a.animationName==="stamp-startle") && el.querySelectorAll(".stamp-sparks i").length===3), "驚いたアバターが跳ねて記号が飛ぶ");
+    await p.emulateMedia({reducedMotion:"reduce"});
+    check(!await pop.locator(".stamp-sparks").isVisible() && await pop.isVisible(), "動きを減らす設定では静止表示");
+    await p.emulateMedia({reducedMotion:"no-preference"});
     const box = await p.locator(".viewport").boundingBox();
     const ink = p.locator("canvas.ink");
     await p.click(".zoom .plus");
