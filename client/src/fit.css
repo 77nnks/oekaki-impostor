@@ -411,10 +411,7 @@
 .judge-card.perfect { border-color:#dc9a2b; box-shadow:0 0 0 5px #ffda74,0 8px 32px #57301485; }
 .judge-card.perfect::before { content:"★ 全員をだました！ ★"; font-family:var(--pop); color:#ac4e17; }
 @media(prefers-reduced-motion:no-preference){
-  .stamp-pop[data-stamp="10"] .portrait,.stamp-pop[data-stamp="6"] .portrait,.stand.rank-1 .portrait { animation:hop .52s ease-in-out 3; }
-  .stamp-pop[data-stamp="7"] .portrait { animation:twist .26s ease-in-out alternate 8; }
-  .stamp-pop[data-stamp="8"] .av-paw { animation:clap .17s ease-in-out alternate 12; }
-  .stamp-pop[data-stamp="9"] .portrait { animation:nap 1s ease-in-out alternate infinite; }
+  .stand.rank-1 .portrait { animation:hop .52s ease-in-out 3; }
   .lobby .player .portrait { animation:walk 3s ease-in-out alternate infinite; }
   .lobby .player:nth-child(even) .portrait { animation-delay:-2s; }
   .step-roundEnd .viewport canvas { transition:transform .45s ease-out; }

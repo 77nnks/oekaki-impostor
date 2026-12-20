@@ -28,6 +28,7 @@ import { icon, logo, sparkles } from "./artwork";
 import "./storybook.css";
 import { bookTabs } from "./pages";
 import "./fit.css";
+import "./stamps.css";
 import { menuButton, setupMenu } from "./settings";
 
 /** 中継サーバーへの接続と、1人モード(手元で動かす)の共通の形 */

@@ -60,7 +60,10 @@ export function setSoloMode(solo: boolean) {
   play.solo = solo;
 }
 
-/** スタンプを、送った人の名前つきで画面の上にふわっと出す(画面の作り直しに巻き込まれないよう body に置く) */
+// ボタンの記号とアバターの飾りは STAMPS と同じ順番。
+const stampIcons = ["!?","★","？","♪","泣","✦","↑","♫","👏","Z","✋"];
+const sparks = ["！","★","？","✧","💧","✦","✧","♪","✦","Z","★"];
+
 export function showStamp(name: string, stamp: number, avatar?: Avatar) {
   const text = STAMPS[stamp];
   if (!text || !sound.stamps) return;
@@ -76,6 +79,8 @@ export function showStamp(name: string, stamp: number, avatar?: Avatar) {
   el.dataset.stamp = String(stamp);
   const moods: Mood[] = ["shock", "happy", "focus", "proud", "sad", "happy", "happy","proud","happy","sad","happy"];
   el.innerHTML = `${avatar ? portrait(avatar, moods[stamp]) : ""}<b>${esc(text)}</b><span>${esc(name)}</span>`;
+  const spark = sparks[stamp];
+  el.insertAdjacentHTML("beforeend", `<div class="stamp-sparks" aria-hidden="true"><i>${spark}</i><i>${spark}</i><i>${spark}</i></div>`);
   if (layer.childElementCount >= 3) layer.firstElementChild?.remove();
   layer.append(el);
   cheer(stamp, text, avatar?.body);
@@ -83,7 +88,7 @@ export function showStamp(name: string, stamp: number, avatar?: Avatar) {
 }
 
 function stampBar(ph: Playing): string {
-  const buttons = STAMPS.slice(0, ph.step==="draw" || ph.step==="memorize" || play.solo ? (level(myAvatar().body)>=2 ? 11 : 10) : 6).map((s, i) => `<button class="stamp" data-i="${i}"><span aria-hidden="true">${["!?","★","…","♪","泣","✦","↑","♫","👏","Z","✋"][i]}</span>${esc(s)}</button>`).join("");
+  const buttons = STAMPS.slice(0, ph.step==="draw" || ph.step==="memorize" || play.solo ? (level(myAvatar().body)>=2 ? 11 : 10) : 6).map((s, i) => `<button class="stamp" data-i="${i}"><span aria-hidden="true">${stampIcons[i]}</span>${esc(s)}</button>`).join("");
   if (ph.step === "draw" || ph.step === "memorize" || play.solo) return `<details class="reactions"><summary>スタンプ</summary><div class="choices">${buttons}</div></details>`;
   return `<div class="stamp-bar"><span class="cyc-label">スタンプ</span>${buttons}</div>`;
 }
