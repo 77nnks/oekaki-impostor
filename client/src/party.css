@@ -17,3 +17,11 @@
 .favorites {display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
 .stamp-combo {color:#7e3300;background:#ffe257;border-radius:12px;padding:3px 7px;font-weight:bold}
 @media(prefers-reduced-motion:no-preference){.stamp-combo {animation:hop .45s 4}}
+.party-game small {display:block}
+.party-game {background:#ffdb79;margin:3px}
+.party-game:nth-of-type(2){background:#ffa99b}
+.party-game:nth-of-type(3){background:#9de5d5}
+.workshop.one-stroke .kit :is(.rub,.wipe,.back-line,.forward-line,.sketch-tool){display:none}
+.workshop .prompt {overflow-wrap:anywhere;line-height:1.25}
+.caption {text-align:center}
+.caption input {max-width:65vw}

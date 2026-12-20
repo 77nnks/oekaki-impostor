@@ -8,7 +8,7 @@ import { bond, level } from "./bond";
 import { loadArt } from "./paint";
 import { ART, findArt, stagePool } from "../../shared/src/art";
 import type { ClientMsg, FinaleResult, GameSettings, ServerMsg } from "../../shared/src/protocol";
-import { MEDALS, DEFAULT_SETTINGS, SETTING_CHOICES, WORLDS, DIFFICULTIES } from "../../shared/src/protocol";
+import { PARTY_MODES, MEDALS, DEFAULT_SETTINGS, SETTING_CHOICES, WORLDS, DIFFICULTIES } from "../../shared/src/protocol";
 import { APP_BUILD, IS_APP, Connection, createRoom, forgetLastRoom, getServerUrl, inviteUrl, lastRoom, prepareRejoin, setServerUrl } from "./net";
 import { highlights, clearGallery, galleryButton, openGallery, rememberAnswer } from "./gallery";
 import { setupLayout } from "./layout";
@@ -454,7 +454,7 @@ const presets = [
 function settingsHtml(room: Room, isHost: boolean): string {
   const s = room.settings;
   // CPUの強さは、CPUがいる部屋(1人モード)だけに出す
-  const keys: RuleKey[] = s.mode>=3 ? ["drawSec"] : (Object.keys(SETTING_LABELS) as RuleKey[]).filter((k) => k !== "cpuLevel" || state.code === "1人");
+  const keys: RuleKey[] = s.mode===7?["memorizeSec","revealSec"]:s.mode>=3 ? ["drawSec"] : (Object.keys(SETTING_LABELS) as RuleKey[]).filter((k) => k !== "cpuLevel" || state.code === "1人");
   const rows = keys
     .map((k) => {
       const [label] = SETTING_LABELS[k];
@@ -471,11 +471,11 @@ function settingsHtml(room: Room, isHost: boolean): string {
   const duration = room.players.length < 2 ? "2人以上で開始できます" :
     `${room.players.length}人で1試合 ・ ${s.quick ? "最長" : "約"}${Math.floor(room.matchSeconds / 60)}分${room.matchSeconds % 60}秒`;
   return `<div class="settings">
-    <h4 class="stage-heading"><button class="extras-open" title="特殊ルール">${s.mode===3?"お絵描き大喜利":s.mode===4?"リレーお絵描き":s.mode === 1 ? "描き手推理" : s.mode === 2 ? "同時加筆" : "特殊ルール"}${s.mode>=3?"":s.lastBoost + s.rotateTools + s.secret || ""}<span class="preset-caption"> ・ ${s.mode>=3?"変更":presets[active]?.label ?? "カスタム"}</span></button>
+    <h4 class="stage-heading"><button class="extras-open" title="特殊ルール">${s.mode>=5?PARTY_MODES[s.mode]:s.mode===3?"お絵描き大喜利":s.mode===4?"リレーお絵描き":s.mode === 1 ? "描き手推理" : s.mode === 2 ? "同時加筆" : "特殊ルール"}${s.mode>=3?"":s.lastBoost + s.rotateTools + s.secret || ""}<span class="preset-caption"> ・ ${s.mode>=3?"変更":presets[active]?.label ?? "カスタム"}</span></button>
       <button class="stage-pick" title="ステージ設定" ${isHost ? "" : "disabled"}>${WORLDS[s.world]}・${DIFFICULTIES[s.difficulty]}${isHost ? " ▾" : ""}</button></h4>
     ${isHost && s.mode<3 ? `<div class="presets">${buttons}</div>` : ""}
     ${rows}
-    ${s.mode===3?'<p>同じ絵とお題に全員で加筆。匿名発表のあと、自分以外の作品に1票！</p>':s.mode===4?'<p>秘密のお題を描いて次の人へ。全員が描き終えたら、合作を再生しよう！</p>':s.mode ? '<p class="sub">全員で1枚ずつ加筆 → 順番に記憶・探索</p>' : s.quick ? '<p class="sub">描き終わったら公開でき、全員の指摘・見送りで判定に進みます。</p>' : ""}
+    ${s.mode>=5?`<p>${["ペンを離したら提出。お題で一筆勝負！","絵と言葉を交互に伝えよう","全員で星を探そう。ライフ5で全3面！"][s.mode-5]}</p>`:s.mode===3?'<p>同じ絵とお題に全員で加筆。匿名発表のあと、自分以外の作品に1票！</p>':s.mode===4?'<p>秘密のお題を描いて次の人へ。全員が描き終えたら、合作を再生しよう！</p>':s.mode ? '<p class="sub">全員で1枚ずつ加筆 → 順番に記憶・探索</p>' : s.quick ? '<p class="sub">描き終わったら公開でき、全員の指摘・見送りで判定に進みます。</p>' : ""}
     <p class="duration">${duration}</p></div>`;
 }
 
@@ -496,7 +496,7 @@ function roomHtml(): string {
   const solo = state.code === "1人";
   if (ph.kind === "lobby") {
     const { mode, world, difficulty } = room.settings;
-    const tooFewStages = mode && mode!==3 && stagePool(world, difficulty).length < room.players.length;
+    const tooFewStages = [1,2,4].includes(mode) && stagePool(world, difficulty).length < room.players.length;
     const canStart = me?.isHost && !tooFewStages && room.players.length >= (mode === 1 ? 3 : 2);
     return `<div class="room lobby">
       <section class="paper gathering">
@@ -613,7 +613,7 @@ function chooseExtras(s: GameSettings, host: boolean) {
   ] as const;
   const modes = state.code === "1人" ? "" : `<label>遊び方
     <select class="match-mode" ${host ? "" : "disabled"}>
-      ${["通常", "描き手推理（3人〜）", "同時加筆","お絵描き大喜利","リレーお絵描き"].map((name,i) => `<option value="${i}" ${s.mode === i ? "selected" : ""}>${name}</option>`).join("")}
+      ${["通常", "描き手推理（3人〜）", "同時加筆",...PARTY_MODES.slice(3)].map((name,i) => `<option value="${i}" ${s.mode === i ? "selected" : ""}>${name}</option>`).join("")}
     </select></label><small>推理・同時加筆は1回固定。大喜利・リレーでは下の追加ルールはお休みです。</small>`;
   const dialog = panel("extra-rules", "特殊ルール", modes + items.map(([key, title, hint]) =>
     `<label><input type="checkbox" name="${key}" ${s[key] ? "checked" : ""} ${host ? "" : "disabled"}>
@@ -695,7 +695,7 @@ function render(force = false) {
     return;
   }
   const ph = state.room?.phase;
-  const key = ph?.kind === "playing" ? ph.studio ? `studio-${ph.studio.stage}-${ph.round}-${ph.ready}-${ph.studio.voted}-${state.room?.players.find(p=>p.isHost)?.id}` : playKey(ph) : `${ph?.kind ?? "none"}`;
+  const key = ph?.kind === "playing" ? ph.studio ? `studio-${ph.studio.hunt?.found}-${ph.studio.hunt?.lives}-${ph.studio.stage}-${ph.round}-${ph.ready}-${ph.studio.voted}-${state.room?.players.find(p=>p.isHost)?.id}` : playKey(ph) : `${ph?.kind ?? "none"}`;
   if (!force && key === shownKey && ph?.kind === "playing") return renderSoft();
   if (ph?.kind === "playing" && !ph.studio && key !== shownKey) enterStep(ph);
   if (ph?.kind !== "playing") resetPlay();

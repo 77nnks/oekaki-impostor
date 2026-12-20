@@ -1,3 +1,4 @@
+import { Telephone,Hunt } from "./party";
 import { Workshop } from "./studio";
 import { cleanAvatar, type Avatar } from "../../../shared/src/avatar";
 // 1部屋分の進行。通信には触らず GameIO 経由で送るので、テストでは時間と乱数を差し替えて動かせる。
@@ -121,7 +122,7 @@ export class Game {
   /** 観戦中の人(始まった部屋に入った人。待合室に戻ると空きがあれば参加者になる) */
   private watchers: { id: string; name: string; connected: boolean; avatar: Avatar }[] = [];
   private extras = { lastBoost: 0, rotateTools: 0, secret: 0 };
-  private workshop?: Workshop;
+  private workshop?: Workshop | Telephone | Hunt;
   private mode = 0;
   private boards = new Map<string, RoundState>();
   private customPrompt="";
@@ -266,11 +267,23 @@ export class Game {
       if (!p.connected) return;
       if (msg.t==="rematch" && w.stage==="results" && this.host()?.id===p.id) return this.backToLobby();
       if (msg.t==="stamp") return this.stamp(p.id,msg.stamp);
+      if(w instanceof Hunt){
+        if(msg.t==="hunt" && w.tap(p.id,msg.turn,msg.x,msg.y,this.io.now())){
+          if(w.complete || !w.lives) return this.workshopStep(true);
+          this.broadcastRoom();
+        }
+        return;
+      }
+      if(w instanceof Telephone && msg.t==="caption" && w.caption(p.id,msg.turn,msg.text)){
+        if(w.ready.size===this.players.length)return this.workshopStep(true);
+        this.io.send(p.id,this.roomMsg(p.id));
+      }
+      if(msg.t==="sketch" && this.mode===5 && (!msg.done || !Array.isArray(msg.lines) || msg.lines.length!==1 || msg.lines[0]?.erase || msg.lines[0]?.fill)) return;
       if (msg.t==="sketch" && w.update(p.id,msg.turn,msg.lines,msg.done) && msg.done) {
         if (w.ready.size===this.players.length) return this.workshopStep(true);
         this.io.send(p.id,this.roomMsg(p.id));
       }
-      if (msg.t==="vote" && w.vote(p.id,msg.index)) {
+      if (msg.t==="vote" && w instanceof Workshop && w.vote(p.id,msg.index)) {
         if (w.votes.size===this.players.length) return this.workshopStep(true);
         this.io.send(p.id,this.roomMsg(p.id));
       }
@@ -409,7 +422,7 @@ export class Game {
 
   private start() {
     this.lobbyReady.clear();
-    if (this.mode && this.mode!==3 && stagePool(this.world, this.difficulty).length < this.players.length) return;
+    if ([1,2,4].includes(this.mode) && stagePool(this.world, this.difficulty).length < this.players.length) return;
     this.finale = null;
     this.lastJudge = null;
     this.matchArt.clear();
@@ -421,7 +434,13 @@ export class Game {
     this.voters.clear();
     this.ready.clear();
     if (this.mode>=3) {
-      this.workshop=new Workshop(this.mode===4,[...this.order],()=>{
+      if(this.mode===6) this.workshop=new Telephone([...this.order],this.io.rng);
+      else if(this.mode===7) this.workshop=new Hunt(()=>{
+        const art=this.pickStage();
+        this.matchArt.add(art.id);
+        return art.id;
+      },this.io.rng);
+      else this.workshop=new Workshop(this.mode===4,[...this.order],()=>{
         const art=this.pickStage();
         this.matchArt.add(art.id);
         return art.id;
@@ -450,7 +469,7 @@ export class Game {
   private workshopStep(advance:boolean) {
     const w=this.workshop!;
     if(advance) w.advance();
-    const ms=w.stage==="paint"?this.rules.drawMs:w.stage==="show"?7000:w.stage==="vote"?20000:0;
+    const ms=w.stage==="study"?this.rules.memorizeMs:w.stage==="search"?this.rules.revealMs:w.stage==="guess"?20000:w.stage==="paint"?this.rules.drawMs:w.stage==="show"?7000:w.stage==="vote"?20000:0;
     this.phase={kind:"playing",round:w.turn,rounds:this.order.length,step:w.stage==="paint"?"draw":"roundEnd",
       artId:"",palette:[],cycle:0,cycles:1,drawerId:"",acted:[],endsAt:this.io.now()+ms};
     this.broadcastRoom();
@@ -812,7 +831,9 @@ export class Game {
   /** 誰も早送りしないときの試合全体の秒数。観戦者は含めない。 */
   private matchSeconds() {
     const r = this.rules;
-    if (this.mode>=3) return Math.ceil(((this.mode===4?this.players.length:1)*r.drawMs+7000*this.players.length+(this.mode===3?20000:0))/1000);
+    if(this.mode===7)return 3*(r.memorizeMs+r.revealMs+7000)/1000;
+    if(this.mode===6)return (this.players.length>2?2:1)*(r.drawMs/1000+20)+7*this.players.length;
+    if (this.mode>=3) return Math.ceil(((this.mode===4?this.players.length:1)*r.drawMs+7000*this.players.length+(this.mode!==4?20000:0))/1000);
     if (this.mode) return Math.ceil((r.drawMs + this.players.length * (r.memorizeMs + r.revealMs + r.judgeMs + r.roundEndMs)) / 1000);
     let ms = 0;
     for (const drawer of this.players) {
@@ -831,7 +852,7 @@ export class Game {
     let phase = this.phase;
     if (phase.kind === "playing") {
       if(this.workshop) {
-        phase={...phase,studio:this.workshop.view(id),ready:this.workshop.ready.has(id)};
+        phase={...phase,studio:this.workshop instanceof Hunt?this.workshop.view():this.workshop.view(id),ready:this.workshop.ready.has(id)};
       } else if (phase.simultaneous) {
         const board = this.boards.get(id);
         phase = board ? { kind: "playing", ...board.info, ready: this.ready.has(id) }
