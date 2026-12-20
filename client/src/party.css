@@ -25,3 +25,16 @@
 .workshop .prompt {overflow-wrap:anywhere;line-height:1.25}
 .caption {text-align:center}
 .caption input {max-width:65vw}
+.park {height:min(35dvh,245px);background:radial-gradient(circle at 83% 17%,#fff4ab 6%,transparent 6.5%),linear-gradient(#7edbee,#ecfffd 65%,#badd70 66%,#76c682);position:relative;overflow:hidden;cursor:pointer;border-radius:22px;margin:6px}
+.park div {position:absolute;translate:-50% 0;max-width:23%;transition:left .5s ease}
+.park .portrait {width:min(16vw,18vh,100px);display:block;margin:auto}
+.park small {display:block;background:#fffce8;border-radius:14px;padding:1px 4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+@media(prefers-reduced-motion:no-preference){
+.park svg {animation:park-leap .5s ease-out}
+.chip .av-sad {animation:nap .5s alternate 2}
+.chip .av-happy,.player:has(.av-proud) .portrait {animation:hop .42s 3}
+.chip .av-shock {animation:stamp-startle .78s}
+.stand.rank-1 .av-paw {animation:stamp-five 1.2s 3}
+}
+@keyframes park-leap {50%{translate:0 -28%;rotate:-12deg}}
+@media(prefers-reduced-motion:reduce){.park div{transition:none}}

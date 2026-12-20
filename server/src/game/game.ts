@@ -125,6 +125,8 @@ export class Game {
   private workshop?: Workshop | Telephone | Hunt;
   private mode = 0;
   private boards = new Map<string, RoundState>();
+  private spots=new Map<string,number>();
+  private moved=new Map<string,number>();
   private customPrompt="";
   private lobbyReady = new Set<string>();
   private skips = new Set<string>();
@@ -195,6 +197,8 @@ export class Game {
     const p = this.players.find((x) => x.id === playerId);
     if (!p) return;
     if (this.phase.kind === "lobby") {
+      this.spots.delete(p.id);
+      this.moved.delete(p.id);
       this.lobbyReady.delete(p.id);
       this.players = this.players.filter((x) => x !== p);
       this.promoteWatchers();
@@ -290,6 +294,14 @@ export class Game {
       return;
     }
     switch (msg.t) {
+      case "move":
+        if(this.phase.kind==="lobby" && p.connected && Number.isFinite(msg.x) &&
+          this.io.now()-(this.moved.get(p.id)??-Infinity)>=300) {
+          this.moved.set(p.id,this.io.now());
+          this.spots.set(p.id,Math.min(89,Math.max(11,Math.round(msg.x))));
+          this.broadcastRoom();
+        }
+        return;
       case "prompt":
         if(this.phase.kind==="lobby" && this.host()?.id===p.id && typeof msg.text==="string" && msg.text.length<=60) {
           this.customPrompt=msg.text.trim();
@@ -406,7 +418,7 @@ export class Game {
   /** スタンプ: 公開・判定・答え合わせの間だけ。連打は間隔をあけさせる */
   private stamp(from: string, stamp: number) {
     const r = this.round;
-    if (!r && !this.workshop) return;
+    if (!r && !this.workshop && this.phase.kind!=="lobby") return;
     if (!Number.isInteger(stamp) || stamp < 0 || stamp >= STAMPS.length) return;
     const now = this.io.now();
     if (now - (this.lastStamp.get(from) ?? -Infinity) < STAMP_INTERVAL_MS) return;
@@ -872,7 +884,7 @@ export class Game {
       isHost: p === host,
       score: p.score,
     }));
-    return { t: "room", party:{prompt:this.customPrompt,ready:[...this.lobbyReady],skips:[...this.skips],medals:phase.kind==="finale"?Object.fromEntries(this.medals):{}}, players, watchers: this.watchers.filter((w) => w.connected).map((w) => ({ id: w.id, name: w.name, avatar: w.avatar })), phase, serverTime: this.io.now(), settings: this.settings(), matchSeconds: this.matchSeconds() };
+    return { t: "room", party:{spots:Object.fromEntries(this.spots),prompt:this.customPrompt,ready:[...this.lobbyReady],skips:[...this.skips],medals:phase.kind==="finale"?Object.fromEntries(this.medals):{}}, players, watchers: this.watchers.filter((w) => w.connected).map((w) => ({ id: w.id, name: w.name, avatar: w.avatar })), phase, serverTime: this.io.now(), settings: this.settings(), matchSeconds: this.matchSeconds() };
   }
 
   private broadcastRoom() {

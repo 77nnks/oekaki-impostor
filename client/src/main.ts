@@ -29,7 +29,7 @@ import "./storybook.css";
 import { bookTabs } from "./pages";
 import "./fit.css";
 import "./stamps.css";
-import { openParty } from "./party";
+import { openParty, updatePark } from "./party";
 import { menuButton, setupMenu } from "./settings";
 
 /** 中継サーバーへの接続と、1人モード(手元で動かす)の共通の形 */
@@ -309,6 +309,7 @@ function showConnStatus(st: "connecting" | "open" | "closed" | "lost") {
 }
 
 function leaveRoom(opts: { keepRejoin?: boolean } = {}) {
+  document.querySelector<HTMLDialogElement>(".party-panel")?.close();
   document.querySelector<HTMLDialogElement>(".panel[open]")?.close();
   resetPlay();
   document.querySelectorAll(".stamp-layer, .master-show").forEach(el => el.remove());
@@ -349,6 +350,7 @@ function onMessage(msg: ServerMsg) {
         document.querySelectorAll(".stamp-layer, .master-show").forEach(el => el.remove());
       }
       if (msg.phase.kind === "lobby") {
+        updatePark(msg);
         document.querySelector<HTMLDialogElement>(".records[open]")?.close();
         clearGallery();
         if(pendingMode && msg.players.some(p=>p.id===state.playerId && p.isHost)){
@@ -393,6 +395,12 @@ function onMessage(msg: ServerMsg) {
       return renderSoft();
     case "stamp": {
       const who = state.room?.players.find((p) => p.id === msg.from) ?? state.room?.watchers.find((w) => w.id === msg.from);
+      const park=document.querySelector<HTMLElement>(".party-panel [data-page=park]:not([hidden]) .park");
+      if(park && who) {
+        const person=Array.from(park.children).find(c=>(c as HTMLElement).dataset.id===who.id);
+        if(person && !document.documentElement.classList.contains("still") && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+          person.querySelector("svg")?.animate([{rotate:"-18deg"},{rotate:"18deg",translate:"0 -28%"}],{duration:230,direction:"alternate",iterations:6});
+      }
       showStamp(who ? (who.id === state.playerId ? `${who.name}(あなた)` : who.name) : "", msg.stamp, who?.avatar,msg.from);
       return;
     }

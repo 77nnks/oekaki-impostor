@@ -75,7 +75,7 @@ export function showStamp(name: string, stamp: number, avatar?: Avatar, sender=n
     layer = document.createElement("div");
     layer.className = "stamp-layer";
     layer.setAttribute("role", "status");
-    document.body.append(layer);
+    (document.querySelector(".party-panel[open]")??document.body).append(layer);
   }
   const el = document.createElement("div");
   el.className = "stamp-pop";
