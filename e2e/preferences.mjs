@@ -9,15 +9,17 @@ export async function run() {
     // 音源のロードだけでなく再生位置が進むことも調べる。
     await p.addInitScript(() => {
       const Audio = window.Audio;
+      window.audioPlayers = [];
+      Object.defineProperty(window, "music", { get: () => window.audioPlayers.find(player => player.loop) });
       window.Audio = class extends Audio {
-        constructor() { super(); window.music = this; }
+        constructor(...args) { super(...args); window.audioPlayers.push(this); }
       };
     });
     await p.goto(URL);
     await p.keyboard.press("Escape");
     await p.waitForSelector(".preferences");
     await p.click(".listen"); // Escだけではブラウザが音声再生を許可しない場合がある
-    await p.waitForFunction(() => window.music.currentTime > 0);
+    await p.waitForFunction(() => window.music?.currentTime > 0);
     check(await p.evaluate(() => window.music.loop && window.music.src.includes("palette")), "最初の操作でタイトル曲をループ再生する");
     for (const track of ["cloud", "clue", "palette"]) {
       await p.selectOption(".music-choice", track);
