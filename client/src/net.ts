@@ -152,6 +152,8 @@ export class Connection {
 
 /** 友達に送る招待リンク。ブラウザ版のページ(中継サーバーが配っている)を部屋コードつきで開く */
 export function inviteUrl(code: string): string {
-  const base = IS_APP || !/^https?:$/.test(location.protocol) ? getServerUrl() : location.origin;
+  // 部屋がある中継サーバーがそのままブラウザ版のページも配っているので、そこを開いてもらう
+  // (サーバー設定で別の中継サーバーを選んでいても、招待された人が同じ部屋に入れるように)
+  const base = getServerUrl();
   return `${base}/?room=${encodeURIComponent(code)}`;
 }
