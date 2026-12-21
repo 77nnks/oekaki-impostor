@@ -13,7 +13,7 @@ function esc(s:string){
   return node.innerHTML;
 }
 function sample(i:number){
-  return `<div class="memory-card" role="img" aria-label="お手本" style="background-position:${(i%3)*50}% ${Math.floor(i/3)*100}%"></div>`;
+  return `<div class="memory-card${i>=6?" animals":""}" role="img" aria-label="お手本" style="background-position:${(i%3)*50}% ${Math.floor((i%6)/3)*100}%"></div>`;
 }
 export function festivalHtml(room:Room,id:string|null){
   const ph=room.phase;

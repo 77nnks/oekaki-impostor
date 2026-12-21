@@ -4,6 +4,7 @@ import type {ClientMsg,Sketch,SketchLine,Studio,Tap} from "../../../shared/src/p
 import {hitCycle,newGrid,paintStroke} from "./paint";
 import {validLines} from "./studio";
 
+export const MEMORY_COUNT=12;
 const pairs=[
   ["ペンギン","ニワトリ"],["ライオン","トラ"],["イカ","タコ"],["ケーキ","プリン"],
   ["カレー","シチュー"],["ウサギ","ネズミ"],["サッカー","ラグビー"],["エビ","カニ"],
@@ -38,13 +39,13 @@ export class Festival {
   private labels:string[]=[];
   private message="";
   scores:number[];
-  constructor(readonly mode:number,readonly ids:string[],rng:()=>number,art:string,length=4){
+  constructor(readonly mode:number,readonly ids:string[],rng:()=>number,art:string,length=4,sample?:number){
     const pick=(n:number)=>Math.floor(rng()*n);
     this.stage=mode===13?"study":"paint";
     this.wolf=pick(ids.length);
     this.pair=[...pairs[pick(pairs.length)]];
     if(pick(2))this.pair.reverse();
-    this.sample=pick(6);
+    this.sample=sample??pick(MEMORY_COUNT);
     this.scores=ids.map(()=>0);
     this.works=Array.from({length:mode===12?length:ids.length},()=>blank(mode===14?art:""));
   }
