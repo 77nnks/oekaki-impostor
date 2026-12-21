@@ -17,7 +17,7 @@ import { HIT_CELLS, GRID_COLUMNS, ART_HEIGHT, ART_WIDTH } from "../../shared/src
 import { drawEraserTrail, drawStroke, drawStrokes, loadArt } from "./paint";
 import { bindReplay, replayControls } from "./replay";
 import { STEP_IMAGES } from "./guide";
-import { isMuted, sound, cheer, sfx } from "./sound";
+import { isMuted, sound, cheer, sfx, setTension } from "./sound";
 import { BRUSH_RADII } from "../../shared/src/protocol";
 
 type Room = Extract<ServerMsg, { t: "room" }>;
@@ -146,6 +146,7 @@ export function resetPlay() {
   play.cyclePoints = 0;
   play.memos = []; // メモの印を次の対戦に持ち越さない
   play.memoRound = -1;
+  setTension(false);
 }
 
 /** 段階が変わったら画面を作り直す目印 */
@@ -175,7 +176,11 @@ export function enterStep(ph: Playing) {
   }
   if (play.color >= ph.palette.length) play.color = 0;
   play.lastSecs = -1;
-  if (ph.step !== "judge") sfx.step();
+  // 場面ごとの音: 描く番は自分が描くかどうかで変え、公開中は BGM を絞る(判定の音は判定を受け取ったときに鳴らす)
+  setTension(ph.step === "reveal");
+  if (ph.step === "draw" && !ph.ready) (ph.simultaneous || ph.drawerId === play.me ? sfx.drawTurn : sfx.watchTurn)();
+  else if (ph.step === "reveal") sfx.curtain();
+  else if (ph.step !== "judge") sfx.step();
 }
 
 /** 対戦中のメッセージ。画面の作り直しが要るなら true */
@@ -211,9 +216,12 @@ export function onPlayMsg(msg: ServerMsg): boolean {
       const mine = msg.result.finds.find(f=>f.playerId===play.me && f.hit)
         ?? msg.result.finds.find(f=>f.playerId===play.me && !f.alreadyFound)
         ?? msg.result.finds.find(f=>f.playerId===play.me);
-      if (mine?.alreadyFound) sfx.step();
-      else if (mine?.tap) (mine.hit ? sfx.good : sfx.bad)();
-      else if (!mine && msg.result.finds.length) (msg.result.forfeitedCycles.length ? sfx.bad : sfx.good)();
+      // 短いドラムロールのあとに結果の音を鳴らす
+      const at = .55;
+      if (msg.result.finds.length) sfx.roll();
+      if (mine && (mine.alreadyFound || !mine.tap)) setTimeout(sfx.step, at * 1000);
+      else if (mine?.tap) mine.hit ? sfx.good(at) : sfx.bad(at);
+      else if (!mine && msg.result.finds.length) msg.result.forfeitedCycles.length ? sfx.bad(at) : sfx.escape(at);
       return true;
     }
     case "answer":
@@ -556,6 +564,8 @@ export function updatePlay(root: HTMLElement, room: Room, secs: number) {
   root.querySelector(".timer-box")?.classList.toggle("hurry", counting && secs <= 3);
   if (counting && secs !== play.lastSecs && secs > 0 && secs <= limit && play.lastSecs !== -1) sfx.tick();
   if (ph0.kind==="playing" && ph0.step==="reveal" && secs===1 && play.lastSecs!==1) sfx.drum();
+  // 公開の前半(秒読みの前)は1秒ごとに鼓動を鳴らす
+  else if (ph0.kind==="playing" && ph0.step==="reveal" && sound.tension && secs>limit && secs!==play.lastSecs) sfx.heart();
   play.lastSecs = secs;
   const role = root.querySelector(".step-draw .role.draw");
   if (role && play.mission) role.textContent = "秘密：" + play.mission;
