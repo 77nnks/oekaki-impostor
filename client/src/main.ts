@@ -2,7 +2,7 @@
 // タイトル → 部屋(待合室・対戦中・結果)。対戦中の画面は play.ts。
 // PC とスマホで共通。スマホ用の並びは layout.ts が <html> に付ける .mobile で切り替える(ゲームの中身と通信は共通)。
 import "./style.css";
-import { bindWorkshop, chooseGame, workshopHtml } from "./workshop";
+import { bindWorkshop, chooseGame, waitNext, workshopHtml } from "./workshop";
 import { challenge } from "./challenge";
 import { bond, level } from "./bond";
 import { loadArt } from "./paint";
@@ -29,6 +29,7 @@ import "./storybook.css";
 import { bookTabs } from "./pages";
 import "./fit.css";
 import "./stamps.css";
+import "./crowd.css";
 import {bindPins,nightBoard,showPin} from "./reactions";
 import { openParty, updatePark } from "./party";
 import { menuButton, setupMenu } from "./settings";
@@ -605,7 +606,7 @@ function roomHtml(): string {
       ${studioButton()}
       <div class="film-actions">${galleryButton()}${scores.length?'<button class="highlights">▶ 名場面</button>':""}</div>
       ${me ? '<button class="open-records">戦績・称号を見る</button>' : ""}
-      ${me?.isHost ? `<button class="rematch primary">もう一度遊ぶ<small>待合室へ</small></button>` : ""}
+      ${me?.isHost ? `<button class="rematch primary">もう一度遊ぶ<small>待合室へ</small></button>` : state.code === "1人" ? "" : waitNext(room)}
       <button class="leave back">← タイトルへ</button>
     </section>
   </div>`;
@@ -795,7 +796,7 @@ function render(force = false) {
   if (changed) ui.firstElementChild?.classList.add("arriving");
   const book = ui.querySelector<HTMLElement>(".room.lobby, .room.finale");
   clearBook?.();
-  clearBook = book ? bookTabs(book, keepPage) : undefined;
+  clearBook = book ? bookTabs(book, keepPage, room?.tour ? "パーティーツアー" : room?.settings.mode ? PARTY_MODES[room.settings.mode] : "") : undefined;
   if(room && state.code!=="1人" && (ph?.kind==="finale" || (ph?.kind==="playing" && ph.studio?.stage==="results"))){
     const stats=document.createElement("button");
     stats.textContent="今夜の戦績";

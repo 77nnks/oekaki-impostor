@@ -1,0 +1,49 @@
+/* 3〜4人の部屋をスマホの画面に収める。
+   得点欄が2段に折り返すと絵や道具が画面の外へ押し出されるので、人数が多いときだけ1段に詰める。 */
+.mobile .playing .members:has(> .chip:nth-child(3)) { flex-wrap: nowrap; gap: 4px; min-width: 0; }
+.mobile .playing .members:has(> .chip:nth-child(3)) > .chip {
+  flex: 1 1 0; min-width: 0; box-sizing: border-box; display: grid; grid-template-columns: auto minmax(0, 1fr);
+  align-items: center; column-gap: 3px; padding: 2px 5px; border-radius: 12px; font-size: .69rem; line-height: 1.25; text-align: left;
+}
+.mobile .members:has(> .chip:nth-child(3)) .chip .portrait { grid-row: span 2; width: 25px; margin: 0; }
+.mobile .members:has(> .chip:nth-child(3)) .chip-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mobile .members:has(> .chip:nth-child(3)) .chip-score { grid-column: 2; white-space: nowrap; }
+
+.mobile .members:has(> .chip:nth-child(3)) .chip-you { display: none; } /* 自分の欄は色で分かる */
+
+/* 待ち時間の「今回の予想」を、右下のスタンプボタンや描き手の案内と重ねない */
+.mobile .curtain .forecast { left: 6px; bottom: 6px; white-space: nowrap; }
+.mobile .stage .curtain:has(.forecast) { padding-bottom: 62px; box-sizing: border-box; }
+
+/* 待合室: 参加者を1段に並べ、低い画面では絵の飾りより「ルールを確認する」を優先する(遊び方はメニューからも開ける) */
+@media (max-height: 500px) and (min-width: 550px) {
+  .mobile .lobby .gathering:has(.player:nth-child(3)) .players { flex-wrap: nowrap; gap: 4px; }
+  .mobile .lobby .gathering:has(.player:nth-child(3)) .player { flex: 1 1 0; min-width: 0; font-size: .72rem; }
+  .mobile .lobby .gathering:has(.player:nth-child(3)) .player .portrait { width: 34px; }
+  .mobile .lobby .gathering:has(.share-link) :is(.mini-guide, .workshop-art) { display: none; }
+}
+
+/* 作品の一覧: 絵は横長なので、3枚のときは縦持ちなら縦に、横持ちなら横に並べると大きく見える */
+@media (max-width: 500px) and (orientation: portrait) {
+  .workshop .works.count-3 { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-height: 460px) and (orientation: landscape) {
+  .workshop .works.count-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.workshop .wait-next { font-weight: bold; }
+
+/* 特に小さいスマホ(320px幅、または高さ320px)で3人以上のとき */
+@media (max-width: 360px) {
+  .mobile .curtain .forecast { white-space: normal; width: 138px; text-align: center; border-radius: 12px; padding: 3px; }
+  .mobile .curtain .forecast button { min-height: 32px; }
+  .mobile .stage .curtain:has(.forecast) p { display: none; } /* 下の「待っています」で分かる */
+  .mobile .curtain .catch-star { z-index: 3; }
+}
+@media (max-height: 620px) and (orientation: portrait) {
+  .mobile .lobby .gathering:has(.player:nth-child(3)) .workshop-art { display: none; }
+  .mobile .playing:has(.members > .chip:nth-child(3)) .acted-card { display: none; }
+}
+@media (max-height: 350px) and (min-width: 550px) {
+  .mobile .lobby .gathering:has(.player:nth-child(3)) { gap: 4px; padding-block: 4px; }
+  .mobile .lobby .gathering:has(.player:nth-child(3)) :is(.share-link, .copy-code, .turn-page) { min-height: 32px; padding-block: 2px; margin-block: 0; }
+}

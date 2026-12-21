@@ -265,7 +265,7 @@ function chips(room: Room, myId: string | null): string {
     return portrait(avatar, mood, prop);
   }
   const players = room.players
-    .map((p) => `<span class="chip${p.id === myId ? " me" : ""}${p.connected ? "" : " off"}">${reaction(p.id, p.avatar)}${esc(p.name)}${p.id === myId ? "(あなた)" : ""} <b class="pts" data-id="${esc(p.id)}">${p.score}</b>点</span>`)
+    .map((p) => `<span class="chip${p.id === myId ? " me" : ""}${p.connected ? "" : " off"}">${reaction(p.id, p.avatar)}<span class="chip-name">${esc(p.name)}${p.id === myId ? '<span class="chip-you">(あなた)</span>' : ""}</span> <span class="chip-score"><b class="pts" data-id="${esc(p.id)}">${p.score}</b>点</span></span>`)
     .join("");
   return players + `<span class="watch-slot">${watchChip(room)}</span>`;
 }
@@ -361,9 +361,8 @@ function stepBanner(ph: Playing, amDrawer: boolean, drawer: PlayerInfo | undefin
         : { img: STEP_IMAGES.memorize, title: "この絵を覚えて!", sub: mode !== MODE.classic ? `${who}の加筆を見つけよう` : `${who}がこのあと描き足します` };
       break;
     case "draw":
-      b = amDrawer
-        ? { img: STEP_IMAGES.draw, title: "こっそり描き足そう!", sub: "広く目立つ色ほど高得点！" }
-        : { img: STEP_IMAGES.memorize, title: "描き足し中…", sub: "覚えた絵を思い出しておこう" };
+      if (!amDrawer) return ""; // 幕に同じ案内がある。重ねると「今回の予想」のボタンを隠してしまう
+      b = { img: STEP_IMAGES.draw, title: "こっそり描き足そう!", sub: "広く目立つ色ほど高得点！" };
       break;
     case "reveal":
       b = amDrawer
@@ -417,7 +416,7 @@ function side(room: Room, ph: Playing, amDrawer: boolean, drawer: PlayerInfo | u
     const guess = room.settings.mode === MODE.guessDrawer ? `<select class="guess" aria-label="描いた人を予想">
       <option disabled ${ph.myGuess ? "" : "selected"}>誰が描いた？（指摘前に選択）</option>
       ${room.players.filter(p => p.id !== myId).map(p => `<option value="${esc(p.id)}" ${ph.myGuess === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : "";
-    return `${guess}${guideCard(STEP_IMAGES.find, "タップで指摘", `○はドラッグで移動、再タップで解除。時間切れで一括判定。<br>当たり: +${room.settings.lastBoost && ph.cycle + 1 === ph.cycles ? 45 : 30}点 / 発見済み: ±0<br>重複: ±0点<br>はずれ: -15点 / 見送り: ±0${memosFor(ph).length ? "<br>黄色の点線 = 自分のメモ" : ""}`)}
+    return `${guess}${guideCard(STEP_IMAGES.find, "タップで指摘", `○はドラッグで移動、再タップで解除。時間切れで一括判定。<br>当たり: +${room.settings.lastBoost && ph.cycle + 1 === ph.cycles ? 45 : 30}点 / はずれ: -15点<br>見送り・発見済み・重複: ±0${memosFor(ph).length ? "<br>黄色の点線 = 自分のメモ" : ""}`)}
       ${
         play.acted
           ? `<p class="acted">${play.taps.length ? play.taps.length+"か所を確定しました" : "今回は見送りました"}。結果を待っています</p>`
@@ -430,7 +429,7 @@ function side(room: Room, ph: Playing, amDrawer: boolean, drawer: PlayerInfo | u
       }
       ${actedCard(room, ph)}`;
   }
-  if (ph.step === "draw") return `<div class="card"><h3>待っています</h3><p>まもなく描き足した絵が公開されます。</p></div>`;
+  if (ph.step === "draw") return `<div class="card"><h3>待っています</h3><p>まもなく描き足した絵が公開されます。覚えた絵を思い出しておこう。</p></div>`;
   return "";
 }
 
