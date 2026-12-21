@@ -1,4 +1,4 @@
-import { Festival, MEMORY_COUNT } from "./festival";
+import { Festival, FestivalDecks } from "./festival";
 import { Telephone,Hunt } from "./party";
 import { Workshop } from "./studio";
 import { cleanAvatar, type Avatar } from "../../../shared/src/avatar";
@@ -119,17 +119,7 @@ export class Game {
   /** スタンプを最後に送った時刻(連打よけ) */
   private lastStamp = new Map<string, number>();
   private lastAnswer: RoundAnswer | null = null;
-  private memoryDeck:number[]=[];
-  private lastSample=-1;
-  private nextSample(){
-    if(!this.memoryDeck.length){
-      this.memoryDeck=Array.from({length:MEMORY_COUNT},(_,i)=>i);
-    }
-    const choices=this.memoryDeck.filter(i=>i!==this.lastSample);
-    this.lastSample=choices[Math.floor(this.io.rng()*choices.length)];
-    this.memoryDeck.splice(this.memoryDeck.indexOf(this.lastSample),1);
-    return this.lastSample;
-  }
+  private festivalDecks=new FestivalDecks();
   private lastChainStarter = "";
   private order: string[] = []; // 描く人の順番
   /** 観戦中の人(始まった部屋に入った人。待合室に戻ると空きがあれば参加者になる) */
@@ -593,7 +583,7 @@ export class Game {
     if (this.mode>=3) {
       const pack=[...new Set(this.pack.values())];
       const prompt=[3,5].includes(this.mode) && pack.length?pack[Math.floor(this.io.rng()*pack.length)]:this.customPrompt;
-      if(this.mode>=11)this.workshop=new Festival(this.mode,[...this.order],this.io.rng,this.mode===14?this.pickStage().id:"",this.chainLength(),this.mode===13?this.nextSample():undefined);
+      if(this.mode>=11)this.workshop=new Festival(this.mode,[...this.order],this.io.rng,this.mode===14?this.pickStage().id:"",this.chainLength(),this.festivalDecks.draw(this.mode,this.io.rng));
       else if(this.mode===6) this.workshop=new Telephone([...this.order],this.io.rng,pack);
       else if(this.mode===7) this.workshop=new Hunt(()=>{
         const art=this.pickStage();

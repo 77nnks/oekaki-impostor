@@ -1,5 +1,5 @@
 import {it,expect} from "vitest";
-import {Festival} from "../src/game/festival";
+import {Festival,FestivalDecks} from "../src/game/festival";
 import {seededRng} from "../src/game/rng";
 const ids=["a","b","c"];
 const ink=(x:number)=>({points:[x,100,x,200],width:10,color:"#133369",erase:false});
@@ -147,4 +147,36 @@ it("以心伝心で全員時間切れは一致にならない",()=>{
   w.advance();
   expect(w.scores).toEqual([0,0,0]);
   expect(w.view("a").prompt).not.toContain("全員一致");
+});
+
+it("種目を交互に遊んでも以心伝心48題とウルフ40組は各一巡まで重複しない",()=>{
+  const rng=seededRng(43),deck=new FestivalDecks();
+  const prompts=(mode:number)=>{
+    const w=new Festival(mode,ids,rng,"",4,deck.draw(mode,rng));
+    return [...new Set(ids.map(id=>w.view(id).prompt))].sort().join("/");
+  };
+  const topics:string[]=[],pairs:string[]=[];
+  for(let i=0;i<96;i++){
+    topics.push(prompts(15));
+    pairs.push(prompts(11));
+  }
+  for(const [values,n] of [[topics,48],[pairs,40]] as const){
+    expect(new Set(values.slice(0,n)).size).toBe(n);
+    expect(new Set(values.slice(n,n*2))).toEqual(new Set(values.slice(0,n)));
+    expect(values[n-1]).not.toBe(values[n]);
+  }
+});
+
+it("以心伝心で未提出の人を待たずに確認を終える",()=>{
+  const w=make(15,3);
+  ["いぬ","しばいぬ"].forEach((text,i)=>w.act(ids[i],{t:"festival",turn:0,text,lines:[ink(6)]}));
+  w.advance();
+  expect(w.ready.has("c")).toBe(true);
+  expect(w.act("c",{t:"festival",turn:0,matches:[0]})).toBe(false);
+  expect(w.act("a",{t:"festival",turn:0,matches:[1]})).toBe(true);
+  expect(w.complete).toBe(false);
+  expect(w.act("b",{t:"festival",turn:0,matches:[0]})).toBe(true);
+  expect(w.complete).toBe(true);
+  w.advance();
+  expect(w.scores).toEqual([2,2,0]);
 });

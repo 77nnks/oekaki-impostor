@@ -5,13 +5,40 @@ import {hitCycle,newGrid,paintStroke} from "./paint";
 import {validLines} from "./studio";
 
 export const MEMORY_COUNT=18;
-const topics=["コンビニ","遠足のおやつ","夏祭り","冬の食べ物","動物園の人気者","赤い果物","朝ごはん","お弁当のおかず","海の生き物","遊園地","お寿司のネタ","学校の給食","雨の日","お正月","空を飛ぶもの","お化け屋敷","お誕生日","キャンプ","北海道","丸いもの","クリスマス","速い動物","お風呂","宇宙"];
+const topics=["コンビニ","遠足のおやつ","夏祭り","冬の食べ物","動物園の人気者","赤い果物","朝ごはん","お弁当のおかず","海の生き物","遊園地","お寿司のネタ","学校の給食","雨の日","お正月","空を飛ぶもの","お化け屋敷","お誕生日","キャンプ","北海道","丸いもの","クリスマス","速い動物","お風呂","宇宙",
+  "パン屋の人気者","おにぎりの具","ラーメンの具","ケーキの上にあるもの","緑の野菜","黄色い果物",
+  "水族館の人気者","長い動物","耳の大きな動物","白い動物","昆虫","昔話の主人公",
+  "運動会の種目","公園の遊具","文房具","音楽室の楽器","台所の道具","掃除道具",
+  "魔法使いの持ち物","海賊の宝物","探偵の持ち物","忍者の道具","無人島に持っていくもの","旅のおみやげ"
+];
 const pairs=[
   ["ペンギン","ニワトリ"],["ライオン","トラ"],["イカ","タコ"],["ケーキ","プリン"],
   ["カレー","シチュー"],["ウサギ","ネズミ"],["サッカー","ラグビー"],["エビ","カニ"],
   ["バス","デンシャ"],["サメ","イルカ"],["オバケ","ゾンビ"],["リンゴ","トマト"],
-  ["タイヤキ","サカナ"],["ピアノ","オルガン"],["ユキダルマ","ダルマ"],["キツネ","タヌキ"]
+  ["タイヤキ","サカナ"],["ピアノ","オルガン"],["ユキダルマ","ダルマ"],["キツネ","タヌキ"],
+  ["ドーナツ","ベーグル"],["パフェ","ソフトクリーム"],["タコヤキ","ダンゴ"],["オニギリ","スシ"],
+  ["ラーメン","ウドン"],["メロン","スイカ"],["モモ","ナシ"],["キュウリ","ナス"],
+  ["パンダ","シロクマ"],["ワニ","トカゲ"],["チョウ","ガ"],["カエル","カメ"],
+  ["ゾウ","マンモス"],["フクロウ","ワシ"],["クラゲ","キノコ"],["ヒツジ","ヤギ"],
+  ["ホウキ","モップ"],["エンピツ","クレヨン"],["ギター","バイオリン"],["タイコ","タンバリン"],
+  ["ヘリコプター","ヒコウキ"],["ヨット","ボート"],["ジテンシャ","バイク"],["テント","イグルー"]
 ];
+// 各部屋で種目ごとに独立して一巡させる。山を作り直すときも前回と同じ絵を避ける。
+export class FestivalDecks {
+  private decks=new Map<number,{remaining:number[];last:number}>();
+  draw(mode:number,rng:()=>number){
+    const size=mode===11?pairs.length:mode===13?MEMORY_COUNT:mode===15?topics.length:0;
+    if(!size)return undefined;
+    const deck=this.decks.get(mode)??{remaining:[],last:-1};
+    if(!deck.remaining.length)deck.remaining=Array.from({length:size},(_,i)=>i);
+    const choices=deck.remaining.filter(i=>i!==deck.last);
+    deck.last=choices[Math.floor(rng()*choices.length)];
+    deck.remaining.splice(deck.remaining.indexOf(deck.last),1);
+    this.decks.set(mode,deck);
+    return deck.last;
+  }
+}
+
 const kana=(s:string)=>s.normalize("NFKC").trim().replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96));
 function ending(s:string){
   const c=s.replace(/ー+$/,"").at(-1)??"";
@@ -42,14 +69,14 @@ export class Festival {
   private labels:string[]=[];
   private message="";
   scores:number[];
-  constructor(readonly mode:number,readonly ids:string[],rng:()=>number,art:string,length=4,sample?:number){
+  constructor(readonly mode:number,readonly ids:string[],rng:()=>number,art:string,length=4,card?:number){
     const pick=(n:number)=>Math.floor(rng()*n);
     this.stage=mode===13?"study":"paint";
     this.wolf=pick(ids.length);
-    this.pair=[...pairs[pick(pairs.length)]];
+    this.pair=[...pairs[mode===11 && card!==undefined?card:pick(pairs.length)]];
     if(pick(2))this.pair.reverse();
-    if(mode===15)this.topic=topics[pick(topics.length)]+"といえば？";
-    this.sample=sample??pick(MEMORY_COUNT);
+    if(mode===15)this.topic=topics[card??pick(topics.length)]+"といえば？";
+    this.sample=mode===13?(card??pick(MEMORY_COUNT)):0;
     this.scores=ids.map(()=>0);
     this.works=Array.from({length:mode===12?length:ids.length},()=>blank(mode===14?art:""));
   }
@@ -197,7 +224,12 @@ export class Festival {
     if(this.stage==="study"){this.stage="paint";return}
     if(this.stage==="paint"){
       if(this.mode===12){if(this.turn<this.works.length-1){this.turn++;return}}
-      else if(this.mode===15 && new Set(this.words.filter(Boolean)).size<=1){this.finish();return}
+      else if(this.mode===15){
+        if(new Set(this.words.filter(Boolean)).size<=1){this.finish();return}
+        this.ids.forEach((id,i)=>{if(!this.words[i])this.ready.add(id)});
+        this.stage="vote";
+        return;
+      }
       else {this.stage=this.mode===14?"search":"vote";return}
     }
     if(this.stage==="vote" && this.mode===11 && this.caught()){this.stage="guess";return}
@@ -216,7 +248,7 @@ export class Festival {
     if(stage==="guess")return {stage,prompt:i===this.wolf?"逆転チャンス！ 多数派のお題は？（かな）":"ウルフが多数派のお題を推理中…",
       works:everyone,festival:{active:i===this.wolf}};
     if(stage==="vote" && this.mode===15)return {stage,works:everyone,own:i,
-      prompt:this.topic+" 同じ意味の絵を選択。お互いに選ぶと一致！",
+      prompt:this.topic+(this.words[i]?" 同じ意味の絵を選択。なければそのまま確認完了！":" みんなの確認を待っています"),
       festival:{labels:this.ids.map((_,j)=>this.words[j]??"")}};
     if(stage==="vote")return {stage,works:this.mode===11?everyone:this.works,own:i,voted:this.guesses.get(i),
       prompt:this.mode===11?"相談して、違うお題の人に投票！":"お手本に似ている絵を選ぼう",festival:{sample:this.mode===13?this.sample:undefined}};

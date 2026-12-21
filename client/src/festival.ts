@@ -57,7 +57,10 @@ export function festivalHtml(room:Room,id:string|null){
         `<label>爆笑 <select class="funny">${opts}</select></label>`;
       controls+='<button class="cast primary">投票</button>';
     }else if(stage==="guess" && f.active)controls+='<input class="reading" maxlength="20" required aria-label="多数派のお題" placeholder="かなで入力"><button class="cast primary">回答</button>';
-    else if(stage==="vote" && me)controls+="投票済み";
+    else if(stage==="vote" && me){
+      if(mode===15)controls+=f.labels?.[own!]?"確認済み":"未提出 ・ 確認不要";
+      else controls+="投票済み";
+    }
     const best=Math.max(...(f.points??[0]));
     content='<section class="works count-'+works.length+'">'+works.map((w,i)=>{
       const author=w.authors?.[0];
@@ -65,7 +68,7 @@ export function festivalHtml(room:Room,id:string|null){
       const gold=best>0 && score===best;
       const match=mode===15 && stage==="vote" && active && own!==undefined && f.labels?.[own] && f.labels[i] && i!==own;
       return `<article class="piece ${gold?"gold":""}">${easel}<footer>
-      <b>${gold?"★ ":""}${i+1} ${author?name(author):own===i?"あなた":""} ${esc(f.labels?.[i]??"")} ${score!==undefined?score+"点":""}</b>
+      <b>${gold?"★ ":""}${i+1} ${author?name(author):own===i?"あなた":""} ${esc(f.labels?.[i] || (mode===15?"未提出":""))} ${score!==undefined?score+"点":""}</b>
       ${match?f.labels![own!]===f.labels![i]?"自動一致":`<label><input type="checkbox" class="same-answer" value="${i}">同じ意味</label>`:""}
       ${result?'<button class="movie">再生</button><button class="png">PNG</button>':""}</footer></article>`;
     }).join("")+"</section>";
