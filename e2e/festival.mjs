@@ -41,6 +41,9 @@ export async function run(){
       if(mode===12){
         for(const [i,word] of ["りんご","ごりら","らっぱ","ぱんだ"].entries()){
           const p=group[i%2];
+          const waiting=group[1-i%2];
+          await waiting.waitForSelector(".rest-art:has-text('"+(i===3?"答え合わせ":"次はあなた")+"')");
+          check((await waiting.textContent(".prompt")).includes(i%2?"白":"青"),"待機中は描き手を表示");
           await p.fill(".reading",word);
           await draw(p);
         }

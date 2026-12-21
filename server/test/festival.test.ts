@@ -70,3 +70,26 @@ it("バトルの重複・自己指摘を除き、上の絵と消しゴムを正�
   w.advance();
   expect(w.scores).toEqual([2,0,2]);
 });
+
+it("しりとりは「ん」から加点せず、次の組から再開できる",()=>{
+  const w=make(12,2);
+  ["ぱん","んご","ごりら","らっぱ"].forEach((text,turn)=>{
+    w.act(w.ids[turn%2],{t:"festival",turn,text,lines:[ink(6)]});
+    w.advance();
+  });
+  expect(w.scores).toEqual([2,2]);
+  expect(w.view("a").festival?.labels?.[1]).toContain("前が「ん」");
+});
+
+it("しりとりの時間切れ・頭文字違い・重複を区別する",()=>{
+  const w=make(12,2);
+  w.advance();
+  ["あなご","らっぱ","アナゴ"].forEach((text,i)=>{
+    w.act(w.ids[(i+1)%2],{t:"festival",turn:i+1,text,lines:[ink(6)]});
+    w.advance();
+  });
+  expect(w.scores).toEqual([0,0]);
+  expect(w.view("a").festival?.labels).toEqual([
+    "× 時間切れ","× あなご（前が時間切れ）","× らっぱ（「ご」から）","× あなご（重複）"
+  ]);
+});
