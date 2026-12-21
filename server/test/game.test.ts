@@ -1093,6 +1093,33 @@ describe("身内パーティー",()=>{
     g.handle(a,{t:"rematch",again:true});
     expect(studio(a).stage).toBe("paint");
   });
+  it("次の種目は一人一票で変更可能。全員が投票したら最多票に決め、開始は部屋主に任せる",()=>{
+    const {g,room,ids:[a,b,c]}=group(3);
+    const vote=(id:string,mode:number)=>g.handle(id,{t:"ballot",mode});
+    vote(a,13);vote(a,12);
+    expect(room(b).party?.ballot).toEqual({count:1});
+    vote(b,11);vote(c,12);
+    expect(room().party?.ballot?.finalists).toEqual([12]);
+    expect(room().settings.mode).toBe(12);
+    expect(room().phase.kind).toBe("lobby");
+    vote(b,0);
+    expect(room(b).party?.ballot?.mine).toBe(11);
+    g.handle(a,{t:"start"});
+    expect(room().party?.ballot?.count).toBe(0);
+  });
+  it("2人で遊べない種目は除外し、同票は共通の抽選結果を返す",()=>{
+    const {g,room,ids:[a,b]}=group(2);
+    for(const mode of [11,1,-1,99])g.handle(a,{t:"ballot",mode});
+    expect(room().party?.ballot?.count).toBe(0);
+    g.handle(a,{t:"ballot",mode:0});
+    g.handle(b,{t:"ballot",mode:6});
+    expect(room().party?.ballot?.finalists).toEqual([0,6]);
+    expect([0,6]).toContain(room().settings.mode);
+    expect(room(b).settings.mode).toBe(room().settings.mode);
+    g.handle(a,{t:"tour",modes:[3,4]});
+    g.handle(b,{t:"ballot",mode:6});
+    expect(room().party?.ballot?.count).toBe(0);
+  });
   it("しりとり再戦で先頭を交代し、全員の表示と作者が一致する",()=>{
     const {g,f,ids,room,studio}=group(3);
     g.handle(ids[0],{t:"settings",settings:{mode:12}});

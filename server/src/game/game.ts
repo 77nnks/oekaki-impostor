@@ -8,7 +8,7 @@ import { cleanAvatar, type Avatar } from "../../../shared/src/avatar";
 // 1ラウンド: 覚える → [加筆 → 公開 → 判定] × cycles → 答え合わせ
 // 加筆の場所(升目)と線は、公開まで見つける人に送らない。
 import type { ArtworkPin, NightStats, ClientMsg, FinaleResult, JudgeResult, Phase, PlayerInfo, RoundAnswer, RoundInfo, ServerMsg, Stroke } from "../../../shared/src/protocol";
-import { MEDALS, REVIEW_MS, type Tap, cycleBrushes, DEFAULT_SETTINGS, SETTING_CHOICES, STAMPS, STAMP_INTERVAL_MS, type GameSettings } from "../../../shared/src/protocol";
+import { ballotModes, MEDALS, REVIEW_MS, type Tap, cycleBrushes, DEFAULT_SETTINGS, SETTING_CHOICES, STAMPS, STAMP_INTERVAL_MS, type GameSettings } from "../../../shared/src/protocol";
 import { HIT_CELLS, ART_WIDTH, ART_HEIGHT, findArt, pickArt, stagePool } from "../../../shared/src/art";
 import { awardsFor, emptyStats } from "./awards";
 import { cpuFind, cpuStrokes } from "./cpu";
@@ -135,6 +135,12 @@ export class Game {
   private moved=new Map<string,number>();
   private customPrompt="";
   private pack=new Map<string,string>();
+  private votesForNext=new Map<string,number>();
+  private finalists?:number[];
+  private resetBallot(){
+    this.votesForNext.clear();
+    this.finalists=undefined;
+  }
   private lobbyReady = new Set<string>();
   private skips = new Set<string>();
   private ready = new Set<string>();
@@ -189,6 +195,7 @@ export class Game {
     if (this.phase.kind !== "lobby") return { error: "この部屋はもう始まっています" };
     if (this.players.length >= MAX_PLAYERS) return { error: `この部屋は満員です(${MAX_PLAYERS}人まで)` };
     const p: Player = { id: this.io.newId(), name: clean, avatar, connected: true, cpu, ...emptyStats() };
+    this.resetBallot();
     this.players.push(p);
     this.broadcastRoom();
     return p.id;
@@ -208,6 +215,7 @@ export class Game {
       this.pack.delete(p.id);
       this.spots.delete(p.id);
       this.moved.delete(p.id);
+      this.resetBallot();
       this.lobbyReady.delete(p.id);
       this.players = this.players.filter((x) => x !== p);
       this.promoteWatchers();
@@ -320,11 +328,29 @@ export class Game {
       return;
     }
     switch (msg.t) {
+      case "ballot": {
+        const n=this.players.length;
+        if(this.phase.kind!=="lobby" || this.course.length || !p.connected || n<2 ||
+          this.players.some(x=>x.cpu) || this.finalists || !ballotModes(n).includes(msg.mode))return;
+        if(this.votesForNext.get(p.id)===msg.mode)return;
+        this.votesForNext.set(p.id,msg.mode);
+        if(this.votesForNext.size===n){
+          const counts=new Map<number,number>();
+          for(const mode of this.votesForNext.values())counts.set(mode,(counts.get(mode)??0)+1);
+          const best=Math.max(...counts.values());
+          this.finalists=[...counts.keys()].filter(mode=>counts.get(mode)===best);
+          this.mode=this.finalists.length===1?this.finalists[0]:this.finalists[Math.floor(this.io.rng()*this.finalists.length)];
+          this.lobbyReady.clear();
+        }
+        this.broadcastRoom();
+        return;
+      }
       case "tour":
         if(this.phase.kind==="lobby" && p===this.host() && !this.players.some(x=>x.cpu) &&
             Array.isArray(msg.modes) && msg.modes.length<=8 && msg.modes.length!==1 &&
             msg.modes.every(m=>[0,2,3,4,5,6,7,8,9,10,11,12,13,14].includes(m))) {
           this.course=[...msg.modes];
+          this.resetBallot();
           this.lobbyReady.clear();
           this.broadcastRoom();
         }
@@ -376,6 +402,7 @@ export class Game {
           if (!stagePool(s.world, s.difficulty).length && (s.world || s.difficulty)) return;
           if (s.mode && this.players.some(x => x.cpu)) return;
           this.extras = { chainLength:s.chainLength, lastBoost: s.lastBoost, rotateTools: s.rotateTools, secret: s.secret };
+          this.resetBallot();
           this.lobbyReady.clear();
           this.course=[];
           this.mode = s.mode;
@@ -532,6 +559,7 @@ export class Game {
       this.mode=this.course[this.leg];
       this.rules={...this.rules,cycles:1,quick:1,memorizeMs:10000,drawMs:this.mode===5?15000:this.mode>=3?40000:20000,revealMs:25000+this.rules.reviewMs};
     }
+    this.resetBallot();
     this.lobbyReady.clear();
     for(const id of this.night.keys())if(!this.players.some(p=>p.id===id))this.night.delete(id);
     if ([1,2,4].includes(this.mode) && stagePool(this.world, this.difficulty).length < this.players.length) return;
@@ -1032,7 +1060,7 @@ export class Game {
     const tour=this.course.length?{modes:[...this.course],index:this.leg,totals:Object.fromEntries(this.totals)}:undefined;
     const night=phase.kind!=="playing" || phase.studio?.stage==="results"
       ?Object.fromEntries(players.flatMap(p=>this.night.has(p.id)?[[p.id,{...this.night.get(p.id)!}]]:[])):undefined;
-    return { t: "room", tour, party:{night,packCount:this.pack.size,ownPrompt:this.pack.get(id),spots:Object.fromEntries(this.spots),prompt:this.customPrompt,ready:[...this.lobbyReady],skips:[...this.skips],medals:phase.kind==="finale"?Object.fromEntries(this.medals):{}}, players, watchers: this.watchers.filter((w) => w.connected).map((w) => ({ id: w.id, name: w.name, avatar: w.avatar })), phase, serverTime: this.io.now(), settings: this.settings(), matchSeconds: this.matchSeconds() };
+    return { t: "room", tour, party:{ballot:{count:this.votesForNext.size,mine:this.votesForNext.get(id),finalists:this.finalists},night,packCount:this.pack.size,ownPrompt:this.pack.get(id),spots:Object.fromEntries(this.spots),prompt:this.customPrompt,ready:[...this.lobbyReady],skips:[...this.skips],medals:phase.kind==="finale"?Object.fromEntries(this.medals):{}}, players, watchers: this.watchers.filter((w) => w.connected).map((w) => ({ id: w.id, name: w.name, avatar: w.avatar })), phase, serverTime: this.io.now(), settings: this.settings(), matchSeconds: this.matchSeconds() };
   }
 
   private broadcastRoom() {

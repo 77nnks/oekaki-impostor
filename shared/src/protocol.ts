@@ -13,7 +13,7 @@ import type { Avatar } from "./avatar";
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 29;
+export const PROTOCOL_VERSION = 30;
 export const REVIEW_MS = 5000;
 export type Tap = { x: number; y: number };
 
@@ -226,7 +226,7 @@ export type ServerMsg =
   | {
       t: "room";
       tour?: { modes:number[]; index:number; totals:Record<string,number> };
-      party?: { packCount?:number; ownPrompt?:string; night?:Record<string,NightStats>; spots:Record<string,number>; prompt:string; ready:string[]; skips:string[]; medals:Record<string,number[]> };
+      party?: { ballot?:{count:number;mine?:number;finalists?:number[]}; packCount?:number; ownPrompt?:string; night?:Record<string,NightStats>; spots:Record<string,number>; prompt:string; ready:string[]; skips:string[]; medals:Record<string,number[]> };
       players: PlayerInfo[];
       /** 観戦中の人(始まった部屋に入った人。次の試合から参加する) */
       watchers: WatcherInfo[];
@@ -248,6 +248,9 @@ export type ServerMsg =
   | { t: "stamp"; from: string; stamp: number; pin?:ArtworkPin }
   | { t: "error"; message: string; update?: "app" | "server" }; // update: 版が合わない(app=アプリが古い、server=中継サーバーが古い)
 
+export function ballotModes(players:number){
+  return SETTING_CHOICES.mode.filter(m=>m!==1 && (m!==11 || players>=3));
+}
 export const PARTY_MODES=["通常","描き手推理","同時加筆","お絵描き大喜利","リレーお絵描き","一筆入魂","お絵描き伝言","協力探索","闇鍋お絵描き","お絵描きモンタージュ","注文の多いお絵描き","お絵描きワードウルフ","お絵描きしりとり","うろ覚え選手権","間違い探しバトルロイヤル"] as const;
 export const MEDALS = ["爆笑","画伯","擬態","大胆","天才"] as const;
 export type ClientMsg =
@@ -264,6 +267,7 @@ export type ClientMsg =
   | { t: "start" } // 部屋主が始める(待合室のみ)
   | { t: "rematch"; again?:boolean } // 結果から待合室に戻る(部屋主のみ)
   /** 時間と回数を変える(部屋主・待合室のみ)。変えた項目だけを送り、ほかは今の値のまま */
+  | { t:"ballot"; mode:number }
   | { t: "settings"; settings: Partial<GameSettings> }
   | { t: "stroke"; stroke: Stroke } // 描く人が加筆中に1本描いた
   | { t: "sketch"; turn: number; lines: SketchLine[]; done: boolean }

@@ -1,5 +1,5 @@
 import type {ClientMsg, ServerMsg} from "../../shared/src/protocol";
-import {STAMPS,PARTY_MODES} from "../../shared/src/protocol";
+import {ballotModes,STAMPS,PARTY_MODES} from "../../shared/src/protocol";
 import {level} from "./bond";
 import {myAvatar} from "./wardrobe";
 import {portrait} from "./portrait";
@@ -21,7 +21,7 @@ export function openParty(room:Room,id:string|null,send:(m:ClientMsg)=>void) {
   const n=Math.max(2,room.players.length);
   const preset={mode:0,memorizeSec:n===2?12:15,drawSec:n===2?25:20,revealSec:n===2?30:25,cycles:n===4?2:3,quick:1};
   const dialog=panel("party-panel","パーティー広場",`
-    <nav><button data-tab="tour">ツアー</button><button data-tab="tempo">遊び方</button><button data-tab="park">広場</button><button data-tab="games">新ゲーム</button><button data-tab="faves">スタンプ</button><button data-tab="prompt">お題</button></nav>
+    <nav><button data-tab="tour">ツアー</button><button data-tab="ballot">投票</button><button data-tab="tempo">遊び方</button><button data-tab="park">広場</button><button data-tab="games">新ゲーム</button><button data-tab="faves">スタンプ</button><button data-tab="prompt">お題</button></nav>
     <section data-page="tour">
       <div class="courses">
         <button data-course="5,2">サクッと<small>2種目</small></button>
@@ -39,9 +39,15 @@ export function openParty(room:Room,id:string|null,send:(m:ClientMsg)=>void) {
       <small>タップで移動・ジャンプ</small> <button class="open-night">今夜の戦績</button>
       <div>${[6,7,8,9].map(i=>`<button data-park="${i}">${STAMPS[i]}</button>`).join("")}</div>
     </section>
+    <section data-page="ballot">
+      <h3>次は何して遊ぶ？</h3>
+      <div class="ballot-status" role="status"></div>
+      <div class="ballot-choice"><select aria-label="遊びたい種目"></select> <button class="primary">投票する</button></div>
+      <p>全員の投票で決定。同票ならルーレット！<br>決まったら部屋主が待合室で開始します。</p>
+    </section>
     <section data-page="games">
       <p>部屋主が選択 → 待合室ではじめる</p>
-      <div class="party-games">${[5,6,7,8,9,10,11,12,13,14].map((mode,i)=>`<button class="party-game" data-mode="${mode}" ${host?"":"disabled"}><span aria-hidden="true" class="festival-icon" style="background-position:${([0,3,1,4,5,2,0,1,2,3][i]%3)*50}% ${[0,3,1,4,5,2,0,1,2,3][i]>=3?100:0}%"></span><span>${PARTY_MODES[mode]}<small>${["一筆でお題に挑戦","絵 → 言葉 → 絵","仲間と星探し","秘密の担当を一斉合成","顔や体を分担して合体","途中で注文が3回届く","3〜4人で少数派を探す","絵だけで4回つなぐ","10秒で覚えて描く","全員が描いて探す"][i]}</small></span></button>`).join("")}</div>
+      <div class="party-games">${[5,6,7,8,9,10,11,12,13,14].map((mode,i)=>`<button class="party-game" data-mode="${mode}" ${host?"":"disabled"}><span aria-hidden="true" class="festival-icon" style="background-position:${([0,3,1,4,5,2,0,1,2,3][i]%3)*50}% ${[0,3,1,4,5,2,0,1,2,3][i]>=3?100:0}%"></span><span>${PARTY_MODES[mode]}<small>${["一筆でお題に挑戦","絵 → 言葉 → 絵","仲間と星探し","秘密の担当を一斉合成","顔や体を分担して合体","途中で注文が3回届く","3〜4人で少数派を探す","絵だけでつなぐ","10秒で覚えて描く","全員が描いて探す"][i]}</small></span></button>`).join("")}</div>
     </section>
     <section data-page="prompt">
       <h3>大喜利のお題を決めよう</h3>
@@ -80,6 +86,8 @@ export function openParty(room:Room,id:string|null,send:(m:ClientMsg)=>void) {
   });
   apply.onclick=()=>{send({t:"tour",modes});dialog.close()};
   dialog.querySelector<HTMLButtonElement>(".open-night")!.onclick=()=>nightBoard(room);
+  const select=dialog.querySelector<HTMLSelectElement>(".ballot-choice select")!;
+  dialog.querySelector<HTMLButtonElement>(".ballot-choice button")!.onclick=()=>send({t:"ballot",mode:Number(select.value)});
   updatePark(room);
   dialog.querySelector<HTMLElement>(".park")!.onclick=e=>{
     const rect=dialog.querySelector(".park")!.getBoundingClientRect();
@@ -126,7 +134,49 @@ export function openParty(room:Room,id:string|null,send:(m:ClientMsg)=>void) {
   });
   dialog.querySelector<HTMLButtonElement>("[data-tab]")!.click();
 }
+function updateBallot(room:Room){
+  const page=document.querySelector<HTMLElement>(".party-panel[open] [data-page=ballot]");
+  if(!page)return;
+  const status=page.querySelector<HTMLElement>(".ballot-status")!;
+  const choice=page.querySelector<HTMLElement>(".ballot-choice")!;
+  const select=choice.querySelector("select")!;
+  const vote=room.party?.ballot;
+  const n=room.players.length;
+  const key=JSON.stringify([vote,n,room.settings.mode,!!room.tour]);
+  if(page.dataset.state===key)return;
+  page.dataset.state=key;
+  choice.hidden=true;
+  status.textContent="";
+  if(room.tour || n<2){
+    status.textContent=room.tour?"単発に戻すと投票できます":"2人以上で投票できます";
+    return;
+  }
+  if(vote?.finalists){
+    const reel=document.createElement("div");
+    const options=vote.finalists;
+    const tie=options.length>1;
+    const names=tie?Array.from({length:12},(_,i)=>PARTY_MODES[options[i%options.length]]):[];
+    names.push(PARTY_MODES[room.settings.mode]);
+    for(const name of names){
+      const item=document.createElement("strong");
+      item.textContent=name;
+      reel.append(item);
+    }
+    reel.className=tie?"roulette":"";
+    status.append(reel);
+    return;
+  }
+  choice.hidden=false;
+  const modes=ballotModes(n);
+  const selected=select.value;
+  select.replaceChildren(...modes.map(m=>new Option(PARTY_MODES[m],String(m))));
+  select.value=selected && modes.includes(Number(selected))?selected:String(vote?.mine??0);
+  choice.querySelector("button")!.textContent=vote?.mine===undefined?"投票する":"変更する";
+  status.textContent=(vote?.count??0)+" / "+n+"人が投票"+(vote?.mine===undefined?"":" ・ あなたは"+PARTY_MODES[vote.mine]);
+}
+
 export function updatePark(room:Room){
+  updateBallot(room);
   const count=document.querySelector(".pack-count");
   if(count)count.textContent=String(room.party?.packCount??0);
   const park=document.querySelector<HTMLElement>(".party-panel .park");
