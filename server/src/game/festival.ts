@@ -3,6 +3,7 @@ import {DARES,DARE_COLOR,DARE_WIDTH,withinBattleLimit} from "../../../shared/src
 import type {ClientMsg,Sketch,SketchLine,Studio,Tap} from "../../../shared/src/protocol";
 import {hitCycle,newGrid,paintStroke} from "./paint";
 import {validLines} from "./studio";
+import { MODE } from "../../../shared/src/modes";
 
 export const MEMORY_COUNT=18;
 const dareTopics=["寝坊した忍者","空飛ぶ寿司","泣き虫の怪獣","月でおもちつき","おしゃれなカッパ","踊るエビ","筋肉ムキムキの雪だるま","お風呂に入るサメ","魔法使いの休日","サーフィンする猫","走る冷蔵庫","宇宙人の入学式","逆立ちするパンダ","遊園地の幽霊","王様になった犬","火を吹く赤ちゃんドラゴン"];
@@ -28,7 +29,7 @@ const pairs=[
 export class FestivalDecks {
   private decks=new Map<number,{remaining:number[];last:number}>();
   draw(mode:number,rng:()=>number){
-    const size=mode===11?pairs.length:mode===13?MEMORY_COUNT:mode===15?topics.length:mode===16?dareTopics.length:0;
+    const size=mode===MODE.wolf?pairs.length:mode===MODE.memory?MEMORY_COUNT:mode===MODE.telepathy?topics.length:mode===MODE.dare?dareTopics.length:0;
     if(!size)return undefined;
     const deck=this.decks.get(mode)??{remaining:[],last:-1};
     if(!deck.remaining.length)deck.remaining=Array.from({length:size},(_,i)=>i);
@@ -73,29 +74,29 @@ export class Festival {
   scores:number[];
   constructor(readonly mode:number,readonly ids:string[],rng:()=>number,art:string,length=4,card?:number){
     const pick=(n:number)=>Math.floor(rng()*n);
-    this.stage=mode===13 || mode===16?"study":"paint";
+    this.stage=mode===MODE.memory || mode===MODE.dare?"study":"paint";
     this.wolf=pick(ids.length);
-    this.pair=[...pairs[mode===11 && card!==undefined?card:pick(pairs.length)]];
+    this.pair=[...pairs[mode===MODE.wolf && card!==undefined?card:pick(pairs.length)]];
     if(pick(2))this.pair.reverse();
-    if(mode===16){
+    if(mode===MODE.dare){
       this.topic=dareTopics[card??pick(dareTopics.length)];
       this.dares=ids.map(()=>pick(DARES.length));
     }
-    if(mode===15)this.topic=topics[card??pick(topics.length)]+"といえば？";
-    this.sample=mode===13?(card??pick(MEMORY_COUNT)):0;
+    if(mode===MODE.telepathy)this.topic=topics[card??pick(topics.length)]+"といえば？";
+    this.sample=mode===MODE.memory?(card??pick(MEMORY_COUNT)):0;
     this.scores=ids.map(()=>0);
-    this.works=Array.from({length:mode===12?length:ids.length},()=>blank(mode===14?art:""));
+    this.works=Array.from({length:mode===MODE.chain?length:ids.length},()=>blank(mode===MODE.battle?art:""));
   }
   get complete(){
-    if(this.stage==="guess" || this.mode===12)return this.ready.size===1;
+    if(this.stage==="guess" || this.mode===MODE.chain)return this.ready.size===1;
     return this.ready.size===this.ids.length;
   }
   duration(draw:number,reveal:number){
     switch(this.stage){
-      case "study":return this.mode===16?15000:10000;
+      case "study":return this.mode===MODE.dare?15000:10000;
       case "paint":return draw;
       case "search":return reveal;
-      case "vote":return this.mode===11?45000:25000;
+      case "vote":return this.mode===MODE.wolf?45000:25000;
       case "guess":return 18000;
       default:return 0;
     }
@@ -103,17 +104,17 @@ export class Festival {
   update(id:string,turn:number,lines:SketchLine[],done:boolean){
     const i=this.ids.indexOf(id);
     if(i<0 || this.stage!=="paint" || this.ready.has(id) || turn!==this.turn || !validLines(lines))return false;
-    if(this.mode===12 && i!==turn%this.ids.length)return false;
-    if(this.mode===16){
+    if(this.mode===MODE.chain && i!==turn%this.ids.length)return false;
+    if(this.mode===MODE.dare){
       const dare=this.dares[i];
       if(dare===0 && lines.some(l=>l.color!==DARE_COLOR))return false;
       if(dare===1 && lines.some(l=>l.width!==DARE_WIDTH || l.fill))return false;
       if(dare===2 && (lines.length>1 || lines.some(l=>l.fill || l.erase)))return false;
       if(done && !lines.some(l=>!l.erase))return false;
     }
-    if(this.mode===14 && !withinBattleLimit(lines))return false;
-    this.works[this.mode===12?turn:i].layers[0]=clean(lines);
-    if(done===true && this.mode!==12 && this.mode!==15)this.ready.add(id);
+    if(this.mode===MODE.battle && !withinBattleLimit(lines))return false;
+    this.works[this.mode===MODE.chain?turn:i].layers[0]=clean(lines);
+    if(done===true && this.mode!==MODE.chain && this.mode!==MODE.telepathy)this.ready.add(id);
     return true;
   }
   act(id:string,m:Action){
@@ -121,7 +122,7 @@ export class Festival {
     if(i<0 || this.ready.has(id) || m.turn!==this.turn)return false;
     if(m.prediction!==undefined){
       const previous=this.turn-1;
-      if(this.mode!==12 || this.stage!=="paint" || previous<0 || this.ids[previous%this.ids.length]===id ||
+      if(this.mode!==MODE.chain || this.stage!=="paint" || previous<0 || this.ids[previous%this.ids.length]===id ||
         typeof m.prediction!=="string" || m.prediction.length>40)return false;
       const guess=kana(m.prediction);
       if(!/^[ぁ-ゖ][ぁ-ゖー]{0,15}$/.test(guess))return false;
@@ -131,20 +132,20 @@ export class Festival {
       return true;
     }
     const word=typeof m.text==="string" && m.text.length<=40?kana(m.text):"";
-    if(this.mode===16 && this.stage==="study"){
+    if(this.mode===MODE.dare && this.stage==="study"){
       if(!Number.isInteger(m.choice) || m.choice!<0 || m.choice!>=DARES.length)return false;
       this.dares[(i+1)%this.ids.length]=m.choice!;
-    }else if((this.mode===12 || this.mode===15) && this.stage==="paint"){
+    }else if((this.mode===MODE.chain || this.mode===MODE.telepathy) && this.stage==="paint"){
       if(!/^[ぁ-ゖ][ぁ-ゖー]{0,15}$/.test(word) || !Array.isArray(m.lines) || !this.update(id,m.turn,m.lines,false) || !m.lines.some(l=>!l.erase))return false;
-      this.words[this.mode===12?this.turn:i]=word;
-    }else if(this.mode===15 && this.stage==="vote"){
+      this.words[this.mode===MODE.chain?this.turn:i]=word;
+    }else if(this.mode===MODE.telepathy && this.stage==="vote"){
       if(!Array.isArray(m.matches) || m.matches.length>=this.ids.length ||
         !m.matches.every(j=>Number.isInteger(j) && j!==i && j>=0 && j<this.ids.length && this.words[i] && this.words[j]))return false;
       this.agreements.set(i,[...m.matches]);
     }else if(this.stage==="vote"){
       const valid=(x:number|undefined)=>x!==undefined && Number.isInteger(x) && x>=0 && x<this.ids.length && x!==i;
       if(!valid(m.choice))return false;
-      if(this.mode===13 || this.mode===16){
+      if(this.mode===MODE.memory || this.mode===MODE.dare){
         if(this.ids.length===2){
           if(![1,2,3].includes(m.funny!))return false;
         }else if(!valid(m.funny))return false;
@@ -169,7 +170,7 @@ export class Festival {
   }
   private finish(){
     this.stage="results";
-    if(this.mode===15){
+    if(this.mode===MODE.telepathy){
       const n=this.ids.length;
       this.labels=this.ids.map((_,i)=>{
         const word=this.words[i];
@@ -180,13 +181,13 @@ export class Festival {
         return word+(partners.length?" ・ "+partners.join("、")+"番と一致":" ・ 一致なし");
       });
       this.message=this.topic+(this.scores.every(x=>x===3)?" 全員一致！":"");
-    }else if(this.mode===11){
+    }else if(this.mode===MODE.wolf){
       const caught=this.caught(),counter=caught && this.answer===kana(this.pair[0]);
       const wolfWins=!caught || counter;
       this.message=(counter?"逆転！ ":caught?"多数派の勝ち！ ":"ウルフ逃げ切り！ ")+"多数派「"+this.pair[0]+"」／少数派「"+this.pair[1]+"」"+(caught?"　逆転回答「"+(this.answer||"時間切れ")+"」":"");
       this.scores=this.ids.map((_,i)=>Number((i===this.wolf)===wolfWins)*3);
       this.labels=this.ids.map((_,i)=>(i===this.wolf?"ウルフ":"多数派")+" ・ "+this.count(i)+"票");
-    }else if(this.mode===12){
+    }else if(this.mode===MODE.chain){
       const used=new Set<string>();
       this.labels=this.works.map((_,i)=>{
         const s=this.words[i];
@@ -204,13 +205,13 @@ export class Festival {
       });
       this.message="つながった言葉 "+this.linkCount+" / "+(this.works.length-1);
       this.scores.fill(this.linkCount);
-    }else if(this.mode===13 || this.mode===16){
+    }else if(this.mode===MODE.memory || this.mode===MODE.dare){
       const duo=this.ids.length===2;
       const raw=this.ids.map((_,i)=>duo?this.laughs.get(1-i)??0:this.count(i));
       this.scores=raw.map(x=>duo?x:x?1+Math.round(2*raw.filter(v=>v<x).length/(raw.length-1)):0);
       this.labels=raw.map((v,i)=>duo?"そっくり度 "+v+"/3":"似てる "+v+"票 ・ 爆笑 "+this.count(i,this.laughs)+"票");
       this.message="お手本と見比べよう！";
-      if(this.mode===16){
+      if(this.mode===MODE.dare){
         this.message="お題「"+this.topic+"」";
         this.labels=raw.map((v,i)=>{
           const rule=DARES[this.dares[i]];
@@ -248,47 +249,47 @@ export class Festival {
   }
   advance(){
     this.ready.clear();
-    if(this.stage==="study"){if(this.mode===16)this.turn++;this.stage="paint";return}
+    if(this.stage==="study"){if(this.mode===MODE.dare)this.turn++;this.stage="paint";return}
     if(this.stage==="paint"){
-      if(this.mode===12){if(this.turn<this.works.length-1){this.turn++;return}}
-      else if(this.mode===15){
+      if(this.mode===MODE.chain){if(this.turn<this.works.length-1){this.turn++;return}}
+      else if(this.mode===MODE.telepathy){
         if(new Set(this.words.filter(Boolean)).size<=1){this.finish();return}
         this.ids.forEach((id,i)=>{if(!this.words[i])this.ready.add(id)});
         this.stage="vote";
         return;
       }
-      else {this.stage=this.mode===14?"search":"vote";return}
+      else {this.stage=this.mode===MODE.battle?"search":"vote";return}
     }
-    if(this.stage==="vote" && this.mode===11 && this.caught()){this.stage="guess";return}
+    if(this.stage==="vote" && this.mode===MODE.wolf && this.caught()){this.stage="guess";return}
     this.finish();
   }
   view(id:string):Studio{
     const i=this.ids.indexOf(id),stage=this.stage;
     const everyone=this.works.map((w,j)=>({...w,authors:[this.ids[j%this.ids.length]]}));
     if(stage==="results")return {stage,prompt:this.message,works:everyone,
-      festival:{predictions:this.mode===12?everyone.map((_,j)=>
+      festival:{predictions:this.mode===MODE.chain?everyone.map((_,j)=>
         Array.from(this.predictions.get(j)??[],([id,word])=>({id,word,hit:word===this.words[j]}))):undefined,
-        labels:this.labels,points:this.scores,sample:this.mode===13?this.sample:undefined}};
-    if(stage==="study" && this.mode===16)return {stage,works:[],own:i,prompt:"お題「"+this.topic+"」",festival:{active:i>=0}};
+        labels:this.labels,points:this.scores,sample:this.mode===MODE.memory?this.sample:undefined}};
+    if(stage==="study" && this.mode===MODE.dare)return {stage,works:[],own:i,prompt:"お題「"+this.topic+"」",festival:{active:i>=0}};
     if(stage==="study")return {stage,prompt:"10秒でポーズと小物を覚えよう",works:[],festival:{sample:this.sample}};
     if(stage==="search")return {stage,prompt:"自分以外の加筆をタップ！ 1人につき1か所",
       works:[{art:this.works[0].art,layers:this.works.map(w=>w.layers[0])}],festival:{taps:this.taps.get(i)}};
     if(stage==="guess")return {stage,prompt:i===this.wolf?"逆転チャンス！ 多数派のお題は？（かな）":"ウルフが多数派のお題を推理中…",
       works:everyone,festival:{active:i===this.wolf}};
-    if(stage==="vote" && this.mode===16)return {stage,works:this.works,own:i,
+    if(stage==="vote" && this.mode===MODE.dare)return {stage,works:this.works,own:i,
       prompt:"「"+this.topic+"」制約を乗り越えた作品を評価しよう",festival:{labels:this.dares.map(d=>DARES[d])}};
-    if(stage==="vote" && this.mode===15)return {stage,works:everyone,own:i,
+    if(stage==="vote" && this.mode===MODE.telepathy)return {stage,works:everyone,own:i,
       prompt:this.topic+(this.words[i]?" 同じ意味の絵を選択。なければそのまま確認完了！":" みんなの確認を待っています"),
       festival:{labels:this.ids.map((_,j)=>this.words[j]??"")}};
-    if(stage==="vote")return {stage,works:this.mode===11?everyone:this.works,own:i,voted:this.guesses.get(i),
-      prompt:this.mode===11?"相談して、違うお題の人に投票！":"お手本に似ている絵を選ぼう",festival:{sample:this.mode===13?this.sample:undefined}};
-    const active=i>=0 && (this.mode!==12 || this.turn%this.ids.length===i);
-    const prompt=!active?"制作中です…":this.mode===11?"お題「"+this.pair[Number(i===this.wolf)]+"」 ・ 言葉は秘密！":
-      this.mode===16?"「"+this.topic+"」 ・ "+DARES[this.dares[i]]+(this.dares[i]===2?"（戻すと描き直せます）":""):
-      this.mode===15?this.topic+" 相談せずに描いて、答えをかなで入力！":
-      this.mode===12?(this.turn?"前の絵の最後の文字から描こう":"好きな言葉を描こう")+" ・ 読みはひらがなで":
-      this.mode===13?"覚えた絵を再現しよう":"背景にまぎれる加筆を1か所描こう";
-    return {stage,prompt,works:active?[this.works[this.mode===12?this.turn:i]]:[],
-      festival:{active,dare:this.dares[i],prediction:this.predictions.get(this.turn-1)?.get(id),previous:this.mode===12 && this.turn?this.works[this.turn-1]:undefined}};
+    if(stage==="vote")return {stage,works:this.mode===MODE.wolf?everyone:this.works,own:i,voted:this.guesses.get(i),
+      prompt:this.mode===MODE.wolf?"相談して、違うお題の人に投票！":"お手本に似ている絵を選ぼう",festival:{sample:this.mode===MODE.memory?this.sample:undefined}};
+    const active=i>=0 && (this.mode!==MODE.chain || this.turn%this.ids.length===i);
+    const prompt=!active?"制作中です…":this.mode===MODE.wolf?"お題「"+this.pair[Number(i===this.wolf)]+"」 ・ 言葉は秘密！":
+      this.mode===MODE.dare?"「"+this.topic+"」 ・ "+DARES[this.dares[i]]+(this.dares[i]===2?"（戻すと描き直せます）":""):
+      this.mode===MODE.telepathy?this.topic+" 相談せずに描いて、答えをかなで入力！":
+      this.mode===MODE.chain?(this.turn?"前の絵の最後の文字から描こう":"好きな言葉を描こう")+" ・ 読みはひらがなで":
+      this.mode===MODE.memory?"覚えた絵を再現しよう":"背景にまぎれる加筆を1か所描こう";
+    return {stage,prompt,works:active?[this.works[this.mode===MODE.chain?this.turn:i]]:[],
+      festival:{active,dare:this.dares[i],prediction:this.predictions.get(this.turn-1)?.get(id),previous:this.mode===MODE.chain && this.turn?this.works[this.turn-1]:undefined}};
   }
 }
