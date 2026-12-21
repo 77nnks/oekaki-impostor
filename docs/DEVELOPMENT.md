@@ -16,10 +16,13 @@
 
 ```
 shared/src/protocol.ts   通信メッセージの型(クライアントとサーバーで共有)
+shared/src/modes.ts      種目の番号の名前(MODE.chain など。番号は通信で送るので変えない)
 shared/src/art.ts        お題の絵の目録の型と確認(目録は art-manifest.json、採点用の縮小色データは art-colors.json。scripts/stock-art.py が書き足す)
 server/                  Cloudflare Worker と Durable Object
   src/index.ts           部屋コード発行(POST /rooms)と WebSocket(/rooms/:code/ws)
-  src/game/game.ts       1部屋分の進行(いまは 待合室→対戦中→結果 の土台だけ)
+  src/game/game.ts       1部屋分の進行(待合室→対戦中→結果、種目ごとの進め役を呼び分ける)
+  src/game/modes.ts      種目ごとの決まり(3人から・人数分の絵・ツアーの時間・試合時間の見込み)
+  src/game/festival.ts   ワードウルフ以降の種目の進行 / studio.ts 大喜利・リレーなど / party.ts 伝言・協力探索
   src/game/solo.ts       1人モード: 人間1人とCPUで Game を手元で動かす(クライアントから使う)
   test/                  vitest のテスト
   scripts/smoke.mjs      動いているサーバーで2〜4人のボットが通しプレイする確認用

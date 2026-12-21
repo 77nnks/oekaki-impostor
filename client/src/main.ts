@@ -264,6 +264,15 @@ function enterRoom(code: string, name: string, mode=0) {
   render();
 }
 
+let artColors: Promise<void> | null = null;
+/** 採点用の縮小色データを読み込んで目録につなぐ。失敗したら次に呼んだときに読み直す */
+function loadArtColors(): Promise<void> {
+  return artColors ??= import("../../shared/src/art-colors.json").then(m => attachColorMaps(m.default), e => {
+    artColors = null;
+    throw e;
+  });
+}
+
 /** 1人モード: 中継サーバーを使わず、手元で Game と CPU を動かす */
 function enterSolo(name: string) {
   state.code = "1人";
@@ -293,7 +302,15 @@ function enterSolo(name: string) {
     // ?fast=1 でも、再生と比較を確認する答え合わせだけは通常の時間を使う
     rules: new URLSearchParams(location.search).has("fast") ? { ...FAST_RULES, roundEndMs: DEFAULT_RULES.roundEndMs } : DEFAULT_RULES,
   });
-  state.conn = { send: solo.send, close: solo.stop };
+  // 色データがないと採点の背景が灰色になるので、読み込み終わるまで試合を始めない
+  const send: typeof solo.send = msg => {
+    if (msg.t !== "start") return solo.send(msg);
+    loadArtColors().then(() => solo.send(msg), () => {
+      state.error = "絵のデータを読み込めませんでした。通信を確かめて、もう一度「1人で遊ぶ」から始めてください。";
+      leaveRoom();
+    });
+  };
+  state.conn = { send, close: solo.stop };
   render();
 }
 
@@ -861,4 +878,4 @@ setupMenu(() => setHowto(true), () => setHowto(false));
 render();
 void checkForUpdate();
 // 採点用の縮小色データ(約1.5MB)は1人モードの採点にだけ使うので、最初の画面を出してから別に読み込む
-void import("../../shared/src/art-colors.json").then(m => attachColorMaps(m.default));
+void loadArtColors().catch(() => {});

@@ -15,6 +15,8 @@ import { cpuFind, cpuStrokes } from "./cpu";
 import { background, Ink, regions, type Region } from "./scoring";
 import { countByCycle, hitCycle, newGrid, validStroke, type Grid } from "./paint";
 import type { Rng } from "./rng";
+import { MODE } from "../../../shared/src/modes";
+import { isFestivalMode, isWorkshopMode, modeSeconds, needsArtPerPlayer, needsThree, TOUR_MODES, tourDrawMs } from "./modes";
 
 export interface GameIO {
   send(playerId: string, msg: ServerMsg): void;
@@ -317,7 +319,7 @@ export class Game {
         if(w.ready.size===this.players.length)return this.workshopStep(true);
         this.io.send(p.id,this.roomMsg(p.id));
       }
-      if(msg.t==="sketch" && this.mode===5 && (!msg.done || !Array.isArray(msg.lines) || msg.lines.length!==1 || msg.lines[0]?.erase || msg.lines[0]?.fill)) return;
+      if(msg.t==="sketch" && this.mode===MODE.oneStroke && (!msg.done || !Array.isArray(msg.lines) || msg.lines.length!==1 || msg.lines[0]?.erase || msg.lines[0]?.fill)) return;
       if (msg.t==="sketch" && w.update(p.id,msg.turn,msg.lines,msg.done) && msg.done) {
         if (w.ready.size===this.players.length) return this.workshopStep(true);
         this.io.send(p.id,this.roomMsg(p.id));
@@ -349,7 +351,7 @@ export class Game {
       case "tour":
         if(this.phase.kind==="lobby" && p===this.host() && !this.players.some(x=>x.cpu) &&
             Array.isArray(msg.modes) && msg.modes.length<=8 && msg.modes.length!==1 &&
-            msg.modes.every(m=>[0,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16].includes(m))) {
+            msg.modes.every(m=>TOUR_MODES.includes(m))) {
           this.course=[...msg.modes];
           this.resetBallot();
           this.lobbyReady.clear();
@@ -387,7 +389,7 @@ export class Game {
         }
         return;
       case "start":
-        if (this.phase.kind === "lobby" && this.host()?.id === p.id && this.players.length >= ((this.course.length?this.course:[this.mode]).some(m=>m===1 || m===11) ? 3 : this.minPlayers)) this.start();
+        if (this.phase.kind === "lobby" && this.host()?.id === p.id && this.players.length >= ((this.course.length?this.course:[this.mode]).some(needsThree) ? 3 : this.minPlayers)) this.start();
         return;
       case "settings":
         if (this.phase.kind !== "lobby" || this.host()?.id !== p.id || !msg.settings || typeof msg.settings !== "object") return;
@@ -429,7 +431,7 @@ export class Game {
         }
         return;
       case "guess":
-        if (this.mode === 1 && r?.info.step === "reveal" && r.info.round === msg.round &&
+        if (this.mode === MODE.guessDrawer && r?.info.step === "reveal" && r.info.round === msg.round &&
             p.connected && p.id !== r.info.drawerId && msg.suspect !== p.id &&
             this.players.some(x => x.id === msg.suspect)) {
           this.guesses.set(p.id, msg.suspect);
@@ -521,7 +523,7 @@ export class Game {
   private tally() {
     const w=this.workshop;
     const scores=this.players.map((p,i)=>w instanceof Festival?w.scores[i]:w instanceof Workshop?w.score(w.ids.indexOf(p.id)):p.score);
-    const contest=!w || (w instanceof Festival && w.mode!==12) || (w instanceof Workshop && !w.relay && !w.combined);
+    const contest=!w || (w instanceof Festival && w.mode!==MODE.chain) || (w instanceof Workshop && !w.relay && !w.combined);
     const best=Math.max(...scores);
     // 種目終了時のみ集計。再接続や結果の再送、ページ送りでは増やさない。
     for(const [i,p] of this.players.entries()){
@@ -555,21 +557,21 @@ export class Game {
 
   private start() {
     if(this.course.length){
-      if(this.course.some(m=>m===2 || m===4) && stagePool(this.world,this.difficulty).length<this.players.length)return;
+      if(this.course.some(needsArtPerPlayer) && stagePool(this.world,this.difficulty).length<this.players.length)return;
       this.saved??={mode:this.mode,rules:this.rules};
       this.mode=this.course[this.leg];
-      this.rules={...this.rules,cycles:1,quick:1,memorizeMs:10000,drawMs:this.mode===5?15000:this.mode>=3?40000:20000,revealMs:25000+this.rules.reviewMs};
+      this.rules={...this.rules,cycles:1,quick:1,memorizeMs:10000,drawMs:tourDrawMs(this.mode),revealMs:25000+this.rules.reviewMs};
     }
     this.resetBallot();
     this.lobbyReady.clear();
     for(const id of this.night.keys())if(!this.players.some(p=>p.id===id))this.night.delete(id);
-    if ([1,2,4].includes(this.mode) && stagePool(this.world, this.difficulty).length < this.players.length) return;
+    if (needsArtPerPlayer(this.mode) && stagePool(this.world, this.difficulty).length < this.players.length) return;
     this.finale = null;
     this.lastJudge = null;
     this.matchArt.clear();
     for (const p of this.players) Object.assign(p, emptyStats());
     this.order = this.players.map((p) => p.id);
-    if(this.mode===12){
+    if(this.mode===MODE.chain){
       // 入室順・部屋主は維持し、しりとりの先頭だけを交代する。
       const offset=(this.order.indexOf(this.lastChainStarter)+1)%this.order.length;
       this.order.push(...this.order.splice(0,offset));
@@ -580,25 +582,25 @@ export class Game {
     this.deductions.clear();
     this.voters.clear();
     this.ready.clear();
-    if (this.mode>=3) {
+    if (isWorkshopMode(this.mode)) {
       const pack=[...new Set(this.pack.values())];
-      const prompt=[3,5].includes(this.mode) && pack.length?pack[Math.floor(this.io.rng()*pack.length)]:this.customPrompt;
-      if(this.mode>=11)this.workshop=new Festival(this.mode,[...this.order],this.io.rng,this.mode===14?this.pickStage().id:"",this.chainLength(),this.festivalDecks.draw(this.mode,this.io.rng));
-      else if(this.mode===6) this.workshop=new Telephone([...this.order],this.io.rng,pack);
-      else if(this.mode===7) this.workshop=new Hunt(()=>{
+      const prompt=(this.mode===MODE.oogiri || this.mode===MODE.oneStroke) && pack.length?pack[Math.floor(this.io.rng()*pack.length)]:this.customPrompt;
+      if(isFestivalMode(this.mode))this.workshop=new Festival(this.mode,[...this.order],this.io.rng,this.mode===MODE.battle?this.pickStage().id:"",this.chainLength(),this.festivalDecks.draw(this.mode,this.io.rng));
+      else if(this.mode===MODE.telephone) this.workshop=new Telephone([...this.order],this.io.rng,pack);
+      else if(this.mode===MODE.hunt) this.workshop=new Hunt(()=>{
         const art=this.pickStage();
         this.matchArt.add(art.id);
         return art.id;
       },this.io.rng);
-      else this.workshop=new Workshop(this.mode===4,[...this.order],()=>{
+      else this.workshop=new Workshop(this.mode===MODE.relay,[...this.order],()=>{
         const art=this.pickStage();
         this.matchArt.add(art.id);
         return art.id;
       },this.io.rng,prompt,this.mode);
       return this.workshopStep(false);
     }
-    if (!this.mode) return this.startRound(0);
-    if (this.mode === 1) {
+    if (this.mode === MODE.classic) return this.startRound(0);
+    if (this.mode === MODE.guessDrawer) {
       for (let i = this.order.length - 1; i > 0; i--) {
         const j = Math.floor(this.io.rng() * (i + 1));
         [this.order[i], this.order[j]] = [this.order[j], this.order[i]];
@@ -620,12 +622,12 @@ export class Game {
     const w=this.workshop!;
     if(advance) w.advance();
     const ms=w instanceof Festival?w.duration(this.rules.drawMs,this.rules.revealMs):w.stage==="study"?this.rules.memorizeMs:w.stage==="search"?this.rules.revealMs:w.stage==="guess"?20000:w.stage==="paint"?this.rules.drawMs:w.stage==="show"?7000:w.stage==="vote"?20000:0;
-    const orders=w instanceof Workshop && w.mode===10 && w.stage==="paint";
+    const orders=w instanceof Workshop && w.mode===MODE.orders && w.stage==="paint";
     const end=orders && w.orderCount>1 && this.phase.kind==="playing"?this.phase.endsAt:this.io.now()+ms;
     if(w.stage==="results") this.tally();
-    this.phase={kind:"playing",round:w.turn,rounds:this.mode===12?this.chainLength():this.order.length,step:w.stage==="paint"?"draw":"roundEnd",
+    this.phase={kind:"playing",round:w.turn,rounds:this.mode===MODE.chain?this.chainLength():this.order.length,step:w.stage==="paint"?"draw":"roundEnd",
       artId:"",palette:[],cycle:0,cycles:1,
-      drawerId:this.mode===12 && w.stage==="paint"?this.order[w.turn%this.order.length]:"",acted:[],endsAt:end};
+      drawerId:this.mode===MODE.chain && w.stage==="paint"?this.order[w.turn%this.order.length]:"",acted:[],endsAt:end};
     this.broadcastRoom();
     // 発注時も同じ締切を維持し、遅延が累積しないよう絶対時刻で次の通知を予約する。
     const due=orders?end-ms*(4-w.orderCount)/4:end;
@@ -649,7 +651,7 @@ export class Game {
   }
 
   private makeRound(index: number, art = this.pickStage()): RoundState {
-    const cycles = this.mode ? 1 : this.rules.cycles;
+    const cycles = this.mode !== MODE.classic ? 1 : this.rules.cycles;
     this.matchArt.add(art.id);
     const grid = newGrid();
     return {
@@ -805,7 +807,7 @@ export class Game {
     const correctGuesses = [...this.guesses].filter(([, suspect]) => suspect === drawer.id).map(([id]) => id);
     for (const id of correctGuesses) this.deductions.set(id, (this.deductions.get(id) ?? 0) + 1);
     this.lastJudge = {
-      ...(this.mode === 1 ? { correctGuesses } : {}),
+      ...(this.mode === MODE.guessDrawer ? { correctGuesses } : {}),
       round: r.info.round,
       cycle,
       finds,
@@ -848,7 +850,7 @@ export class Game {
       foundRegions: [...r.found],
       deltas: this.players.map((p) => ({ playerId: p.id, delta: p.score - (r.scoresAtStart.get(p.id) ?? 0) })),
     };
-    const next = !this.mode && r.info.round + 1 < r.info.rounds ? this.pickStage() : undefined;
+    const next = this.mode === MODE.classic && r.info.round + 1 < r.info.rounds ? this.pickStage() : undefined;
     r.info.nextArtId = next?.id;
     this.setStep("roundEnd", this.rules.roundEndMs, () => this.afterAnswer());
     for (const id of this.audience()) this.io.send(id, { t: "answer", answer: this.lastAnswer });
@@ -863,7 +865,7 @@ export class Game {
     this.cancelTimer?.();
     this.cancelTimer = null;
     const { round, rounds } = this.round!.info;
-    if (this.mode && round + 1 < rounds) return this.present(round + 1);
+    if (this.mode !== MODE.classic && round + 1 < rounds) return this.present(round + 1);
     if (round + 1 < rounds) this.startRound(round + 1, findArt(this.round!.info.nextArtId!));
     else this.finish();
   }
@@ -952,7 +954,7 @@ export class Game {
       .sort((a, b) => b.score - a.score)
       .map((p) => ({
         likes: this.likes.get(p.id) ?? 0,
-        ...(this.mode === 1 ? { deductions: this.deductions.get(p.id) ?? 0 } : {}),
+        ...(this.mode === MODE.guessDrawer ? { deductions: this.deductions.get(p.id) ?? 0 } : {}),
         playerId: p.id, name: p.name, score: p.score, drawPoints: p.drawPoints, findPoints: p.findPoints, hits: p.hits, awards: awardsFor(p, this.players) }));
     this.tally();
     this.finale = { scores };
@@ -1012,17 +1014,7 @@ export class Game {
 
   private matchSeconds() {
     const r = this.rules;
-    if(this.mode===11)return r.drawMs/1000+63;
-    if(this.mode===12)return this.chainLength()*r.drawMs/1000;
-    if(this.mode===13)return r.drawMs/1000+35;
-    if(this.mode===16)return r.drawMs/1000+40;
-    if(this.mode===15)return r.drawMs/1000+25;
-    if(this.mode===14)return (r.drawMs+r.revealMs)/1000;
-    if(this.mode===7)return 3*(r.memorizeMs+r.revealMs+7000)/1000;
-    if(this.mode===8 || this.mode===9)return this.rules.drawMs/1000+7;
-    if(this.mode===6)return 2*(r.drawMs/1000+20)+7*this.players.length;
-    if (this.mode>=3) return Math.ceil(((this.mode===4?this.players.length:1)*r.drawMs+7000*this.players.length+(this.mode!==4?20000:0))/1000);
-    if (this.mode) return Math.ceil((r.drawMs + this.players.length * (r.memorizeMs + r.revealMs + r.judgeMs + r.roundEndMs)) / 1000);
+    if (this.mode !== MODE.classic) return modeSeconds(this.mode, r, this.players.length, this.chainLength());
     let ms = 0;
     for (const drawer of this.players) {
       const cpuOnly = this.players.every((p) => p === drawer || p.cpu);
@@ -1045,7 +1037,7 @@ export class Game {
         const board = this.boards.get(id);
         phase = board ? { kind: "playing", ...board.info, ready: this.ready.has(id) }
           : { ...phase, drawerId: "", artId: "sample-room", palette: [] };
-      } else if (this.mode === 1 && (phase.step === "memorize" || phase.step === "reveal")) {
+      } else if (this.mode === MODE.guessDrawer && (phase.step === "memorize" || phase.step === "reveal")) {
         phase = { ...phase, drawerId: phase.drawerId === id ? id : "", acted: [], myGuess: this.guesses.get(id) };
       } else if (phase.step === "roundEnd") {
         phase = { ...phase, liked: this.voters.has(id) };
