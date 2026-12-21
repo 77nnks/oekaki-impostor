@@ -1,6 +1,7 @@
 import { MEDALS } from "../../../shared/src/protocol";
 import type { Sketch, SketchLine, Studio } from "../../../shared/src/protocol";
 import { ART_WIDTH, ART_HEIGHT } from "../../../shared/src/art";
+import { MODE } from "../../../shared/src/modes";
 
 const scenes = ["ここで突然","明日の朝","100年後、ここで","夜中の3時に","夏休みの最終日に","誰も見ていない間に","お祭りの日に","遠い未来から"];
 const events = ["伝説のヒーローが登場！どんな姿？","大事件発生！その原因は？","魔法が暴発！何が変わった？","とんでもない新商品が発売！","おかしな生き物が乱入！","空から意外なものが降ってきた！","宇宙人が残した忘れ物とは？","秘密の入り口が出現！","夢の乗り物がお目見え！","あの食べ物が巨大化！","世界一変な看板が立った！","こっそり見ているのは誰？"];
@@ -44,7 +45,7 @@ export class Workshop {
   private quizzes:{choices:string[]; answer:number; guess?:number; medal?:number}[]=[];
   private orders:string[]=[];
   orderCount=0;
-  get combined(){return this.mode===8 || this.mode===9}
+  get combined(){return this.mode===MODE.yaminabe || this.mode===MODE.montage}
   get waitingForOrder(){return this.orderCount<this.orders.length}
   get duo(){return !this.combined && !this.relay && this.ids.length===2}
   score(i:number){
@@ -56,10 +57,10 @@ export class Workshop {
     return this.works.every(w=>w.layers.length===(this.combined?1:this.ids.length) &&
       w.layers.every(lines=>lines.some(line=>!line.erase)));
   }
-  constructor(readonly relay:boolean, readonly ids:string[], pick:()=>string, rng:()=>number, custom="",readonly mode=3) {
+  constructor(readonly relay:boolean, readonly ids:string[], pick:()=>string, rng:()=>number, custom="",readonly mode:number=MODE.oogiri) {
     const index=(n:number)=>Math.floor(rng()*n);
     this.prompt=custom || scenes[index(scenes.length)]+events[index(events.length)];
-    const first=this.mode===9?"":pick();
+    const first=this.mode===MODE.montage?"":pick();
     const pool=[...tasks];
     this.works=ids.map((_,i)=>{
       this.secrets.push(pool.splice(index(pool.length),1)[0]);
@@ -71,14 +72,14 @@ export class Workshop {
         [ids[i],ids[j]]=[ids[j],ids[i]];
       }
     }
-    if(this.mode===8){
+    if(this.mode===MODE.yaminabe){
       const [title,...roles]=hotPot[index(hotPot.length)];
       this.prompt=title;
       this.secrets=roles.slice(0,ids.length);
-    }else if(this.mode===9){
+    }else if(this.mode===MODE.montage){
       this.prompt=characters[index(characters.length)];
       this.secrets=parts[ids.length-2];
-    }else if(this.mode===10){
+    }else if(this.mode===MODE.orders){
       this.orders=requests.map(group=>group[index(group.length)]);
       this.orderCount=1;
     }
@@ -145,7 +146,7 @@ export class Workshop {
   private combine():Sketch{
     const n=this.ids.length;
     // 各自の用紙を縦横同倍率で縮小し、中央に上から順に接続する。
-    const layers=this.works.map((w,i)=>this.mode===8?w.layers[0]:w.layers[0].map(line=>({
+    const layers=this.works.map((w,i)=>this.mode===MODE.yaminabe?w.layers[0]:w.layers[0].map(line=>({
       ...line,width:Math.max(1,Math.round(line.width/n)),
       points:line.points.map((v,j)=>Math.round(j%2?(i*ART_HEIGHT+v)/n:ART_WIDTH/2+(v-ART_WIDTH/2)/n))
     })));
@@ -160,10 +161,10 @@ export class Workshop {
     if(this.combined){
       if(stage!=="paint")return {stage,prompt,tasks:this.secrets,works:[this.combine()]};
       if(i<0)return {stage,prompt,works:[]};
-      return {stage,prompt:prompt+" ・ 担当「"+this.secrets[i]+"」",segment:this.mode===9?i:undefined,
+      return {stage,prompt:prompt+" ・ 担当「"+this.secrets[i]+"」",segment:this.mode===MODE.montage?i:undefined,
         works:[{art:this.works[i].art,layers:this.works[i].layers}]};
     }
-    if(this.mode===10)prompt=this.orders.slice(0,this.orderCount).join(" → ");
+    if(this.mode===MODE.orders)prompt=this.orders.slice(0,this.orderCount).join(" → ");
     if(this.duo){
       if(stage==="paint" && i>=0){
         const q=this.quizzes[i];
@@ -177,7 +178,7 @@ export class Workshop {
     if(stage==="results") return {stage,prompt,tasks:this.relay?this.secrets:undefined,
       works:this.works.map((w,j)=>({...w,votes:[...this.votes.values()].filter(v=>v===j).length}))};
     const selected=stage==="paint" ? (i<0?[]:[this.current(i)]) : stage==="show"?[this.works[this.turn]]:this.works;
-    return {stage,prompt,orderCount:this.mode===10?this.orderCount:undefined,works:selected.map(({art,layers})=>({art,layers})),
+    return {stage,prompt,orderCount:this.mode===MODE.orders?this.orderCount:undefined,works:selected.map(({art,layers})=>({art,layers})),
       ...(stage==="vote"?{own:i,voted:this.votes.get(id)}:{})};
   }
 }
