@@ -1093,6 +1093,18 @@ describe("身内パーティー",()=>{
     g.handle(a,{t:"rematch",again:true});
     expect(studio(a).stage).toBe("paint");
   });
+  it("しりとり再戦で先頭を交代し、全員の表示と作者が一致する",()=>{
+    const {g,f,ids,room,studio}=group(3);
+    g.handle(ids[0],{t:"settings",settings:{mode:12}});
+    g.handle(ids[0],{t:"start"});
+    for(const first of [...ids,ids[0]]){
+      expect(room().phase).toMatchObject({drawerId:first,round:0});
+      expect(ids.filter(id=>studio(id).festival?.active)).toEqual([first]);
+      f.advance(500000);
+      expect(studio(first).works[0].authors).toEqual([first]);
+      g.handle(ids[0],{t:"rematch",again:true});
+    }
+  });
   it("未同意の最後の人が切断したら残った人の同意で次へ進む",()=>{
     const {g,f,ids:[a,b,c]}=group(3);
     g.handle(a,{t:"start"});

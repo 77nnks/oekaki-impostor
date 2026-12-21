@@ -743,6 +743,7 @@ function render(force = false) {
   const back=ui.querySelector<HTMLButtonElement>(".rematch");
   if(back && room && !room.tour && state.code!=="1人" && !room.watchers.length && room.players.every(p=>p.connected)){
     const again=document.createElement("button");
+    again.className="instant-rematch";
     again.textContent="すぐ再戦";
     again.title="同じメンバー・設定で再戦";
     again.onclick=()=>state.conn?.send({t:"rematch",again:true});

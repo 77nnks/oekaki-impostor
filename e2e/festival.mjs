@@ -44,6 +44,11 @@ export async function run(){
           const waiting=group[1-i%2];
           await waiting.waitForSelector(".rest-art:has-text('"+(i===3?"答え合わせ":"次はあなた")+"')");
           check((await waiting.textContent(".prompt")).includes(i%2?"白":"青"),"待機中は描き手を表示");
+          if(i===1){
+            await p.click(".previous");
+            check(await p.locator(".previous.large canvas").evaluate(el=>el.getBoundingClientRect().width>innerWidth/2),"スマホで前の絵を拡大");
+            await p.click(".previous.large");
+          }
           await p.fill(".reading",word);
           await draw(p);
         }
@@ -75,6 +80,7 @@ export async function run(){
       if(mode===12 || mode===13){
         await b.waitForSelector(".showing .featured canvas");
         check(await b.locator(".piece:visible").count()===1,"発表中は作品を1枚だけ表示");
+        check(!await a.isVisible(".instant-rematch"),"発表中の誤再戦を防止");
         await b.click("[data-cheer='8']");
         await b.waitForSelector(".show-banner .revealed");
         await shot(b,"show-"+mode);
@@ -90,6 +96,7 @@ export async function run(){
       await b.locator(".piece").last().evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
       await shot(b,"result-"+mode);
       check(await b.locator(".piece canvas").evaluateAll(list=>list.every(el=>el.clientHeight>0 && el.getBoundingClientRect().bottom<=innerHeight+1)),"種目"+mode+" スマホの作品表示");
+      await a.waitForSelector(".instant-rematch");
       await a.click(".rematch");await a.waitForSelector(".lobby");
     }
     check(!errors.length,"新種目の画面エラーなし "+errors.join());

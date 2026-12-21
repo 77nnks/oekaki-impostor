@@ -119,6 +119,7 @@ export class Game {
   /** スタンプを最後に送った時刻(連打よけ) */
   private lastStamp = new Map<string, number>();
   private lastAnswer: RoundAnswer | null = null;
+  private lastChainStarter = "";
   private order: string[] = []; // 描く人の順番
   /** 観戦中の人(始まった部屋に入った人。待合室に戻ると空きがあれば参加者になる) */
   private watchers: { id: string; name: string; connected: boolean; avatar: Avatar }[] = [];
@@ -539,6 +540,12 @@ export class Game {
     this.matchArt.clear();
     for (const p of this.players) Object.assign(p, emptyStats());
     this.order = this.players.map((p) => p.id);
+    if(this.mode===12){
+      // 入室順・部屋主は維持し、しりとりの先頭だけを交代する。
+      const offset=(this.order.indexOf(this.lastChainStarter)+1)%this.order.length;
+      this.order.push(...this.order.splice(0,offset));
+      this.lastChainStarter=this.order[0];
+    }
     this.likes.clear();
     this.medals.clear();
     this.deductions.clear();
@@ -588,7 +595,8 @@ export class Game {
     const end=orders && w.orderCount>1 && this.phase.kind==="playing"?this.phase.endsAt:this.io.now()+ms;
     if(w.stage==="results") this.tally();
     this.phase={kind:"playing",round:w.turn,rounds:this.order.length,step:w.stage==="paint"?"draw":"roundEnd",
-      artId:"",palette:[],cycle:0,cycles:1,drawerId:"",acted:[],endsAt:end};
+      artId:"",palette:[],cycle:0,cycles:1,
+      drawerId:this.mode===12 && w.stage==="paint"?this.order[w.turn%this.order.length]:"",acted:[],endsAt:end};
     this.broadcastRoom();
     // 発注時も同じ締切を維持し、遅延が累積しないよう絶対時刻で次の通知を予約する。
     const due=orders?end-ms*(4-w.orderCount)/4:end;

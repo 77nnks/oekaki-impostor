@@ -27,8 +27,8 @@ export function festivalHtml(room:Room,id:string|null){
   const opts=works.map((w,i)=>i===own?"":`<option value="${i}">${i+1} ${w.authors?name(w.authors[0]):"番"}</option>`).join("");
   let controls="",content="",hint=prompt;
   if(mode===12 && paint && !f.active){
-    const actor=room.players[ph.round%room.players.length];
-    const next=room.players[(ph.round+1)%room.players.length];
+    const actor=room.players.find(p=>p.id===ph.drawerId)??room.players[ph.round%room.players.length];
+    const next=room.players[(room.players.indexOf(actor)+1)%room.players.length];
     hint=actor.name+"さんが描いています";
     content=ph.round===3?"この絵で答え合わせ！":next.id===id?"次はあなたの番！":"次は"+next.name+"さんの番";
   }
@@ -149,12 +149,19 @@ export function bindFestival(root:HTMLElement,room:Room,send:(m:ClientMsg)=>void
       });
     }
   }
-  const thumb=root.querySelector<HTMLElement>(".festival-actions .memory-card");
+  const thumb=root.querySelector<HTMLElement>(".festival-actions :is(.memory-card,.previous)");
   if(thumb){
     thumb.tabIndex=0;
     thumb.setAttribute("role","button");
-    thumb.setAttribute("aria-label","お手本を拡大");
-    thumb.onclick=()=>thumb.classList.toggle("large");
+    const title=f.previous?"前の絵":"お手本";
+    thumb.querySelector("canvas")?.setAttribute("tabindex","-1");
+    thumb.setAttribute("aria-label",title+"を拡大");
+    thumb.setAttribute("aria-expanded","false");
+    thumb.onclick=()=>{
+      const large=thumb.classList.toggle("large");
+      thumb.setAttribute("aria-expanded",String(large));
+      thumb.setAttribute("aria-label",title+(large?"を閉じる":"を拡大"));
+    };
     thumb.onkeydown=e=>{
       if(e.key==="Enter" || e.key===" "){e.preventDefault();thumb.click()}
     };
