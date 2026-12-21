@@ -123,7 +123,7 @@ export class Game {
   private order: string[] = []; // 描く人の順番
   /** 観戦中の人(始まった部屋に入った人。待合室に戻ると空きがあれば参加者になる) */
   private watchers: { id: string; name: string; connected: boolean; avatar: Avatar }[] = [];
-  private extras = { lastBoost: 0, rotateTools: 0, secret: 0 };
+  private extras = { chainLength:4, lastBoost: 0, rotateTools: 0, secret: 0 };
   private workshop?: Workshop | Telephone | Hunt | Festival;
   private mode = 0;
   private boards = new Map<string, RoundState>();
@@ -375,7 +375,7 @@ export class Game {
           }
           if (!stagePool(s.world, s.difficulty).length && (s.world || s.difficulty)) return;
           if (s.mode && this.players.some(x => x.cpu)) return;
-          this.extras = { lastBoost: s.lastBoost, rotateTools: s.rotateTools, secret: s.secret };
+          this.extras = { chainLength:s.chainLength, lastBoost: s.lastBoost, rotateTools: s.rotateTools, secret: s.secret };
           this.lobbyReady.clear();
           this.course=[];
           this.mode = s.mode;
@@ -554,7 +554,7 @@ export class Game {
     if (this.mode>=3) {
       const pack=[...new Set(this.pack.values())];
       const prompt=[3,5].includes(this.mode) && pack.length?pack[Math.floor(this.io.rng()*pack.length)]:this.customPrompt;
-      if(this.mode>=11)this.workshop=new Festival(this.mode,[...this.order],this.io.rng,this.mode===14?this.pickStage().id:"");
+      if(this.mode>=11)this.workshop=new Festival(this.mode,[...this.order],this.io.rng,this.mode===14?this.pickStage().id:"",this.chainLength());
       else if(this.mode===6) this.workshop=new Telephone([...this.order],this.io.rng,pack);
       else if(this.mode===7) this.workshop=new Hunt(()=>{
         const art=this.pickStage();
@@ -594,7 +594,7 @@ export class Game {
     const orders=w instanceof Workshop && w.mode===10 && w.stage==="paint";
     const end=orders && w.orderCount>1 && this.phase.kind==="playing"?this.phase.endsAt:this.io.now()+ms;
     if(w.stage==="results") this.tally();
-    this.phase={kind:"playing",round:w.turn,rounds:this.order.length,step:w.stage==="paint"?"draw":"roundEnd",
+    this.phase={kind:"playing",round:w.turn,rounds:this.mode===12?this.chainLength():this.order.length,step:w.stage==="paint"?"draw":"roundEnd",
       artId:"",palette:[],cycle:0,cycles:1,
       drawerId:this.mode===12 && w.stage==="paint"?this.order[w.turn%this.order.length]:"",acted:[],endsAt:end};
     this.broadcastRoom();
@@ -979,10 +979,12 @@ export class Game {
   }
 
   /** 誰も早送りしないときの試合全体の秒数。観戦者は含めない。 */
+  private chainLength(){return this.course.length?4:this.extras.chainLength}
+
   private matchSeconds() {
     const r = this.rules;
     if(this.mode===11)return r.drawMs/1000+63;
-    if(this.mode===12)return 4*r.drawMs/1000;
+    if(this.mode===12)return this.chainLength()*r.drawMs/1000;
     if(this.mode===13)return r.drawMs/1000+35;
     if(this.mode===14)return (r.drawMs+r.revealMs)/1000;
     if(this.mode===7)return 3*(r.memorizeMs+r.revealMs+7000)/1000;

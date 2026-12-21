@@ -13,7 +13,7 @@ import type { Avatar } from "./avatar";
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 28;
+export const PROTOCOL_VERSION = 29;
 export const REVIEW_MS = 5000;
 export type Tap = { x: number; y: number };
 
@@ -71,6 +71,7 @@ export interface GameSettings {
   drawSec: number; // 1回の加筆の時間
   tapLimit: number;
   revealSec: number; // 探索時間（最終確認を除く）
+  chainLength: number;
   cycles: number; // 1ラウンドの加筆の回数
   quick: number; // 0 制限時間まで待つ / 1 描き終わり・全員回答で進む
   cpuLevel: number; // CPUの強さ(0 かんたん / 1 ふつう / 2 むずかしい。1人モードだけで使う)
@@ -84,6 +85,7 @@ export const SETTING_CHOICES: { readonly [K in keyof GameSettings]: readonly num
   drawSec: turnSeconds,
   tapLimit: Array.from({ length: 10 }, (_, i) => i + 1),
   revealSec: turnSeconds,
+  chainLength: [4,6,8,12],
   cycles: Array.from({ length: 10 }, (_, i) => i + 1),
   lastBoost: [0, 1],
   rotateTools: [0, 1],
@@ -91,7 +93,7 @@ export const SETTING_CHOICES: { readonly [K in keyof GameSettings]: readonly num
   quick: [0, 1],
   cpuLevel: [0, 1, 2],
 };
-export const DEFAULT_SETTINGS: GameSettings = { mode: 0, world: 0, difficulty: 0, memorizeSec: 15, drawSec: 20, revealSec: 30, tapLimit: 5, cycles: 3, lastBoost: 0, rotateTools: 0, secret: 0, quick: 1, cpuLevel: 1 };
+export const DEFAULT_SETTINGS: GameSettings = { mode: 0, world: 0, difficulty: 0, memorizeSec: 15, drawSec: 20, revealSec: 30, tapLimit: 5, chainLength: 4, cycles: 3, lastBoost: 0, rotateTools: 0, secret: 0, quick: 1, cpuLevel: 1 };
 
 /** 1ラウンドの中の段階 */
 export type Step = "memorize" | "draw" | "reveal" | "judge" | "roundEnd";
@@ -116,6 +118,7 @@ export type Sketch = { art: string; layers: SketchLine[][]; authors?: string[]; 
 export interface Studio {
   stage: "paint" | "show" | "vote" | "results" | "guess" | "search" | "study";
   festival?:{
+    predictions?:{id:string;word:string;hit:boolean}[][]; prediction?:string;
     active?:boolean; previous?:Sketch; sample?:number; word?:string;
     labels?:string[]; points?:number[]; taps?:Tap[]; target?:number;
   };
@@ -254,7 +257,7 @@ export type ClientMsg =
   | {t:"hunt"; turn:number; x:number; y:number}
   | { t:"prompt"; text:string }
   | { t:"pack"; text:string }
-  | { t:"festival"; turn:number; pending?:boolean; text?:string; choice?:number; funny?:number; taps?:Tap[]; lines?:SketchLine[] }
+  | { t:"festival"; turn:number; prediction?:string; pending?:boolean; text?:string; choice?:number; funny?:number; taps?:Tap[]; lines?:SketchLine[] }
   | { t:"ready"; value:boolean }
   | { t: "hello"; name: string; playerId?: string; protocol?: number; avatar?: Avatar }
   | { t: "avatar"; avatar: Avatar }

@@ -93,3 +93,24 @@ it("しりとりの時間切れ・頭文字違い・重複を区別する",()=>{
     "× 時間切れ","× あなご（前が時間切れ）","× らっぱ（「ご」から）","× あなご（重複）"
   ]);
 });
+
+it("6枚しりとりは前の絵の予想を結果まで本人だけに返し、得点を変えない",()=>{
+  const w=new Festival(12,ids,seededRng(20),"",6);
+  ["りんご","ごりら","らっぱ","ぱんだ","だるま","まくら"].forEach((text,turn)=>{
+    if(turn===1){
+      const guess={t:"festival" as const,turn,prediction:"リンゴ"};
+      expect(w.act("a",guess)).toBe(false);
+      expect(w.act("z",guess)).toBe(false);
+      expect(w.act("c",{...guess,turn:0})).toBe(false);
+      expect(w.act("c",guess)).toBe(true);
+      expect(w.view("c").festival?.prediction).toBe("りんご");
+      expect(JSON.stringify(w.view("b"))).not.toContain("りんご");
+      expect(w.view("a").festival?.predictions).toBeUndefined();
+      expect(w.complete).toBe(false);
+    }
+    expect(w.act(ids[turn%3],{t:"festival",turn,text,lines:[ink(10)]})).toBe(true);
+    w.advance();
+  });
+  expect(w.scores).toEqual([5,5,5]);
+  expect(w.view("a").festival?.predictions?.[0]).toEqual([{id:"c",word:"りんご",hit:true}]);
+});

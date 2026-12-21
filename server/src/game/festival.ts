@@ -25,6 +25,7 @@ export class Festival {
   turn=0;
   ready=new Set<string>();
   private works:Sketch[];
+  private predictions=new Map<number,Map<string,string>>();
   private words:string[]=[];
   private wolf:number;
   private pair:string[];
@@ -37,7 +38,7 @@ export class Festival {
   private labels:string[]=[];
   private message="";
   scores:number[];
-  constructor(readonly mode:number,readonly ids:string[],rng:()=>number,art:string){
+  constructor(readonly mode:number,readonly ids:string[],rng:()=>number,art:string,length=4){
     const pick=(n:number)=>Math.floor(rng()*n);
     this.stage=mode===13?"study":"paint";
     this.wolf=pick(ids.length);
@@ -45,7 +46,7 @@ export class Festival {
     if(pick(2))this.pair.reverse();
     this.sample=pick(6);
     this.scores=ids.map(()=>0);
-    this.works=Array.from({length:mode===12?4:ids.length},()=>blank(mode===14?art:""));
+    this.works=Array.from({length:mode===12?length:ids.length},()=>blank(mode===14?art:""));
   }
   get complete(){
     if(this.stage==="guess" || this.mode===12)return this.ready.size===1;
@@ -73,6 +74,17 @@ export class Festival {
   act(id:string,m:Action){
     const i=this.ids.indexOf(id);
     if(i<0 || this.ready.has(id) || m.turn!==this.turn)return false;
+    if(m.prediction!==undefined){
+      const previous=this.turn-1;
+      if(this.mode!==12 || this.stage!=="paint" || previous<0 || this.ids[previous%this.ids.length]===id ||
+        typeof m.prediction!=="string" || m.prediction.length>40)return false;
+      const guess=kana(m.prediction);
+      if(!/^[ぁ-ゖ][ぁ-ゖー]{0,15}$/.test(guess))return false;
+      const entries=this.predictions.get(previous)??new Map<string,string>();
+      entries.set(id,guess);
+      this.predictions.set(previous,entries);
+      return true;
+    }
     const word=typeof m.text==="string" && m.text.length<=40?kana(m.text):"";
     if(this.mode===12 && this.stage==="paint"){
       if(!/^[ぁ-ゖ][ぁ-ゖー]{0,15}$/.test(word) || !Array.isArray(m.lines) || !this.update(id,m.turn,m.lines,false) || !m.lines.some(l=>!l.erase))return false;
@@ -127,7 +139,7 @@ export class Festival {
         if(i)this.linkCount++;
         return "○ "+s;
       });
-      this.message="つながった言葉 "+this.linkCount+" / 3";
+      this.message="つながった言葉 "+this.linkCount+" / "+(this.works.length-1);
       this.scores.fill(this.linkCount);
     }else if(this.mode===13){
       const duo=this.ids.length===2;
@@ -164,7 +176,7 @@ export class Festival {
     this.ready.clear();
     if(this.stage==="study"){this.stage="paint";return}
     if(this.stage==="paint"){
-      if(this.mode===12){if(this.turn<3){this.turn++;return}}
+      if(this.mode===12){if(this.turn<this.works.length-1){this.turn++;return}}
       else {this.stage=this.mode===14?"search":"vote";return}
     }
     if(this.stage==="vote" && this.mode===11 && this.caught()){this.stage="guess";return}
@@ -174,7 +186,9 @@ export class Festival {
     const i=this.ids.indexOf(id),stage=this.stage;
     const everyone=this.works.map((w,j)=>({...w,authors:[this.ids[j%this.ids.length]]}));
     if(stage==="results")return {stage,prompt:this.message,works:everyone,
-      festival:{labels:this.labels,points:this.scores,sample:this.mode===13?this.sample:undefined}};
+      festival:{predictions:this.mode===12?everyone.map((_,j)=>
+        Array.from(this.predictions.get(j)??[],([id,word])=>({id,word,hit:word===this.words[j]}))):undefined,
+        labels:this.labels,points:this.scores,sample:this.mode===13?this.sample:undefined}};
     if(stage==="study")return {stage,prompt:"10秒でポーズと小物を覚えよう",works:[],festival:{sample:this.sample}};
     if(stage==="search")return {stage,prompt:"自分以外の加筆をタップ！ 1人につき1か所",
       works:[{art:this.works[0].art,layers:this.works.map(w=>w.layers[0])}],festival:{taps:this.taps.get(i)}};
@@ -187,6 +201,6 @@ export class Festival {
       this.mode===12?(this.turn?"前の絵の最後の文字から描こう":"好きな言葉を描こう")+" ・ 読みはひらがなで":
       this.mode===13?"覚えた絵を再現しよう":"背景にまぎれる加筆を1か所描こう";
     return {stage,prompt,works:active?[this.works[this.mode===12?this.turn:i]]:[],
-      festival:{active,previous:this.mode===12 && this.turn?this.works[this.turn-1]:undefined}};
+      festival:{active,prediction:this.predictions.get(this.turn-1)?.get(id),previous:this.mode===12 && this.turn?this.works[this.turn-1]:undefined}};
   }
 }

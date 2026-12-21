@@ -37,17 +37,23 @@ export async function run(){
         await c.fill(".code",await a.textContent(".big-code"));await c.click(".join");
       }
       const group=players.slice(0,mode===11?3:2);
+      if(mode===12){
+        await a.selectOption("[data-k=chainLength]","6");
+        await b.waitForSelector(".setting-value:has-text('6枚')",{state:"attached"});
+      }
       await a.click(".start");
       if(mode===12){
-        for(const [i,word] of ["りんご","ごりら","らっぱ","ぱんだ"].entries()){
+        for(const [i,word] of ["りんご","ごりら","らっぱ","ぱんだ","だるま","まくら"].entries()){
           const p=group[i%2];
           const waiting=group[1-i%2];
-          await waiting.waitForSelector(".rest-art:has-text('"+(i===3?"答え合わせ":"次はあなた")+"')");
+          await waiting.waitForSelector(".rest-art:has-text('"+(i===5?"答え合わせ":"次はあなた")+"')");
           check((await waiting.textContent(".prompt")).includes(i%2?"白":"青"),"待機中は描き手を表示");
           if(i===1){
             await p.click(".previous");
             check(await p.locator(".previous.large canvas").evaluate(el=>el.getBoundingClientRect().width>innerWidth/2),"スマホで前の絵を拡大");
             await p.click(".previous.large");
+            await p.fill(".predict input","リンゴ");
+            await p.click(".predict button");
           }
           await p.fill(".reading",word);
           await draw(p);
@@ -83,6 +89,7 @@ export async function run(){
         check(!await a.isVisible(".instant-rematch"),"発表中の誤再戦を防止");
         await b.click("[data-cheer='8']");
         await b.waitForSelector(".show-banner .revealed");
+        if(mode===12)await b.waitForSelector(".guess-list:has-text('りんご」◎')");
         await shot(b,"show-"+mode);
         await b.click(".skip-show");
         await a.waitForSelector(".showing");
@@ -90,12 +97,17 @@ export async function run(){
         await b.click(".skip-show");
         if(mode===13)await a.click(".skip-show");
       }
-      await a.waitForSelector(".rematch",{timeout:25000});
-      if(mode===12)await a.waitForSelector(".prompt:has-text('3 / 3')");
+      await a.waitForSelector(".rematch",{timeout:35000});
+      if(mode===12)await a.waitForSelector(".prompt:has-text('5 / 5')");
       await b.waitForSelector(".phase-results");
       await b.locator(".piece").last().evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
+      if(mode===12){
+        await b.click(".pages button:last-child");
+        check(await b.locator(".piece:visible").count()===2,"末尾の2作品を表示");
+        await b.click(".pages button:first-child");
+      }
       await shot(b,"result-"+mode);
-      check(await b.locator(".piece canvas").evaluateAll(list=>list.every(el=>el.clientHeight>0 && el.getBoundingClientRect().bottom<=innerHeight+1)),"種目"+mode+" スマホの作品表示");
+      check(await b.locator(".piece:visible canvas").evaluateAll(list=>list.every(el=>el.clientHeight>0 && el.getBoundingClientRect().bottom<=innerHeight+1)),"種目"+mode+" スマホの作品表示");
       await a.waitForSelector(".instant-rematch");
       await a.click(".rematch");await a.waitForSelector(".lobby");
     }

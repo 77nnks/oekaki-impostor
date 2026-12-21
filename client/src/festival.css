@@ -77,3 +77,7 @@
 .previous::after {content:"＋";position:absolute;bottom:0;right:0;color:white;background:#543554;border-radius:1em;padding:0 .25em}
 .festival-actions .previous.large {position:fixed;inset:0;margin:auto;width:min(92vw,108dvh,960px);height:auto;max-height:72dvh;z-index:15;cursor:zoom-out;background:white;box-shadow:0 0 0 100vmax #301a1099}
 .previous.large::after {content:"タップで閉じる";padding:.3em .8em}
+.festival:not(.showing) .off-page,.festival.showing .pages {display:none}
+.festival .pages,.predict {display:flex;gap:5px;align-items:center;justify-content:center}
+.predict input {width:min(35vw,180px)}
+.show-banner .guess-list {display:block;max-width:min(68vw,560px);line-height:1.35}

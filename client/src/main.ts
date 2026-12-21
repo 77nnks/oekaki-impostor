@@ -451,6 +451,7 @@ const SETTING_LABELS: { [K in RuleKey]: [string, string] } = {
   drawSec: ["加筆の時間", "秒"],
   revealSec: ["探索（＋確認5秒）", "秒"],
   tapLimit: ["指摘の上限", "か所"],
+  chainLength: ["しりとりの枚数","枚"],
   cycles: ["加筆の回数", "回"],
   quick: ["進行", ""],
   cpuLevel: ["CPUの強さ", ""],
@@ -487,7 +488,7 @@ function settingsHtml(room: Room, isHost: boolean): string {
       ${isHost?'<button class="tour-cancel">単発に戻す</button>':""}</div>`;
   }
   // CPUの強さは、CPUがいる部屋(1人モード)だけに出す
-  const keys: RuleKey[] = s.mode===7?["memorizeSec","revealSec"]:s.mode===14?["drawSec","revealSec"]:s.mode>=3 ? ["drawSec"] : (Object.keys(SETTING_LABELS) as RuleKey[]).filter((k) => k !== "cpuLevel" || state.code === "1人");
+  const keys: RuleKey[] = s.mode===12?["drawSec","chainLength"]:s.mode===7?["memorizeSec","revealSec"]:s.mode===14?["drawSec","revealSec"]:s.mode>=3 ? ["drawSec"] : (Object.keys(SETTING_LABELS) as RuleKey[]).filter((k) => k!=="chainLength" && (k !== "cpuLevel" || state.code === "1人"));
   const rows = keys
     .map((k) => {
       const [label] = SETTING_LABELS[k];
@@ -508,7 +509,7 @@ function settingsHtml(room: Room, isHost: boolean): string {
       <button class="stage-pick" title="ステージ設定" ${isHost ? "" : "disabled"}>${WORLDS[s.world]}・${DIFFICULTIES[s.difficulty]}${isHost ? " ▾" : ""}</button></h4>
     ${isHost && s.mode<3 ? `<div class="presets">${buttons}</div>` : ""}
     ${rows}
-    ${s.mode>=5?`<p>${["一筆で提出！ 2人は秘密の絵を当て合い、3人以上は投票。","絵と言葉を交互に伝えよう","全員で星を探そう。ライフ5で全3面！","同じ背景に秘密の担当を描こう。最後に全員分を重ねて公開！","体のパーツを分担。上下の目印をつなげて合体！","注文が3回追加されるよ。最後まで描き続けよう！","3〜4人で絵を見比べ、少数派を探そう！","文字は秘密。前の絵を見て4回つなごう！","10秒だけ見て、記憶を頼りに再現！","全員で加筆。ほかの人の加筆を探そう！"][s.mode-5]}</p>`:s.mode===3?'<p>2人は秘密の絵を当て合おう。3人以上は匿名発表のあとに1票！</p>':s.mode===4?'<p>秘密のお題を描いて次の人へ。全員が描き終えたら、合作を再生しよう！</p>':s.mode ? '<p class="sub">全員で1枚ずつ加筆 → 順番に記憶・探索</p>' : s.quick ? '<p class="sub">描き終わったら公開でき、全員の指摘・見送りで判定に進みます。</p>' : ""}
+    ${s.mode>=5?`<p>${["一筆で提出！ 2人は秘密の絵を当て合い、3人以上は投票。","絵と言葉を交互に伝えよう","全員で星を探そう。ライフ5で全3面！","同じ背景に秘密の担当を描こう。最後に全員分を重ねて公開！","体のパーツを分担。上下の目印をつなげて合体！","注文が3回追加されるよ。最後まで描き続けよう！","3〜4人で絵を見比べ、少数派を探そう！","文字は秘密。前の絵を見てつなごう！","10秒だけ見て、記憶を頼りに再現！","全員で加筆。ほかの人の加筆を探そう！"][s.mode-5]}</p>`:s.mode===3?'<p>2人は秘密の絵を当て合おう。3人以上は匿名発表のあとに1票！</p>':s.mode===4?'<p>秘密のお題を描いて次の人へ。全員が描き終えたら、合作を再生しよう！</p>':s.mode ? '<p class="sub">全員で1枚ずつ加筆 → 順番に記憶・探索</p>' : s.quick ? '<p class="sub">描き終わったら公開でき、全員の指摘・見送りで判定に進みます。</p>' : ""}
     <p class="duration">${duration}</p></div>`;
 }
 
