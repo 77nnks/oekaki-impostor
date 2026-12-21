@@ -180,3 +180,37 @@ it("以心伝心で未提出の人を待たずに確認を終える",()=>{
   w.advance();
   expect(w.scores).toEqual([2,2,0]);
 });
+
+it("無茶振りは次の人にだけ届き、3種類ともサーバーで制限する",()=>{
+  const w=make(16);
+  expect(w.act("a",{t:"festival",turn:0,choice:3})).toBe(false);
+  ids.forEach((id,choice)=>expect(w.act(id,{t:"festival",turn:0,choice})).toBe(true));
+  expect(w.complete).toBe(true);
+  w.advance();
+  expect(ids.map(id=>w.view(id).festival?.dare)).toEqual([2,0,1]);
+  expect(w.view("z").festival?.dare).toBeUndefined();
+  expect(w.update("a",1,[ink(1),ink(2)],true)).toBe(false);
+  expect(w.update("b",1,[ink(1)],true)).toBe(false);
+  expect(w.update("c",1,[ink(1)],true)).toBe(false);
+  expect(w.update("a",1,[ink(1)],true)).toBe(true);
+  expect(w.update("b",1,[{...ink(1),color:"#ed398b"}],true)).toBe(true);
+  expect(w.update("c",1,[{...ink(1),width:55}],true)).toBe(true);
+  w.advance();
+  expect(w.view("a").works[1].authors).toBeUndefined();
+  expect(w.act("a",{t:"festival",turn:0,choice:1,funny:1})).toBe(false);
+  ids.forEach((id,i)=>expect(w.act(id,{t:"festival",turn:1,choice:i?0:1,funny:(i+1)%3})).toBe(true));
+  w.advance();
+  expect(w.scores).toEqual([3,2,0]);
+  expect(w.view("a").festival?.labels?.[0]).toContain("一筆描き");
+});
+
+it("無茶振りの時間切れは自動選択。白紙への星は無得点",()=>{
+  const w=make(16,2);
+  w.advance();
+  for(const id of w.ids)expect([0,1,2]).toContain(w.view(id).festival?.dare);
+  expect(w.update("a",1,[],true)).toBe(false);
+  w.advance();
+  expect(w.act("a",{t:"festival",turn:1,choice:1,funny:3})).toBe(true);
+  w.advance();
+  expect(w.scores).toEqual([0,0]);
+});

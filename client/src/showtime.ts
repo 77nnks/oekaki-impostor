@@ -41,7 +41,8 @@ export function showtime(root:HTMLElement,room:Room){
       sfx.drum();
     }
     caption.classList.toggle("revealed",!count);
-    caption.textContent=count?(chain?"何を描いた？ ":"みんなの評価は？ ")+count:answer;
+    const question=chain?"何を描いた？ ":room.settings.mode===15?"答えはそろった？ ":"みんなの評価は？ ";
+    caption.textContent=count?question+count:answer;
     const guesses=festival?.predictions?.[index];
     if(!count && guesses?.length){
       const line=document.createElement("small");

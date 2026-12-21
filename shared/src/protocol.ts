@@ -13,7 +13,7 @@ import type { Avatar } from "./avatar";
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 31;
+export const PROTOCOL_VERSION = 32;
 export const REVIEW_MS = 5000;
 export type Tap = { x: number; y: number };
 
@@ -78,7 +78,7 @@ export interface GameSettings {
 }
 const turnSeconds = Array.from({ length: 60 }, (_, i) => (i + 1) * 5);
 export const SETTING_CHOICES: { readonly [K in keyof GameSettings]: readonly number[] } = {
-  mode: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+  mode: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
   world: WORLDS.map((_, i) => i),
   difficulty: DIFFICULTIES.map((_, i) => i),
   memorizeSec: [10, 12, 15, 20, 30],
@@ -118,6 +118,7 @@ export type Sketch = { art: string; layers: SketchLine[][]; authors?: string[]; 
 export interface Studio {
   stage: "paint" | "show" | "vote" | "results" | "guess" | "search" | "study";
   festival?:{
+    dare?:number;
     predictions?:{id:string;word:string;hit:boolean}[][]; prediction?:string;
     active?:boolean; previous?:Sketch; sample?:number; word?:string;
     labels?:string[]; points?:number[]; taps?:Tap[]; target?:number;
@@ -251,7 +252,10 @@ export type ServerMsg =
 export function ballotModes(players:number){
   return SETTING_CHOICES.mode.filter(m=>m!==1 && (m!==11 || players>=3));
 }
-export const PARTY_MODES=["通常","描き手推理","同時加筆","お絵描き大喜利","リレーお絵描き","一筆入魂","お絵描き伝言","協力探索","闇鍋お絵描き","お絵描きモンタージュ","注文の多いお絵描き","お絵描きワードウルフ","お絵描きしりとり","うろ覚え選手権","間違い探しバトルロイヤル","以心伝心お絵描き"] as const;
+export const DARES=["ピンク一色","極太ペン","一筆描き"] as const;
+export const DARE_COLOR="#ed398b";
+export const DARE_WIDTH=55;
+export const PARTY_MODES=["通常","描き手推理","同時加筆","お絵描き大喜利","リレーお絵描き","一筆入魂","お絵描き伝言","協力探索","闇鍋お絵描き","お絵描きモンタージュ","注文の多いお絵描き","お絵描きワードウルフ","お絵描きしりとり","うろ覚え選手権","間違い探しバトルロイヤル","以心伝心お絵描き","お絵描き無茶振り対決"] as const;
 export const MEDALS = ["爆笑","画伯","擬態","大胆","天才"] as const;
 export type ClientMsg =
   | {t:"tour"; modes:number[]}

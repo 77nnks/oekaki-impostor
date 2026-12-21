@@ -349,7 +349,7 @@ export class Game {
       case "tour":
         if(this.phase.kind==="lobby" && p===this.host() && !this.players.some(x=>x.cpu) &&
             Array.isArray(msg.modes) && msg.modes.length<=8 && msg.modes.length!==1 &&
-            msg.modes.every(m=>[0,2,3,4,5,6,7,8,9,10,11,12,13,14,15].includes(m))) {
+            msg.modes.every(m=>[0,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16].includes(m))) {
           this.course=[...msg.modes];
           this.resetBallot();
           this.lobbyReady.clear();
@@ -1015,6 +1015,7 @@ export class Game {
     if(this.mode===11)return r.drawMs/1000+63;
     if(this.mode===12)return this.chainLength()*r.drawMs/1000;
     if(this.mode===13)return r.drawMs/1000+35;
+    if(this.mode===16)return r.drawMs/1000+40;
     if(this.mode===15)return r.drawMs/1000+25;
     if(this.mode===14)return (r.drawMs+r.revealMs)/1000;
     if(this.mode===7)return 3*(r.memorizeMs+r.revealMs+7000)/1000;

@@ -87,3 +87,20 @@
 .game-15 footer label {display:flex;align-items:center;border-radius:12px;padding:0 6px;background:#fff;cursor:pointer}
 .game-15 footer label:has(:checked) {background:#146558;color:white}
 .game-15 footer .same-answer {min-height:16px;accent-color:#146558}
+.festival .pink-only .swatches {display:none}
+.dare-menu {display:grid;gap:1em;text-align:center;align-self:center;padding:1em;border-radius:18px;background:#ffdfa0}
+.dare-menu div {display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.festival .dare-menu button {padding:1em .65em;font-weight:900;background:#ffbaca}
+.festival .dare-menu button:nth-child(2) {background:#a5dfef}
+.festival .dare-menu button:nth-child(3) {background:#abeac6}
+.party-game[data-mode="16"] .festival-icon {background-image:url("./assets/memory-jobs.png")}
+.game-16.phase-study {background:radial-gradient(ellipse at center,#fffced,#ffdfa6)}
+.dare-menu {max-width:100%;box-sizing:border-box;border:2px solid #824827;box-shadow:0 5px #ab602c;background:#fff8e2}
+.dare-menu .portrait {justify-self:center;width:min(15dvh,94px);height:min(15dvh,94px)}
+.dare-menu strong {font-size:1.2em}
+.dare-menu button svg {display:block;width:clamp(54px,17vw,115px);margin:0 auto 6px}
+@media(max-height:480px){
+  .dare-menu {gap:4px;padding:5px}
+  .dare-menu .portrait {display:none}
+  .dare-menu button svg {width:46px}
+}
