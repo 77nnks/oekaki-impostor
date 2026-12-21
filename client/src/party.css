@@ -97,3 +97,12 @@
   .party-games {grid-template-columns:repeat(3,minmax(0,1fr))}
   .party-games .party-game {font-size:12px;min-height:44px}
 }
+.party-panel [data-page=ballot] {text-align:center}
+.ballot-status {margin:8px auto;background:#543554;color:#fff4ba;border-radius:14px;overflow:hidden;line-height:3em;height:3em;font-weight:bold;font-size:clamp(11px,2.9vw,17px)}
+.ballot-status strong {display:block;height:3em;line-height:3em}
+.ballot-choice select {max-width:68%;background:white;border-radius:10px}
+.roulette {transform:translateY(-36em)}
+@media(prefers-reduced-motion:no-preference){
+  html:not(.still) .roulette {animation:ballot-spin 1.8s cubic-bezier(.17,.65,.25,1)}
+}
+@keyframes ballot-spin {from{transform:translateY(0)}to{transform:translateY(-36em)}}

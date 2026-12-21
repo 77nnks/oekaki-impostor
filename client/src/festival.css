@@ -1,4 +1,5 @@
 .memory-card {background:url("./assets/memory.png") no-repeat;background-size:300% 200%;aspect-ratio:1;width:min(70vw,59dvh,520px);align-self:center;box-shadow:0 3px 0 #ac7137,0 6px 12px #59311430;border:4px solid white;border-radius:8%;box-sizing:border-box}
+.memory-card.animals {background-image:url("./assets/memory-animals.png")}
 .festival-actions {display:flex;align-items:center;justify-content:center;gap:5px;flex-wrap:wrap}
 .festival-actions :is(.memory-card,.previous) {width:clamp(72px,15vmin,142px);aspect-ratio:1}
 .festival-actions .previous {aspect-ratio:1.5}
@@ -59,7 +60,7 @@
   .phase-results .piece:nth-child(4){animation-delay:.3s}
 }
 
-.show-banner,.showing :is(.prompt,.rematch,.show-replay,.piece footer,.piece:not(.featured)) {display:none}
+.show-banner,.showing :is(.prompt,.rematch,.instant-rematch,.show-replay,.piece footer,.piece:not(.featured)) {display:none}
 .festival.showing {background:radial-gradient(ellipse at top,#fff5c1,#ffd295)}
 .festival.showing .works {grid-template-columns:minmax(0,1fr)}
 .festival.showing .piece.featured {background:#fff7df;box-shadow:inset 0 0 0 3px #ad592b;animation:none}
@@ -70,4 +71,36 @@
 @media(max-width:560px){
   .show-banner strong {width:100%;justify-content:center}
   .show-banner span {max-width:72vw}
+}
+
+.festival-actions .previous {cursor:zoom-in;position:relative}
+.previous .easel {pointer-events:none}
+.previous::after {content:"＋";position:absolute;bottom:0;right:0;color:white;background:#543554;border-radius:1em;padding:0 .25em}
+.festival-actions .previous.large {position:fixed;inset:0;margin:auto;width:min(92vw,108dvh,960px);height:auto;max-height:72dvh;z-index:15;cursor:zoom-out;background:white;box-shadow:0 0 0 100vmax #301a1099}
+.previous.large::after {content:"タップで閉じる";padding:.3em .8em}
+.festival:not(.showing) .off-page,.festival.showing .pages {display:none}
+.festival .pages,.predict {display:flex;gap:5px;align-items:center;justify-content:center}
+.predict input {width:min(35vw,180px)}
+.show-banner .guess-list {display:block;max-width:min(68vw,560px);line-height:1.35}
+
+.memory-card.jobs,.party-game[data-mode="15"] .festival-icon {background-image:url("./assets/memory-jobs.png")}
+.game-15 footer label {display:flex;align-items:center;border-radius:12px;padding:0 6px;background:#fff;cursor:pointer}
+.game-15 footer label:has(:checked) {background:#146558;color:white}
+.game-15 footer .same-answer {min-height:16px;accent-color:#146558}
+.festival .pink-only .swatches {display:none}
+.dare-menu {display:grid;gap:1em;text-align:center;align-self:center;padding:1em;border-radius:18px;background:#ffdfa0}
+.dare-menu div {display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.festival .dare-menu button {padding:1em .65em;font-weight:900;background:#ffbaca}
+.festival .dare-menu button:nth-child(2) {background:#a5dfef}
+.festival .dare-menu button:nth-child(3) {background:#abeac6}
+.party-game[data-mode="16"] .festival-icon {background-image:url("./assets/memory-jobs.png")}
+.game-16.phase-study {background:radial-gradient(ellipse at center,#fffced,#ffdfa6)}
+.dare-menu {max-width:100%;box-sizing:border-box;border:2px solid #824827;box-shadow:0 5px #ab602c;background:#fff8e2}
+.dare-menu .portrait {justify-self:center;width:min(15dvh,94px);height:min(15dvh,94px)}
+.dare-menu strong {font-size:1.2em}
+.dare-menu button svg {display:block;width:clamp(54px,17vw,115px);margin:0 auto 6px}
+@media(max-height:480px){
+  .dare-menu {gap:4px;padding:5px}
+  .dare-menu .portrait {display:none}
+  .dare-menu button svg {width:46px}
 }

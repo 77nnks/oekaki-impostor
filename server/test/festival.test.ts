@@ -1,5 +1,5 @@
 import {it,expect} from "vitest";
-import {Festival} from "../src/game/festival";
+import {Festival,FestivalDecks} from "../src/game/festival";
 import {seededRng} from "../src/game/rng";
 const ids=["a","b","c"];
 const ink=(x:number)=>({points:[x,100,x,200],width:10,color:"#133369",erase:false});
@@ -92,4 +92,125 @@ it("しりとりの時間切れ・頭文字違い・重複を区別する",()=>{
   expect(w.view("a").festival?.labels).toEqual([
     "× 時間切れ","× あなご（前が時間切れ）","× らっぱ（「ご」から）","× あなご（重複）"
   ]);
+});
+
+it("6枚しりとりは前の絵の予想を結果まで本人だけに返し、得点を変えない",()=>{
+  const w=new Festival(12,ids,seededRng(20),"",6);
+  ["りんご","ごりら","らっぱ","ぱんだ","だるま","まくら"].forEach((text,turn)=>{
+    if(turn===1){
+      const guess={t:"festival" as const,turn,prediction:"リンゴ"};
+      expect(w.act("a",guess)).toBe(false);
+      expect(w.act("z",guess)).toBe(false);
+      expect(w.act("c",{...guess,turn:0})).toBe(false);
+      expect(w.act("c",guess)).toBe(true);
+      expect(w.view("c").festival?.prediction).toBe("りんご");
+      expect(JSON.stringify(w.view("b"))).not.toContain("りんご");
+      expect(w.view("a").festival?.predictions).toBeUndefined();
+      expect(w.complete).toBe(false);
+    }
+    expect(w.act(ids[turn%3],{t:"festival",turn,text,lines:[ink(10)]})).toBe(true);
+    w.advance();
+  });
+  expect(w.scores).toEqual([5,5,5]);
+  expect(w.view("a").festival?.predictions?.[0]).toEqual([{id:"c",word:"りんご",hit:true}]);
+});
+
+it("以心伝心は観戦者にも回答を伏せ、かなの違いは自動一致",()=>{
+  const w=make(15,2);
+  const answer={t:"festival" as const,turn:0,text:"いぬ",lines:[ink(8)]};
+  expect(w.act("a",{...answer,lines:[]})).toBe(false);
+  expect(w.act("a",answer)).toBe(true);
+  expect(w.act("a",{...answer,text:"ねこ"})).toBe(false);
+  for(const id of ["b","z"]){
+    expect(w.view(id).works.every(work=>work.layers[0].length===0)).toBe(true);
+    expect(w.view(id).festival?.labels).toBeUndefined();
+  }
+  expect(w.act("b",{...answer,text:"イヌ"})).toBe(true);
+  w.advance();
+  expect(w.stage).toBe("results");
+  expect(w.scores).toEqual([3,3]);
+});
+it("以心伝心は相互確認だけ加点し、片側の申告と未提出は除く",()=>{
+  const w=make(15,4);
+  ["いぬ","しばいぬ","ねこ"].forEach((text,i)=>w.act(w.ids[i],{t:"festival",turn:0,text,lines:[ink(6)]}));
+  w.advance();
+  const agree=(id:string,matches:number[])=>w.act(id,{t:"festival",turn:0,matches});
+  expect(agree("a",[0])).toBe(false);
+  expect(agree("a",[3])).toBe(false);
+  expect(agree("a",[1,2])).toBe(true);
+  expect(agree("b",[0])).toBe(true);
+  w.advance();
+  expect(w.scores).toEqual([1,1,0,0]);
+});
+it("以心伝心で全員時間切れは一致にならない",()=>{
+  const w=make(15,3);
+  w.advance();
+  expect(w.scores).toEqual([0,0,0]);
+  expect(w.view("a").prompt).not.toContain("全員一致");
+});
+
+it("種目を交互に遊んでも以心伝心48題とウルフ40組は各一巡まで重複しない",()=>{
+  const rng=seededRng(43),deck=new FestivalDecks();
+  const prompts=(mode:number)=>{
+    const w=new Festival(mode,ids,rng,"",4,deck.draw(mode,rng));
+    return [...new Set(ids.map(id=>w.view(id).prompt))].sort().join("/");
+  };
+  const topics:string[]=[],pairs:string[]=[];
+  for(let i=0;i<96;i++){
+    topics.push(prompts(15));
+    pairs.push(prompts(11));
+  }
+  for(const [values,n] of [[topics,48],[pairs,40]] as const){
+    expect(new Set(values.slice(0,n)).size).toBe(n);
+    expect(new Set(values.slice(n,n*2))).toEqual(new Set(values.slice(0,n)));
+    expect(values[n-1]).not.toBe(values[n]);
+  }
+});
+
+it("以心伝心で未提出の人を待たずに確認を終える",()=>{
+  const w=make(15,3);
+  ["いぬ","しばいぬ"].forEach((text,i)=>w.act(ids[i],{t:"festival",turn:0,text,lines:[ink(6)]}));
+  w.advance();
+  expect(w.ready.has("c")).toBe(true);
+  expect(w.act("c",{t:"festival",turn:0,matches:[0]})).toBe(false);
+  expect(w.act("a",{t:"festival",turn:0,matches:[1]})).toBe(true);
+  expect(w.complete).toBe(false);
+  expect(w.act("b",{t:"festival",turn:0,matches:[0]})).toBe(true);
+  expect(w.complete).toBe(true);
+  w.advance();
+  expect(w.scores).toEqual([2,2,0]);
+});
+
+it("無茶振りは次の人にだけ届き、3種類ともサーバーで制限する",()=>{
+  const w=make(16);
+  expect(w.act("a",{t:"festival",turn:0,choice:3})).toBe(false);
+  ids.forEach((id,choice)=>expect(w.act(id,{t:"festival",turn:0,choice})).toBe(true));
+  expect(w.complete).toBe(true);
+  w.advance();
+  expect(ids.map(id=>w.view(id).festival?.dare)).toEqual([2,0,1]);
+  expect(w.view("z").festival?.dare).toBeUndefined();
+  expect(w.update("a",1,[ink(1),ink(2)],true)).toBe(false);
+  expect(w.update("b",1,[ink(1)],true)).toBe(false);
+  expect(w.update("c",1,[ink(1)],true)).toBe(false);
+  expect(w.update("a",1,[ink(1)],true)).toBe(true);
+  expect(w.update("b",1,[{...ink(1),color:"#ed398b"}],true)).toBe(true);
+  expect(w.update("c",1,[{...ink(1),width:55}],true)).toBe(true);
+  w.advance();
+  expect(w.view("a").works[1].authors).toBeUndefined();
+  expect(w.act("a",{t:"festival",turn:0,choice:1,funny:1})).toBe(false);
+  ids.forEach((id,i)=>expect(w.act(id,{t:"festival",turn:1,choice:i?0:1,funny:(i+1)%3})).toBe(true));
+  w.advance();
+  expect(w.scores).toEqual([3,2,0]);
+  expect(w.view("a").festival?.labels?.[0]).toContain("一筆描き");
+});
+
+it("無茶振りの時間切れは自動選択。白紙への星は無得点",()=>{
+  const w=make(16,2);
+  w.advance();
+  for(const id of w.ids)expect([0,1,2]).toContain(w.view(id).festival?.dare);
+  expect(w.update("a",1,[],true)).toBe(false);
+  w.advance();
+  expect(w.act("a",{t:"festival",turn:1,choice:1,funny:3})).toBe(true);
+  w.advance();
+  expect(w.scores).toEqual([0,0]);
 });

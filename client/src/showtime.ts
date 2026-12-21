@@ -41,7 +41,17 @@ export function showtime(root:HTMLElement,room:Room){
       sfx.drum();
     }
     caption.classList.toggle("revealed",!count);
-    caption.textContent=count?(chain?"何を描いた？ ":"みんなの評価は？ ")+count:answer;
+    const question=chain?"何を描いた？ ":room.settings.mode===15?"答えはそろった？ ":"みんなの評価は？ ";
+    caption.textContent=count?question+count:answer;
+    const guesses=festival?.predictions?.[index];
+    if(!count && guesses?.length){
+      const line=document.createElement("small");
+      line.className="guess-list";
+      line.textContent=guesses.map(g=>
+        (room.players.find(p=>p.id===g.id)?.name??"ゲスト")+"「"+g.word+"」"+(g.hit?"◎":"")
+      ).join(" ・ ");
+      caption.append(line);
+    }
     if(!count){
       if(success){
         sfx.good();
@@ -50,7 +60,7 @@ export function showtime(root:HTMLElement,room:Room){
       }else if(chain)sfx.bad();
       else sfx.open();
     }
-    timer=window.setTimeout(()=>count?frame(index,count-1):frame(index+1,3),count?600:2100);
+    timer=window.setTimeout(()=>count?frame(index,count-1):frame(index+1,3),count?600:guesses?.length?3500:2100);
   }
   banner.querySelector("button")!.onclick=finish;
   replay.onclick=()=>{

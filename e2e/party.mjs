@@ -21,11 +21,20 @@ export async function run(){
     await shot(b,"phone");
     for(const [width,height] of [[1280,720],[667,375],[375,667]]){
       await b.setViewportSize({width,height});
-      for(const tab of ["tour","games","tempo","prompt","faves","park"]){
+      for(const tab of ["tour","ballot","games","tempo","prompt","faves","park"]){
       await b.click('[data-tab="'+tab+'"]');
       check(await b.locator(".party-panel").evaluate(el=>el.scrollHeight<=el.clientHeight+1 && el.scrollWidth<=el.clientWidth+1),tab+" が "+width+"×"+height+" 内に収まる");
       }
     }
+    for(const [i,p] of [a,b].entries()){
+      await p.click('[data-tab="ballot"]');
+      await p.selectOption(".ballot-choice select",String(12+i));
+      await p.click(".ballot-choice button");
+    }
+    for(const p of [a,b])await p.waitForSelector(".roulette");
+    const winner=p=>p.textContent(".roulette strong:last-child");
+    check(await winner(a)===await winner(b),"同票時は全員同じ種目に決定");
+    await b.click('[data-tab="park"]');
     await a.click('[data-tab="park"]');
     await b.click(".park");
     await a.waitForFunction(()=>[...document.querySelectorAll(".park div")].some(el=>el.style.left==="50%"));

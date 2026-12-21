@@ -13,7 +13,7 @@ import type { Avatar } from "./avatar";
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 28;
+export const PROTOCOL_VERSION = 32;
 export const REVIEW_MS = 5000;
 export type Tap = { x: number; y: number };
 
@@ -71,19 +71,21 @@ export interface GameSettings {
   drawSec: number; // 1回の加筆の時間
   tapLimit: number;
   revealSec: number; // 探索時間（最終確認を除く）
+  chainLength: number;
   cycles: number; // 1ラウンドの加筆の回数
   quick: number; // 0 制限時間まで待つ / 1 描き終わり・全員回答で進む
   cpuLevel: number; // CPUの強さ(0 かんたん / 1 ふつう / 2 むずかしい。1人モードだけで使う)
 }
 const turnSeconds = Array.from({ length: 60 }, (_, i) => (i + 1) * 5);
 export const SETTING_CHOICES: { readonly [K in keyof GameSettings]: readonly number[] } = {
-  mode: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
+  mode: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
   world: WORLDS.map((_, i) => i),
   difficulty: DIFFICULTIES.map((_, i) => i),
   memorizeSec: [10, 12, 15, 20, 30],
   drawSec: turnSeconds,
   tapLimit: Array.from({ length: 10 }, (_, i) => i + 1),
   revealSec: turnSeconds,
+  chainLength: [4,6,8,12],
   cycles: Array.from({ length: 10 }, (_, i) => i + 1),
   lastBoost: [0, 1],
   rotateTools: [0, 1],
@@ -91,7 +93,7 @@ export const SETTING_CHOICES: { readonly [K in keyof GameSettings]: readonly num
   quick: [0, 1],
   cpuLevel: [0, 1, 2],
 };
-export const DEFAULT_SETTINGS: GameSettings = { mode: 0, world: 0, difficulty: 0, memorizeSec: 15, drawSec: 20, revealSec: 30, tapLimit: 5, cycles: 3, lastBoost: 0, rotateTools: 0, secret: 0, quick: 1, cpuLevel: 1 };
+export const DEFAULT_SETTINGS: GameSettings = { mode: 0, world: 0, difficulty: 0, memorizeSec: 15, drawSec: 20, revealSec: 30, tapLimit: 5, chainLength: 4, cycles: 3, lastBoost: 0, rotateTools: 0, secret: 0, quick: 1, cpuLevel: 1 };
 
 /** 1ラウンドの中の段階 */
 export type Step = "memorize" | "draw" | "reveal" | "judge" | "roundEnd";
@@ -116,6 +118,8 @@ export type Sketch = { art: string; layers: SketchLine[][]; authors?: string[]; 
 export interface Studio {
   stage: "paint" | "show" | "vote" | "results" | "guess" | "search" | "study";
   festival?:{
+    dare?:number;
+    predictions?:{id:string;word:string;hit:boolean}[][]; prediction?:string;
     active?:boolean; previous?:Sketch; sample?:number; word?:string;
     labels?:string[]; points?:number[]; taps?:Tap[]; target?:number;
   };
@@ -223,7 +227,7 @@ export type ServerMsg =
   | {
       t: "room";
       tour?: { modes:number[]; index:number; totals:Record<string,number> };
-      party?: { packCount?:number; ownPrompt?:string; night?:Record<string,NightStats>; spots:Record<string,number>; prompt:string; ready:string[]; skips:string[]; medals:Record<string,number[]> };
+      party?: { ballot?:{count:number;mine?:number;finalists?:number[]}; packCount?:number; ownPrompt?:string; night?:Record<string,NightStats>; spots:Record<string,number>; prompt:string; ready:string[]; skips:string[]; medals:Record<string,number[]> };
       players: PlayerInfo[];
       /** 観戦中の人(始まった部屋に入った人。次の試合から参加する) */
       watchers: WatcherInfo[];
@@ -245,7 +249,13 @@ export type ServerMsg =
   | { t: "stamp"; from: string; stamp: number; pin?:ArtworkPin }
   | { t: "error"; message: string; update?: "app" | "server" }; // update: 版が合わない(app=アプリが古い、server=中継サーバーが古い)
 
-export const PARTY_MODES=["通常","描き手推理","同時加筆","お絵描き大喜利","リレーお絵描き","一筆入魂","お絵描き伝言","協力探索","闇鍋お絵描き","お絵描きモンタージュ","注文の多いお絵描き","お絵描きワードウルフ","お絵描きしりとり","うろ覚え選手権","間違い探しバトルロイヤル"] as const;
+export function ballotModes(players:number){
+  return SETTING_CHOICES.mode.filter(m=>m!==1 && (m!==11 || players>=3));
+}
+export const DARES=["ピンク一色","極太ペン","一筆描き"] as const;
+export const DARE_COLOR="#ed398b";
+export const DARE_WIDTH=55;
+export const PARTY_MODES=["通常","描き手推理","同時加筆","お絵描き大喜利","リレーお絵描き","一筆入魂","お絵描き伝言","協力探索","闇鍋お絵描き","お絵描きモンタージュ","注文の多いお絵描き","お絵描きワードウルフ","お絵描きしりとり","うろ覚え選手権","間違い探しバトルロイヤル","以心伝心お絵描き","お絵描き無茶振り対決"] as const;
 export const MEDALS = ["爆笑","画伯","擬態","大胆","天才"] as const;
 export type ClientMsg =
   | {t:"tour"; modes:number[]}
@@ -254,13 +264,14 @@ export type ClientMsg =
   | {t:"hunt"; turn:number; x:number; y:number}
   | { t:"prompt"; text:string }
   | { t:"pack"; text:string }
-  | { t:"festival"; turn:number; pending?:boolean; text?:string; choice?:number; funny?:number; taps?:Tap[]; lines?:SketchLine[] }
+  | { t:"festival"; turn:number; matches?:number[]; prediction?:string; pending?:boolean; text?:string; choice?:number; funny?:number; taps?:Tap[]; lines?:SketchLine[] }
   | { t:"ready"; value:boolean }
   | { t: "hello"; name: string; playerId?: string; protocol?: number; avatar?: Avatar }
   | { t: "avatar"; avatar: Avatar }
   | { t: "start" } // 部屋主が始める(待合室のみ)
   | { t: "rematch"; again?:boolean } // 結果から待合室に戻る(部屋主のみ)
   /** 時間と回数を変える(部屋主・待合室のみ)。変えた項目だけを送り、ほかは今の値のまま */
+  | { t:"ballot"; mode:number }
   | { t: "settings"; settings: Partial<GameSettings> }
   | { t: "stroke"; stroke: Stroke } // 描く人が加筆中に1本描いた
   | { t: "sketch"; turn: number; lines: SketchLine[]; done: boolean }
