@@ -1,3 +1,4 @@
+import {showtime} from "./showtime";
 import {ART_WIDTH as W,ART_HEIGHT as H,GRID_COLUMNS,HIT_CELLS} from "../../shared/src/art";
 import {withinBattleLimit,PARTY_MODES,STAMPS,type ServerMsg,type ClientMsg,type Tap} from "../../shared/src/protocol";
 import {easel,toolbox,sketch} from "./sketch";
@@ -69,7 +70,7 @@ export function festivalHtml(room:Room,id:string|null){
     <div class="prompt" role="status">${esc(hint)}</div>
     ${controls?'<div class="festival-actions">'+controls+'</div>':""}
     ${content}
-    <nav>${[0,1,8].map(i=>`<button data-cheer="${i}">${STAMPS[i]}</button>`).join("")}</nav></div>`;
+    <nav>${result && (mode===12 || mode===13)?'<button class="show-replay">発表を再生</button>':""}${(result?[0,1,8,7,11]:[0,1,8]).map(i=>`<button data-cheer="${i}">${STAMPS[i]}</button>`).join("")}</nav></div>`;
 }
 
 export function bindFestival(root:HTMLElement,room:Room,send:(m:ClientMsg)=>void){
@@ -77,7 +78,7 @@ export function bindFestival(root:HTMLElement,room:Room,send:(m:ClientMsg)=>void
   if(ph.kind!=="playing" || !ph.studio?.festival)return;
   const {festival:f,stage,works}=ph.studio;
   const turn=ph.round;
-  if(stage==="results")sfx.fanfare();else sfx.step();
+  if(stage!=="results")sfx.step();else if(!root.querySelector(".show-replay"))sfx.fanfare();
   const button=(sel:string)=>root.querySelector<HTMLButtonElement>(sel);
   const word=root.querySelector<HTMLInputElement>(".reading");
   const note=(text:string)=>root.querySelector(".prompt")!.textContent=text;
@@ -170,4 +171,5 @@ export function bindFestival(root:HTMLElement,room:Room,send:(m:ClientMsg)=>void
     if(play)play.onclick=api.replay;
     if(save)save.onclick=api.download;
   });
+  showtime(root,room);
 }

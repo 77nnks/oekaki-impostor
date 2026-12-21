@@ -47,7 +47,6 @@ export async function run(){
           await p.fill(".reading",word);
           await draw(p);
         }
-        await a.waitForSelector(".prompt:has-text('3 / 3')");
       }else{
         if(mode===13){
           await b.waitForSelector(".memory-card");await shot(b,"study");
@@ -73,7 +72,20 @@ export async function run(){
           }
         }
       }
-      await a.waitForSelector(".rematch");
+      if(mode===12 || mode===13){
+        await b.waitForSelector(".showing .featured canvas");
+        check(await b.locator(".piece:visible").count()===1,"発表中は作品を1枚だけ表示");
+        await b.click("[data-cheer='8']");
+        await b.waitForSelector(".show-banner .revealed");
+        await shot(b,"show-"+mode);
+        await b.click(".skip-show");
+        await a.waitForSelector(".showing");
+        await b.click(".show-replay");
+        await b.click(".skip-show");
+        if(mode===13)await a.click(".skip-show");
+      }
+      await a.waitForSelector(".rematch",{timeout:25000});
+      if(mode===12)await a.waitForSelector(".prompt:has-text('3 / 3')");
       await b.waitForSelector(".phase-results");
       await b.locator(".piece").last().evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
       await shot(b,"result-"+mode);
