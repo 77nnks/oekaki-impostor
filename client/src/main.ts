@@ -32,6 +32,8 @@ import "./stamps.css";
 import {bindPins,nightBoard,showPin} from "./reactions";
 import { openParty, updatePark } from "./party";
 import { menuButton, setupMenu } from "./settings";
+import { MODE } from "../../shared/src/modes";
+import { needsArtPerPlayer, needsThree as modeNeedsThree } from "../../server/src/game/modes";
 
 /** 中継サーバーへの接続と、1人モード(手元で動かす)の共通の形 */
 interface Conn {
@@ -116,7 +118,7 @@ function titleHtml(): string {
   const progress = readProgress();
   const join = `<h2>みんなで遊ぶ</h2>
     <p class="lead">2〜4人で同じ部屋に集まろう！</p>
-    <button class="create mode">${icon("group")}<span>${newRoomMode===3?"大喜利の":newRoomMode===4?"リレーの":""}部屋を作る</span></button>
+    <button class="create mode">${icon("group")}<span>${newRoomMode===MODE.oogiri?"大喜利の":newRoomMode===MODE.relay?"リレーの":""}部屋を作る</span></button>
     <form class="join-form">
       <label for="code">部屋コード（英字4文字）か招待リンク</label>
       <div class="join-row"><input id="code" class="code" value="${esc(state.joinInput)}" placeholder="例　ABCD" autocomplete="off" spellcheck="false" autocapitalize="characters" aria-describedby="join-error"><button class="join primary">参加する</button></div>
@@ -505,7 +507,7 @@ function settingsHtml(room: Room, isHost: boolean): string {
       ${isHost?'<button class="tour-cancel">単発に戻す</button>':""}</div>`;
   }
   // CPUの強さは、CPUがいる部屋(1人モード)だけに出す
-  const keys: RuleKey[] = s.mode===12?["drawSec","chainLength"]:s.mode===7?["memorizeSec","revealSec"]:s.mode===14?["drawSec","revealSec"]:s.mode>=3 ? ["drawSec"] : (Object.keys(SETTING_LABELS) as RuleKey[]).filter((k) => k!=="chainLength" && (k !== "cpuLevel" || state.code === "1人"));
+  const keys: RuleKey[] = s.mode===MODE.chain?["drawSec","chainLength"]:s.mode===MODE.hunt?["memorizeSec","revealSec"]:s.mode===MODE.battle?["drawSec","revealSec"]:s.mode>=MODE.oogiri ? ["drawSec"] : (Object.keys(SETTING_LABELS) as RuleKey[]).filter((k) => k!=="chainLength" && (k !== "cpuLevel" || state.code === "1人"));
   const rows = keys
     .map((k) => {
       const [label] = SETTING_LABELS[k];
@@ -522,11 +524,11 @@ function settingsHtml(room: Room, isHost: boolean): string {
   const duration = room.players.length < 2 ? "2人以上で開始できます" :
     `${room.players.length}人で1試合 ・ ${s.quick ? "最長" : "約"}${Math.floor(room.matchSeconds / 60)}分${room.matchSeconds % 60}秒`;
   return `<div class="settings">
-    <h4 class="stage-heading"><button class="extras-open" title="特殊ルール">${s.mode>=5?PARTY_MODES[s.mode]:s.mode===3?"お絵描き大喜利":s.mode===4?"リレーお絵描き":s.mode === 1 ? "描き手推理" : s.mode === 2 ? "同時加筆" : "特殊ルール"}${s.mode>=3?"":s.lastBoost + s.rotateTools + s.secret || ""}<span class="preset-caption"> ・ ${s.mode>=3?"変更":presets[active]?.label ?? "カスタム"}</span></button>
+    <h4 class="stage-heading"><button class="extras-open" title="特殊ルール">${s.mode>=MODE.oneStroke?PARTY_MODES[s.mode]:s.mode===MODE.oogiri?"お絵描き大喜利":s.mode===MODE.relay?"リレーお絵描き":s.mode === MODE.guessDrawer ? "描き手推理" : s.mode === MODE.together ? "同時加筆" : "特殊ルール"}${s.mode>=MODE.oogiri?"":s.lastBoost + s.rotateTools + s.secret || ""}<span class="preset-caption"> ・ ${s.mode>=MODE.oogiri?"変更":presets[active]?.label ?? "カスタム"}</span></button>
       <button class="stage-pick" title="ステージ設定" ${isHost ? "" : "disabled"}>${WORLDS[s.world]}・${DIFFICULTIES[s.difficulty]}${isHost ? " ▾" : ""}</button></h4>
-    ${isHost && s.mode<3 ? `<div class="presets">${buttons}</div>` : ""}
+    ${isHost && s.mode<MODE.oogiri ? `<div class="presets">${buttons}</div>` : ""}
     ${rows}
-    ${s.mode>=5?`<p>${["一筆で提出！ 2人は秘密の絵を当て合い、3人以上は投票。","絵と言葉を交互に伝えよう","全員で星を探そう。ライフ5で全3面！","同じ背景に秘密の担当を描こう。最後に全員分を重ねて公開！","体のパーツを分担。上下の目印をつなげて合体！","注文が3回追加されるよ。最後まで描き続けよう！","3〜4人で絵を見比べ、少数派を探そう！","文字は秘密。前の絵を見てつなごう！","10秒だけ見て、記憶を頼りに再現！","全員で加筆。ほかの人の加筆を探そう！","相談せずに絵と答えを提出。同じ答えで最大3点！","隣の人の制約を選び、同じお題で描こう！"][s.mode-5]}</p>`:s.mode===3?'<p>2人は秘密の絵を当て合おう。3人以上は匿名発表のあとに1票！</p>':s.mode===4?'<p>秘密のお題を描いて次の人へ。全員が描き終えたら、合作を再生しよう！</p>':s.mode ? '<p class="sub">全員で1枚ずつ加筆 → 順番に記憶・探索</p>' : s.quick ? '<p class="sub">描き終わったら公開でき、全員の指摘・見送りで判定に進みます。</p>' : ""}
+    ${s.mode>=MODE.oneStroke?`<p>${["一筆で提出！ 2人は秘密の絵を当て合い、3人以上は投票。","絵と言葉を交互に伝えよう","全員で星を探そう。ライフ5で全3面！","同じ背景に秘密の担当を描こう。最後に全員分を重ねて公開！","体のパーツを分担。上下の目印をつなげて合体！","注文が3回追加されるよ。最後まで描き続けよう！","3〜4人で絵を見比べ、少数派を探そう！","文字は秘密。前の絵を見てつなごう！","10秒だけ見て、記憶を頼りに再現！","全員で加筆。ほかの人の加筆を探そう！","相談せずに絵と答えを提出。同じ答えで最大3点！","隣の人の制約を選び、同じお題で描こう！"][s.mode-MODE.oneStroke]}</p>`:s.mode===MODE.oogiri?'<p>2人は秘密の絵を当て合おう。3人以上は匿名発表のあとに1票！</p>':s.mode===MODE.relay?'<p>秘密のお題を描いて次の人へ。全員が描き終えたら、合作を再生しよう！</p>':s.mode ? '<p class="sub">全員で1枚ずつ加筆 → 順番に記憶・探索</p>' : s.quick ? '<p class="sub">描き終わったら公開でき、全員の指摘・見送りで判定に進みます。</p>' : ""}
     <p class="duration">${duration}</p></div>`;
 }
 
@@ -547,8 +549,8 @@ function roomHtml(): string {
   const solo = state.code === "1人";
   if (ph.kind === "lobby") {
     const { mode, world, difficulty } = room.settings;
-    const tooFewStages = (room.tour?.modes??[mode]).some(m=>[1,2,4].includes(m)) && stagePool(world, difficulty).length < room.players.length;
-    const needsThree=(room.tour?.modes??[mode]).some(m=>m===1 || m===11);
+    const tooFewStages = (room.tour?.modes??[mode]).some(needsArtPerPlayer) && stagePool(world, difficulty).length < room.players.length;
+    const needsThree=(room.tour?.modes??[mode]).some(modeNeedsThree);
     const canStart = me?.isHost && !tooFewStages && room.players.length >= (needsThree?3:2);
     return `<div class="room lobby">
       <section class="paper gathering">
@@ -557,7 +559,7 @@ function roomHtml(): string {
         <button class="share-link">招待リンクを送る</button>`}
         ${playersHtml(room)}
         ${studioButton()}
-        ${mode>=3?'<div class="workshop-art"></div>':miniGuideHtml()}
+        ${mode>=MODE.oogiri?'<div class="workshop-art"></div>':miniGuideHtml()}
       </section>
       <section class="paper setup">
         ${settingsHtml(room, !!me?.isHost)}

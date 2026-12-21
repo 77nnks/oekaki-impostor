@@ -1,6 +1,7 @@
 import {portrait} from "./portrait";
 import {sfx} from "./sound";
 import type {ServerMsg} from "../../shared/src/protocol";
+import { MODE } from "../../shared/src/modes";
 
 type Room=Extract<ServerMsg,{t:"room"}>;
 
@@ -13,7 +14,7 @@ export function showtime(root:HTMLElement,room:Room){
   if(!replay || !works.length)return;
   const desk=root;
   const pieces=Array.from(desk.querySelectorAll<HTMLElement>(".piece"));
-  const chain=room.settings.mode===12;
+  const chain=room.settings.mode===MODE.chain;
   const banner=document.createElement("div");
   banner.className="show-banner";
   banner.innerHTML='<strong></strong><span role="status"></span><button class="skip-show">スキップ</button>';
@@ -41,7 +42,7 @@ export function showtime(root:HTMLElement,room:Room){
       sfx.drum();
     }
     caption.classList.toggle("revealed",!count);
-    const question=chain?"何を描いた？ ":room.settings.mode===15?"答えはそろった？ ":"みんなの評価は？ ";
+    const question=chain?"何を描いた？ ":room.settings.mode===MODE.telepathy?"答えはそろった？ ":"みんなの評価は？ ";
     caption.textContent=count?question+count:answer;
     const guesses=festival?.predictions?.[index];
     if(!count && guesses?.length){
