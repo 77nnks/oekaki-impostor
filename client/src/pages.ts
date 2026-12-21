@@ -27,7 +27,8 @@ export function paginate(list: Element, container: Element, count: () => number)
   return disconnect;
 }
 
-export function bookTabs(root: HTMLElement, second: boolean) {
+/** game は選ばれている種目の名前。「ルール設定」のページを開かなくても、何で遊ぶかが分かるようにボタンに出す */
+export function bookTabs(root: HTMLElement, second: boolean, game = "") {
   const lobby = root.classList.contains("lobby");
   const nav = document.createElement("nav");
   nav.className = "book-tabs";
@@ -43,7 +44,7 @@ export function bookTabs(root: HTMLElement, second: boolean) {
   root.prepend(nav);
   const advance = document.createElement("button");
   advance.className = "turn-page primary";
-  advance.textContent = lobby ? "ルールを確認する  ›" : "報酬・アルバムへ  ›";
+  advance.textContent = lobby ? (game ? game + " ・ ルール  ›" : "ルールを確認する  ›") : "報酬・アルバムへ  ›";
   advance.onclick = () => { turn(true); last.focus(); };
   root.querySelector(".paper")!.append(advance);
   turn(second);

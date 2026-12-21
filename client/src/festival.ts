@@ -5,6 +5,7 @@ import {DARES,DARE_COLOR,DARE_WIDTH,withinBattleLimit,PARTY_MODES,STAMPS,type Se
 import {easel,toolbox,sketch} from "./sketch";
 import {menuButton} from "./settings";
 import {sfx} from "./sound";
+import {waitNext} from "./workshop";
 import "./festival.css";
 import { MODE } from "../../shared/src/modes";
 
@@ -83,7 +84,7 @@ export function festivalHtml(room:Room,id:string|null){
   }
   return `<div class="room workshop desk festival game-${mode} phase-${stage}"><nav>
     <strong>${PARTY_MODES[mode]}${mode===MODE.chain && paint?" "+(ph.round+1)+"/"+ph.rounds:""}</strong>
-    ${result?me?.isHost?'<button class="rematch primary">待合室へ</button>':"":'<b class="clock"></b>'}
+    ${result?me?.isHost?'<button class="rematch primary">待合室へ</button>':waitNext(room):'<b class="clock"></b>'}
     ${menuButton}<button class="leave-game">退出</button></nav>
     <div class="prompt" role="status">${esc(hint)}</div>
     ${controls?'<div class="festival-actions">'+controls+'</div>':""}
