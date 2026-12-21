@@ -47,7 +47,7 @@ export function openParty(room:Room,id:string|null,send:(m:ClientMsg)=>void) {
     </section>
     <section data-page="games">
       <p>部屋主が選択 → 待合室ではじめる</p>
-      <div class="party-games">${[5,6,7,8,9,10,11,12,13,14].map((mode,i)=>`<button class="party-game" data-mode="${mode}" ${host?"":"disabled"}><span aria-hidden="true" class="festival-icon" style="background-position:${([0,3,1,4,5,2,0,1,2,3][i]%3)*50}% ${[0,3,1,4,5,2,0,1,2,3][i]>=3?100:0}%"></span><span>${PARTY_MODES[mode]}<small>${["一筆でお題に挑戦","絵 → 言葉 → 絵","仲間と星探し","秘密の担当を一斉合成","顔や体を分担して合体","途中で注文が3回届く","3〜4人で少数派を探す","絵だけでつなぐ","10秒で覚えて描く","全員が描いて探す"][i]}</small></span></button>`).join("")}</div>
+      <div class="party-games">${[5,6,7,8,9,10,11,12,13,14,15].map((mode,i)=>`<button class="party-game" data-mode="${mode}" ${host?"":"disabled"}><span aria-hidden="true" class="festival-icon" style="background-position:${([0,3,1,4,5,2,0,1,2,3,4][i]%3)*50}% ${[0,3,1,4,5,2,0,1,2,3,4][i]>=3?100:0}%"></span><span>${PARTY_MODES[mode]}<small>${["一筆でお題に挑戦","絵 → 言葉 → 絵","仲間と星探し","秘密の担当を一斉合成","顔や体を分担して合体","途中で注文が3回届く","3〜4人で少数派を探す","絵だけでつなぐ","10秒で覚えて描く","全員が描いて探す","相談せずに答えをそろえる"][i]}</small></span></button>`).join("")}</div>
     </section>
     <section data-page="prompt">
       <h3>大喜利のお題を決めよう</h3>

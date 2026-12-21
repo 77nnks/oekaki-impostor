@@ -27,11 +27,11 @@ export async function run(){
       await p.waitForSelector(".back-line:enabled");
       await p.click(".submit-art");
     };
-    for(const mode of [12,13,14,11]){
+    for(const mode of [12,13,14,15,11]){
       await a.click(".party-open");await a.click("[data-tab=games]");
       if(mode===12)await shot(a,"menu");
       await a.click('[data-mode="'+mode+'"]');
-      await a.waitForSelector(".extras-open:has-text('"+({12:"しりとり",13:"うろ覚え",14:"バトル",11:"ウルフ"})[mode]+"')");
+      await a.waitForSelector(".extras-open:has-text('"+({12:"しりとり",13:"うろ覚え",14:"バトル",15:"以心伝心",11:"ウルフ"})[mode]+"')");
       if(mode===11){
         check(await a.isDisabled(".start"),"ウルフは3人から");
         await c.fill(".code",await a.textContent(".big-code"));await c.click(".join");
@@ -58,6 +58,17 @@ export async function run(){
           await p.fill(".reading",word);
           await draw(p);
         }
+      }else if(mode===15){
+        await a.fill(".reading","いぬ");
+        await draw(a);
+        check(!(await b.textContent(".festival")).includes("いぬ"),"相手の回答は提出まで秘密");
+        await b.fill(".reading","しばいぬ");
+        await draw(b);
+        for(const p of group){
+          await p.check(".same-answer");
+          await p.click(".cast");
+        }
+        await b.waitForSelector(".prompt:has-text('全員一致')");
       }else{
         if(mode===13){
           await b.waitForSelector(".memory-card");await shot(b,"study");

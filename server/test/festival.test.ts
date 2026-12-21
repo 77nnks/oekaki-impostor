@@ -114,3 +114,37 @@ it("6枚しりとりは前の絵の予想を結果まで本人だけに返し、
   expect(w.scores).toEqual([5,5,5]);
   expect(w.view("a").festival?.predictions?.[0]).toEqual([{id:"c",word:"りんご",hit:true}]);
 });
+
+it("以心伝心は観戦者にも回答を伏せ、かなの違いは自動一致",()=>{
+  const w=make(15,2);
+  const answer={t:"festival" as const,turn:0,text:"いぬ",lines:[ink(8)]};
+  expect(w.act("a",{...answer,lines:[]})).toBe(false);
+  expect(w.act("a",answer)).toBe(true);
+  expect(w.act("a",{...answer,text:"ねこ"})).toBe(false);
+  for(const id of ["b","z"]){
+    expect(w.view(id).works.every(work=>work.layers[0].length===0)).toBe(true);
+    expect(w.view(id).festival?.labels).toBeUndefined();
+  }
+  expect(w.act("b",{...answer,text:"イヌ"})).toBe(true);
+  w.advance();
+  expect(w.stage).toBe("results");
+  expect(w.scores).toEqual([3,3]);
+});
+it("以心伝心は相互確認だけ加点し、片側の申告と未提出は除く",()=>{
+  const w=make(15,4);
+  ["いぬ","しばいぬ","ねこ"].forEach((text,i)=>w.act(w.ids[i],{t:"festival",turn:0,text,lines:[ink(6)]}));
+  w.advance();
+  const agree=(id:string,matches:number[])=>w.act(id,{t:"festival",turn:0,matches});
+  expect(agree("a",[0])).toBe(false);
+  expect(agree("a",[3])).toBe(false);
+  expect(agree("a",[1,2])).toBe(true);
+  expect(agree("b",[0])).toBe(true);
+  w.advance();
+  expect(w.scores).toEqual([1,1,0,0]);
+});
+it("以心伝心で全員時間切れは一致にならない",()=>{
+  const w=make(15,3);
+  w.advance();
+  expect(w.scores).toEqual([0,0,0]);
+  expect(w.view("a").prompt).not.toContain("全員一致");
+});

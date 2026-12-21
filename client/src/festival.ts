@@ -13,7 +13,7 @@ function esc(s:string){
   return node.innerHTML;
 }
 function sample(i:number){
-  return `<div class="memory-card${i>=6?" animals":""}" role="img" aria-label="お手本" style="background-position:${(i%3)*50}% ${Math.floor((i%6)/3)*100}%"></div>`;
+  return `<div class="memory-card${i>=12?" jobs":i>=6?" animals":""}" role="img" aria-label="お手本" style="background-position:${(i%3)*50}% ${Math.floor((i%6)/3)*100}%"></div>`;
 }
 export function festivalHtml(room:Room,id:string|null){
   const ph=room.phase;
@@ -39,7 +39,7 @@ export function festivalHtml(room:Room,id:string|null){
       controls+='<form class="predict"><input aria-label="前の絵の読み予想" placeholder="前の絵は？（かな）" maxlength="16" required pattern="[ぁ-ゖァ-ヶ][ぁ-ゖァ-ヶー]{0,15}"><button>予想する</button></form>';
     }
     if(paint && f.active && active){
-      if(mode===12)controls+='<input class="reading" aria-label="絵の読み" maxlength="16" placeholder="ひらがなで入力" required>';
+      if(mode===12 || mode===15)controls+='<input class="reading" aria-label="絵の読み" maxlength="16" placeholder="ひらがなで入力" required>';
       controls+='<button class="submit-art primary">完成！</button>';
     }
     if(stage==="search" && active)controls+='<button class="battle-done primary">探索を終了</button>';
@@ -48,7 +48,9 @@ export function festivalHtml(room:Room,id:string|null){
       `<div class="rest-art">${esc(content||"次の絵を待っています…")}</div>`;
   }else{
     if(f.sample!==undefined)controls+=sample(f.sample);
-    if(stage==="vote" && active){
+    if(stage==="vote" && active && mode===15){
+      controls+='<button class="cast primary">確認完了</button>';
+    }else if(stage==="vote" && active){
       controls+=mode===13 && room.players.length===2?`<input type="hidden" class="pick" value="${1-own!}">`:`<label>${mode===11?"ウルフ":"似てる"} <select class="pick">${opts}</select></label>`;
       if(mode===13)controls+=room.players.length===2?
         '<label>再現度 <select class="funny"><option value="3">★★★</option><option value="2">★★</option><option value="1">★</option></select></label>':
@@ -61,8 +63,10 @@ export function festivalHtml(room:Room,id:string|null){
       const author=w.authors?.[0];
       const score=result && mode!==12?f.points?.[room.players.findIndex(p=>p.id===author)]:undefined;
       const gold=best>0 && score===best;
+      const match=mode===15 && stage==="vote" && active && own!==undefined && f.labels?.[own] && f.labels[i] && i!==own;
       return `<article class="piece ${gold?"gold":""}">${easel}<footer>
       <b>${gold?"★ ":""}${i+1} ${author?name(author):own===i?"あなた":""} ${esc(f.labels?.[i]??"")} ${score!==undefined?score+"点":""}</b>
+      ${match?f.labels![own!]===f.labels![i]?"自動一致":`<label><input type="checkbox" class="same-answer" value="${i}">同じ意味</label>`:""}
       ${result?'<button class="movie">再生</button><button class="png">PNG</button>':""}</footer></article>`;
     }).join("")+"</section>";
   }
@@ -184,6 +188,11 @@ export function bindFestival(root:HTMLElement,room:Room,send:(m:ClientMsg)=>void
   }
   const cast=button(".cast");
   if(cast)cast.onclick=()=>{
+    if(room.settings.mode===15){
+      const matches=Array.from(root.querySelectorAll<HTMLInputElement>(".same-answer:checked"),b=>Number(b.value));
+      send({t:"festival",turn,matches});
+      return;
+    }
     if(word && !word.reportValidity())return;
     const val=(s:string)=>root.querySelector<HTMLSelectElement>(s)?.value;
     send({t:"festival",turn,text:word?.value,choice:Number(val(".pick")),funny:val(".funny")?Number(val(".funny")):undefined});

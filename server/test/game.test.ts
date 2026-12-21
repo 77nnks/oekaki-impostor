@@ -1120,20 +1120,20 @@ describe("身内パーティー",()=>{
     g.handle(b,{t:"ballot",mode:6});
     expect(room().party?.ballot?.count).toBe(0);
   });
-  it("うろ覚えのお手本は12枚ずつ一巡し、境目でも連続しない",()=>{
+  it("うろ覚えのお手本は18枚ずつ一巡し、境目でも連続しない",()=>{
     const {g,f,ids:[a],studio}=group(2);
     g.handle(a,{t:"settings",settings:{mode:13}});
     g.handle(a,{t:"start"});
     const samples:number[]=[];
-    for(let i=0;i<24;i++){
+    for(let i=0;i<36;i++){
       samples.push(studio().festival!.sample!);
       f.advance(500000);
       g.handle(a,{t:"rematch",again:true});
     }
-    for(const start of [0,12]){
-      expect(samples.slice(start,start+12).sort((a,b)=>a-b)).toEqual(Array.from({length:12},(_,i)=>i));
+    for(const start of [0,18]){
+      expect(samples.slice(start,start+18).sort((a,b)=>a-b)).toEqual(Array.from({length:18},(_,i)=>i));
     }
-    expect(samples[11]).not.toBe(samples[12]);
+    expect(samples[17]).not.toBe(samples[18]);
   });
   it("しりとり再戦で先頭を交代し、全員の表示と作者が一致する",()=>{
     const {g,f,ids,room,studio}=group(3);
