@@ -3,7 +3,10 @@ import { DurableObject } from "cloudflare:workers";
 import { PROTOCOL_VERSION, type ClientMsg, type ServerMsg } from "../../shared/src/protocol";
 import { DEFAULT_RULES, FAST_RULES, Game } from "./game/game";
 import { checkProtocol } from "./game/version";
-import { artKey, parseArtPath } from "../../shared/src/art";
+import { artKey, attachColorMaps, parseArtPath } from "../../shared/src/art";
+import artColors from "../../shared/src/art-colors.json";
+
+attachColorMaps(artColors);
 
 export interface Env {
   ROOMS: DurableObjectNamespace<Room>;

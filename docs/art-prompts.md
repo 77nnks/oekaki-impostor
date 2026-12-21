@@ -1,7 +1,7 @@
 # お題の絵: 生成プロンプト集とストックの手順
 
 お題の絵は ChatGPT の画像生成で作り、Cloudflare R2 に置きます。アプリには同梱しません。
-目録(`shared/src/art-manifest.json`)には、絵の名前・テーマ・パレット12色・採点用の縮小色データ・ワールド・難易度などを入れます。
+目録(`shared/src/art-manifest.json`)には、絵の名前・テーマ・パレット12色・ワールド・難易度などを入れます。採点用の縮小色データは大きいので `shared/src/art-colors.json` に分けて入れます(ブラウザ版の最初の読み込みを軽くするため)。
 
 ## 絵のきまり
 
@@ -147,7 +147,7 @@ ChatGPT に「Create an image: 」+ 共通スタイル + 「Scene: 」+ 下の�
    - ワールドは 1 森と動物、2 海と水辺、3 和の風景、4 空想と宇宙、5 暮らしと工房、6 街と旅
    - 難易度は 1 やさしい、2 ふつう、3 むずかしい。CPUの強さには影響しない
    - 3:2 に中央で切り抜いた 1536×1024 の webp が `art/images/<id>.webp` にできる
-   - パレット12色を抜き出し、`shared/src/art-manifest.json` に書き足す
+   - パレット12色を抜き出し、`shared/src/art-manifest.json` に、採点用の縮小色データを `shared/src/art-colors.json` に書き足す
 3. `art/images/` と目録の変更をPRにする。CIが目録の形(12色・重なりなし)と、目録の絵がすべて `art/images/` にあることを確かめる。
 4. main に入ると `upload-art.yml` が新しい絵を R2(バケット `oekaki-impostor-art`)に上げる。全部を上げ直すときは Actions から手動で実行する。
    - 手元で試すときは、表示される `--local` のコマンドで手元の R2 に置くと、`npm run dev:server` の http://localhost:8787/art/<id>.webp で確認できる

@@ -16,7 +16,7 @@
 
 ```
 shared/src/protocol.ts   通信メッセージの型(クライアントとサーバーで共有)
-shared/src/art.ts        お題の絵の目録の型と確認(目録は art-manifest.json。scripts/stock-art.py が書き足す)
+shared/src/art.ts        お題の絵の目録の型と確認(目録は art-manifest.json、採点用の縮小色データは art-colors.json。scripts/stock-art.py が書き足す)
 server/                  Cloudflare Worker と Durable Object
   src/index.ts           部屋コード発行(POST /rooms)と WebSocket(/rooms/:code/ws)
   src/game/game.ts       1部屋分の進行(いまは 待合室→対戦中→結果 の土台だけ)
