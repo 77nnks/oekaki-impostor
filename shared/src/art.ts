@@ -1,5 +1,7 @@
 // お題のイラストの目録。絵そのものは R2 に置き、ここには名前・テーマ・パレットと採点用の縮小色データを持つ。
 // 目録は scripts/stock-art.py が書き足す(手で編集しない)。
+// 採点用の縮小色データは大きいので art-colors.json に分け、読み込んだ側が attachColorMaps でつなぐ
+// (サーバーは起動時、クライアントは最初の画面を出したあとに後から読み込む)。
 import manifest from "./art-manifest.json";
 
 /** 1枚の絵の大きさ(すべてこの大きさにそろえて置く) */
@@ -26,6 +28,11 @@ export interface ArtEntry {
 }
 
 export const ART: readonly ArtEntry[] = manifest as ArtEntry[];
+
+/** art-colors.json(id → 採点用の縮小色データ)を目録の各件につなぐ */
+export function attachColorMaps(maps: Readonly<Record<string, string>>): void {
+  for (const a of ART) a.colorMap ??= maps[a.id];
+}
 
 /** R2 での置き場所 */
 export function artKey(id: string): string {

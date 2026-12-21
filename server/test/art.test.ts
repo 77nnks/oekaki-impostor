@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import artColors from "../../shared/src/art-colors.json";
 import { stagePool, pickArt, ART, PALETTE_SIZE, artKey, parseArtPath, validateArtEntry, validateManifest } from "../../shared/src/art";
 
 const ok = {
@@ -11,6 +12,10 @@ const ok = {
 describe("お題の絵の目録", () => {
   it("リポジトリの目録はすべて正しい形", () => {
     expect(validateManifest(ART)).toEqual([]);
+  });
+  it("採点用の縮小色データは目録の絵とちょうど対応し、目録の各件につながっている", () => {
+    expect(Object.keys(artColors).sort()).toEqual(ART.map(a => a.id).sort());
+    expect(ART.every(a => a.colorMap === (artColors as Record<string, string>)[a.id])).toBe(true);
   });
   it("全18通りで4人分の絵があり、絞り込みの周回で別ワールドの履歴を消さない", () => {
     for (let w = 1; w <= 6; w++) for (let d = 1; d <= 3; d++) {

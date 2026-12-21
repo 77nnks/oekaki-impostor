@@ -6,7 +6,7 @@ import { bindWorkshop, chooseGame, workshopHtml } from "./workshop";
 import { challenge } from "./challenge";
 import { bond, level } from "./bond";
 import { loadArt } from "./paint";
-import { ART, findArt, stagePool } from "../../shared/src/art";
+import { ART, attachColorMaps, findArt, stagePool } from "../../shared/src/art";
 import type { ClientMsg, FinaleResult, GameSettings, ServerMsg } from "../../shared/src/protocol";
 import { PARTY_MODES, MEDALS, DEFAULT_SETTINGS, SETTING_CHOICES, WORLDS, DIFFICULTIES } from "../../shared/src/protocol";
 import { APP_BUILD, IS_APP, Connection, createRoom, forgetLastRoom, getServerUrl, inviteUrl, lastRoom, prepareRejoin, setServerUrl } from "./net";
@@ -860,3 +860,5 @@ setupAudio();
 setupMenu(() => setHowto(true), () => setHowto(false));
 render();
 void checkForUpdate();
+// 採点用の縮小色データ(約1.5MB)は1人モードの採点にだけ使うので、最初の画面を出してから別に読み込む
+void import("../../shared/src/art-colors.json").then(m => attachColorMaps(m.default));

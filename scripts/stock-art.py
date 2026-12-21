@@ -1,7 +1,7 @@
 # ChatGPT で作ったお題の絵を、ゲーム用にそろえて目録に加える。
 # 使い方: python3 scripts/stock-art.py --theme "窓辺の部屋" <画像> [<画像> ...]
 #   - 絵を 3:2 に中央で切り抜き、1536×1024 の webp にして art/images/<id>.webp に書き出す(リポジトリに入れ、main に入ると upload-art.yml が R2 に上げる)
-#   - 絵から 12 色のパレットを抜き出し、shared/src/art-manifest.json に1件ずつ書き足す
+#   - 絵から 12 色のパレットを抜き出し、shared/src/art-manifest.json に1件ずつ書き足す(採点用の縮小色データは shared/src/art-colors.json)
 #   - 最後に R2 へ上げるコマンドを表示する(上げるのは手で。docs/art-prompts.md 参照)
 # 必要なもの: Python 3 と Pillow(pip install pillow)
 import base64, argparse, datetime, json, os, secrets, sys
@@ -11,6 +11,7 @@ W, H = 1536, 1024
 PALETTE_SIZE = 12
 OUT_DIR = "art/images"
 MANIFEST = "shared/src/art-manifest.json"
+COLORS = "shared/src/art-colors.json"  # 採点用の縮小色データ(大きいので目録と分ける)
 BUCKET = "oekaki-impostor-art"
 
 
@@ -84,6 +85,8 @@ def main():
 
     with open(MANIFEST, encoding="utf-8") as f:
         entries = json.load(f)
+    with open(COLORS, encoding="utf-8") as f:
+        colors = json.load(f)
     known = {e["id"] for e in entries}
     os.makedirs(OUT_DIR, exist_ok=True)
     today = datetime.date.today().isoformat()
@@ -102,14 +105,18 @@ def main():
         with Image.open(out) as saved:
             entry = {
                 "id": aid, "theme": args.theme, "palette": palette(im), "addedAt": today,
-                "colorMap": color_map(saved), "world": args.world, "difficulty": args.difficulty,
+                "world": args.world, "difficulty": args.difficulty,
             }
+            colors[aid] = color_map(saved)
         entries.append(entry)
         added.append(entry)
         print(f"{path} → {out}  パレット: {' '.join(entry['palette'])}")
 
     with open(MANIFEST, "w", encoding="utf-8") as f:
         json.dump(entries, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    with open(COLORS, "w", encoding="utf-8") as f:
+        json.dump(colors, f, indent=0)
         f.write("\n")
     print(f"\n目録に {len(added)} 枚を加えました(全 {len(entries)} 枚)。")
     print(f"{OUT_DIR}/ と目録をPRにすると、main に入ったときに upload-art.yml が R2 に上げます。")

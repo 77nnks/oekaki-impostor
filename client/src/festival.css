@@ -1,5 +1,5 @@
-.memory-card {background:url("./assets/memory.png") no-repeat;background-size:300% 200%;aspect-ratio:1;width:min(70vw,59dvh,520px);align-self:center;box-shadow:0 3px 0 #ac7137,0 6px 12px #59311430;border:4px solid white;border-radius:8%;box-sizing:border-box}
-.memory-card.animals {background-image:url("./assets/memory-animals.png")}
+.memory-card {background:url("./assets/memory.webp") no-repeat;background-size:300% 200%;aspect-ratio:1;width:min(70vw,59dvh,520px);align-self:center;box-shadow:0 3px 0 #ac7137,0 6px 12px #59311430;border:4px solid white;border-radius:8%;box-sizing:border-box}
+.memory-card.animals {background-image:url("./assets/memory-animals.webp")}
 .festival-actions {display:flex;align-items:center;justify-content:center;gap:5px;flex-wrap:wrap}
 .festival-actions :is(.memory-card,.previous) {width:clamp(72px,15vmin,142px);aspect-ratio:1}
 .festival-actions .previous {aspect-ratio:1.5}
@@ -29,8 +29,8 @@
 .party-games .party-game {display:flex;align-items:center;text-align:left;gap:8px;color:#4e291c;padding:3px 7px;background:#fffdf5;border:2px solid #784429;border-radius:14px;font-size:clamp(11px,2.1vh,15px)}
 .party-games .party-game small {font-size:.8em;color:#734831}
 .party-games .party-game:is(:hover,:focus-visible):enabled {background:#ffed9f}
-.festival-icon {width:clamp(35px,6.8vh,54px);aspect-ratio:1;flex:none;background-image:url("./assets/festival.png");background-size:300% 200%;border-radius:10px}
-.party-games .party-game:nth-child(-n+3) .festival-icon,.party-games .party-game:nth-child(6) .festival-icon {background-image:url("./assets/memory.png")}
+.festival-icon {width:clamp(35px,6.8vh,54px);aspect-ratio:1;flex:none;background-image:url("./assets/festival.webp");background-size:300% 200%;border-radius:10px}
+.party-games .party-game:nth-child(-n+3) .festival-icon,.party-games .party-game:nth-child(6) .festival-icon {background-image:url("./assets/memory.webp")}
 @media(max-height:540px){
   .party-games {grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
   .party-panel .party-games .party-game {min-height:34px;gap:4px;padding:1px 3px;font-size:11px}
@@ -83,7 +83,7 @@
 .predict input {width:min(35vw,180px)}
 .show-banner .guess-list {display:block;max-width:min(68vw,560px);line-height:1.35}
 
-.memory-card.jobs,.party-game[data-mode="15"] .festival-icon {background-image:url("./assets/memory-jobs.png")}
+.memory-card.jobs,.party-game[data-mode="15"] .festival-icon {background-image:url("./assets/memory-jobs.webp")}
 .game-15 footer label {display:flex;align-items:center;border-radius:12px;padding:0 6px;background:#fff;cursor:pointer}
 .game-15 footer label:has(:checked) {background:#146558;color:white}
 .game-15 footer .same-answer {min-height:16px;accent-color:#146558}
@@ -93,7 +93,7 @@
 .festival .dare-menu button {padding:1em .65em;font-weight:900;background:#ffbaca}
 .festival .dare-menu button:nth-child(2) {background:#a5dfef}
 .festival .dare-menu button:nth-child(3) {background:#abeac6}
-.party-game[data-mode="16"] .festival-icon {background-image:url("./assets/memory-jobs.png")}
+.party-game[data-mode="16"] .festival-icon {background-image:url("./assets/memory-jobs.webp")}
 .game-16.phase-study {background:radial-gradient(ellipse at center,#fffced,#ffdfa6)}
 .dare-menu {max-width:100%;box-sizing:border-box;border:2px solid #824827;box-shadow:0 5px #ab602c;background:#fff8e2}
 .dare-menu .portrait {justify-self:center;width:min(15dvh,94px);height:min(15dvh,94px)}
