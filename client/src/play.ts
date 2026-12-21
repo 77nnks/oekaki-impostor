@@ -19,6 +19,7 @@ import { bindReplay, replayControls } from "./replay";
 import { STEP_IMAGES } from "./guide";
 import { isMuted, sound, cheer, sfx, setTension } from "./sound";
 import { BRUSH_RADII } from "../../shared/src/protocol";
+import { MODE } from "../../shared/src/modes";
 
 type Room = Extract<ServerMsg, { t: "room" }>;
 type Playing = Extract<Room["phase"], { kind: "playing" }>;
@@ -356,8 +357,8 @@ function stepBanner(ph: Playing, amDrawer: boolean, drawer: PlayerInfo | undefin
   switch (ph.step) {
     case "memorize":
       b = amDrawer
-        ? { img: STEP_IMAGES.draw, title: mode ? "あなたの作品！" : "あなたが描く番!", sub: "いまみんながこの絵を覚えています" }
-        : { img: STEP_IMAGES.memorize, title: "この絵を覚えて!", sub: mode ? `${who}の加筆を見つけよう` : `${who}がこのあと描き足します` };
+        ? { img: STEP_IMAGES.draw, title: mode !== MODE.classic ? "あなたの作品！" : "あなたが描く番!", sub: "いまみんながこの絵を覚えています" }
+        : { img: STEP_IMAGES.memorize, title: "この絵を覚えて!", sub: mode !== MODE.classic ? `${who}の加筆を見つけよう` : `${who}がこのあと描き足します` };
       break;
     case "draw":
       b = amDrawer
@@ -404,16 +405,16 @@ function side(room: Room, ph: Playing, amDrawer: boolean, drawer: PlayerInfo | u
       ${ph.step === "reveal" ? actedCard(room, ph) : ""}`;
   }
   if (ph.step === "memorize") {
-    if (room.settings.mode && amDrawer) return guideCard(STEP_IMAGES.draw, "あなたの作品です", "みんなが元の絵を覚えています。どこに描いたかはまだ秘密！");
+    if (room.settings.mode !== MODE.classic && amDrawer) return guideCard(STEP_IMAGES.draw, "あなたの作品です", "みんなが元の絵を覚えています。どこに描いたかはまだ秘密！");
     return amDrawer
       ? guideCard(STEP_IMAGES.draw, "これから描き足す絵です", "ほかの人がこの絵を覚えています。加筆が始まったら、パレットの色でこっそり描き足しましょう。広く、背景と違う色で描くほど高得点ですが、見つかりやすくなります。")
-      : `${guideCard(STEP_IMAGES.memorize, "この絵を覚えてください", room.settings.mode ? "次は加筆後の絵です。変わった場所を探そう！" : `${esc(drawer?.name ?? "")}さんがこの絵にこっそり描き足します。あとで少しだけ見せるので、変わった所を見つけてください。`)}
+      : `${guideCard(STEP_IMAGES.memorize, "この絵を覚えてください", room.settings.mode !== MODE.classic ? "次は加筆後の絵です。変わった場所を探そう！" : `${esc(drawer?.name ?? "")}さんがこの絵にこっそり描き足します。あとで少しだけ見せるので、変わった所を見つけてください。`)}
         <div class="card memo-card"><h3>メモ <span class="memo-num"><span class="memo-count">${memosFor(ph).length}</span> / ${MAX_MEMOS}</span></h3><p>描き足されそうな所を押すと、自分にだけ見える<b>印</b>を付けられます。公開のときに印が出るので、見比べに使えます(もう一度押すと消えます)。</p></div>`;
   }
   if (amDrawer && ph.step === "reveal") return `<p class="acted">みんなが探しています…</p>${actedCard(room, ph)}`;
   if (amDrawer) return drawerSide(room, ph);
   if (ph.step === "reveal") {
-    const guess = room.settings.mode === 1 ? `<select class="guess" aria-label="描いた人を予想">
+    const guess = room.settings.mode === MODE.guessDrawer ? `<select class="guess" aria-label="描いた人を予想">
       <option disabled ${ph.myGuess ? "" : "selected"}>誰が描いた？（指摘前に選択）</option>
       ${room.players.filter(p => p.id !== myId).map(p => `<option value="${esc(p.id)}" ${ph.myGuess === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : "";
     return `${guess}${guideCard(STEP_IMAGES.find, "タップで指摘", `○はドラッグで移動、再タップで解除。時間切れで一括判定。<br>当たり: +${room.settings.lastBoost && ph.cycle + 1 === ph.cycles ? 45 : 30}点 / 発見済み: ±0<br>重複: ±0点<br>はずれ: -15点 / 見送り: ±0${memosFor(ph).length ? "<br>黄色の点線 = 自分のメモ" : ""}`)}
@@ -460,7 +461,7 @@ function drawerSide(room: Room, ph: Playing): string {
 
 /** 公開中に、見つける人それぞれが指摘を済ませたか(どこを指したかは出さない) */
 function actedCard(room: Room, ph: Playing): string {
-  if (room.settings.mode === 1) return "";
+  if (room.settings.mode === MODE.guessDrawer) return "";
   return `<div class="card acted-card"><div class="sub">見つける人</div><ul class="acted-list">${actedRows(room, ph)}</ul>
     <div class="sub">どこを指したかは公開が終わるまで見えません</div></div>`;
 }
@@ -665,7 +666,7 @@ export function bindPlay(root: HTMLElement, room: Room, myId: string | null, sen
   );
   // 見つける人は、加筆中は絵を見られない(覚えた絵で勝負する)
   const showArt = amDrawer || ph.step !== "draw";
-  const showStrokes = (amDrawer && !(room.settings.mode && ph.step === "memorize")) || ph.step === "reveal" || ph.step === "judge" || ph.step === "roundEnd";
+  const showStrokes = (amDrawer && !(room.settings.mode !== MODE.classic && ph.step === "memorize")) || ph.step === "reveal" || ph.step === "judge" || ph.step === "roundEnd";
   const paintAll = () => {
     ag.clearRect(0, 0, ART_WIDTH, ART_HEIGHT);
     if (!showArt) return;
