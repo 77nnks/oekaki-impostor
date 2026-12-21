@@ -6,6 +6,7 @@ import {portrait} from "./portrait";
 import {nightBoard} from "./reactions";
 import {panel} from "./panel";
 import "./party.css";
+import { MODE } from "../../shared/src/modes";
 type Room = Extract<ServerMsg,{t:"room"}>;
 
 export function favorites():number[] {
@@ -96,7 +97,7 @@ export function openParty(room:Room,id:string|null,send:(m:ClientMsg)=>void) {
   dialog.querySelectorAll<HTMLButtonElement>("[data-park]").forEach(b=>b.onclick=()=>send({t:"stamp",stamp:Number(b.dataset.park)}));
   dialog.querySelectorAll<HTMLButtonElement>(".party-game").forEach(b=>b.onclick=()=>{
     const mode=Number(b.dataset.mode);
-    send({t:"settings",settings:{mode,drawSec:mode===5?15:mode===10?60:45,memorizeSec:10,revealSec:30}});
+    send({t:"settings",settings:{mode,drawSec:mode===MODE.oneStroke?15:mode===MODE.orders?60:45,memorizeSec:10,revealSec:30}});
     dialog.close();
   });
   const input=dialog.querySelector("input")!;

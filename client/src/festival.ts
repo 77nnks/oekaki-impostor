@@ -6,6 +6,7 @@ import {easel,toolbox,sketch} from "./sketch";
 import {menuButton} from "./settings";
 import {sfx} from "./sound";
 import "./festival.css";
+import { MODE } from "../../shared/src/modes";
 
 type Room=Extract<ServerMsg,{t:"room"}>;
 function esc(s:string){
@@ -27,13 +28,13 @@ export function festivalHtml(room:Room,id:string|null){
   const name=(pid:string)=>esc(room.players.find(p=>p.id===pid)?.name??"");
   const opts=works.map((w,i)=>i===own?"":`<option value="${i}">${i+1} ${w.authors?name(w.authors[0]):"番"}</option>`).join("");
   let controls="",content="",hint=prompt;
-  if(mode===12 && paint && !f.active){
+  if(mode===MODE.chain && paint && !f.active){
     const actor=room.players.find(p=>p.id===ph.drawerId)??room.players[ph.round%room.players.length];
     const next=room.players[(room.players.indexOf(actor)+1)%room.players.length];
     hint=actor.name+"さんが描いています";
     content=ph.round===ph.rounds-1?"この絵で答え合わせ！":next.id===id?"次はあなたの番！":"次は"+next.name+"さんの番";
   }
-  if(stage==="study" && mode===16){
+  if(stage==="study" && mode===MODE.dare){
     const next=room.players[((own??0)+1)%room.players.length];
     content=active?`<section class="dare-menu">${portrait(next.avatar,"happy")}<strong>${name(next.id)}さんへの無茶振りを選ぼう</strong>
       <div>${DARES.map((rule,i)=>`<button data-dare="${i}"><svg viewBox="0 0 84 54" aria-hidden="true"><path d="${i===2?"M12 40 Q10 12 30 17 Q42 0 54 17 Q76 11 72 40 Q40 55 12 40":"M11 36 Q22 5 35 29 T72 16"}" fill="none" stroke="${i===0?DARE_COLOR:"#53334b"}" stroke-width="${[5,15,3][i]}" stroke-linecap="round"/></svg>${rule}</button>`).join("")}</div>
@@ -46,7 +47,7 @@ export function festivalHtml(room:Room,id:string|null){
       controls+='<form class="predict"><input aria-label="前の絵の読み予想" placeholder="前の絵は？（かな）" maxlength="16" required pattern="[ぁ-ゖァ-ヶ][ぁ-ゖァ-ヶー]{0,15}"><button>予想する</button></form>';
     }
     if(paint && f.active && active){
-      if(mode===12 || mode===15)controls+='<input class="reading" aria-label="絵の読み" maxlength="16" placeholder="ひらがなで入力" required>';
+      if(mode===MODE.chain || mode===MODE.telepathy)controls+='<input class="reading" aria-label="絵の読み" maxlength="16" placeholder="ひらがなで入力" required>';
       controls+='<button class="submit-art primary">完成！</button>';
     }
     if(stage==="search" && active)controls+='<button class="battle-done primary">探索を終了</button>';
@@ -55,40 +56,40 @@ export function festivalHtml(room:Room,id:string|null){
       `<div class="rest-art">${esc(content||"次の絵を待っています…")}</div>`;
   }else{
     if(f.sample!==undefined)controls+=sample(f.sample);
-    if(stage==="vote" && active && mode===15){
+    if(stage==="vote" && active && mode===MODE.telepathy){
       controls+='<button class="cast primary">確認完了</button>';
     }else if(stage==="vote" && active){
-      controls+=(mode===13 || mode===16) && room.players.length===2?`<input type="hidden" class="pick" value="${1-own!}">`:`<label>${mode===11?"ウルフ":mode===16?"お見事":"似てる"} <select class="pick">${opts}</select></label>`;
-      if(mode===13 || mode===16)controls+=room.players.length===2?
-        '<label>'+(mode===16?"お見事度":"再現度")+' <select class="funny"><option value="3">★★★</option><option value="2">★★</option><option value="1">★</option></select></label>':
+      controls+=(mode===MODE.memory || mode===MODE.dare) && room.players.length===2?`<input type="hidden" class="pick" value="${1-own!}">`:`<label>${mode===MODE.wolf?"ウルフ":mode===MODE.dare?"お見事":"似てる"} <select class="pick">${opts}</select></label>`;
+      if(mode===MODE.memory || mode===MODE.dare)controls+=room.players.length===2?
+        '<label>'+(mode===MODE.dare?"お見事度":"再現度")+' <select class="funny"><option value="3">★★★</option><option value="2">★★</option><option value="1">★</option></select></label>':
         `<label>爆笑 <select class="funny">${opts}</select></label>`;
       controls+='<button class="cast primary">投票</button>';
     }else if(stage==="guess" && f.active)controls+='<input class="reading" maxlength="20" required aria-label="多数派のお題" placeholder="かなで入力"><button class="cast primary">回答</button>';
     else if(stage==="vote" && me){
-      if(mode===15)controls+=f.labels?.[own!]?"確認済み":"未提出 ・ 確認不要";
+      if(mode===MODE.telepathy)controls+=f.labels?.[own!]?"確認済み":"未提出 ・ 確認不要";
       else controls+="投票済み";
     }
     const best=Math.max(...(f.points??[0]));
     content='<section class="works count-'+works.length+'">'+works.map((w,i)=>{
       const author=w.authors?.[0];
-      const score=result && mode!==12?f.points?.[room.players.findIndex(p=>p.id===author)]:undefined;
+      const score=result && mode!==MODE.chain?f.points?.[room.players.findIndex(p=>p.id===author)]:undefined;
       const gold=best>0 && score===best;
-      const match=mode===15 && stage==="vote" && active && own!==undefined && f.labels?.[own] && f.labels[i] && i!==own;
+      const match=mode===MODE.telepathy && stage==="vote" && active && own!==undefined && f.labels?.[own] && f.labels[i] && i!==own;
       return `<article class="piece ${gold?"gold":""}">${easel}<footer>
-      <b>${gold?"★ ":""}${i+1} ${author?name(author):own===i?"あなた":""} ${esc(f.labels?.[i] || (mode===15?"未提出":""))} ${score!==undefined?score+"点":""}</b>
+      <b>${gold?"★ ":""}${i+1} ${author?name(author):own===i?"あなた":""} ${esc(f.labels?.[i] || (mode===MODE.telepathy?"未提出":""))} ${score!==undefined?score+"点":""}</b>
       ${match?f.labels![own!]===f.labels![i]?"自動一致":`<label><input type="checkbox" class="same-answer" value="${i}">同じ意味</label>`:""}
       ${result?'<button class="movie">再生</button><button class="png">PNG</button>':""}</footer></article>`;
     }).join("")+"</section>";
   }
   return `<div class="room workshop desk festival game-${mode} phase-${stage}"><nav>
-    <strong>${PARTY_MODES[mode]}${mode===12 && paint?" "+(ph.round+1)+"/"+ph.rounds:""}</strong>
+    <strong>${PARTY_MODES[mode]}${mode===MODE.chain && paint?" "+(ph.round+1)+"/"+ph.rounds:""}</strong>
     ${result?me?.isHost?'<button class="rematch primary">待合室へ</button>':"":'<b class="clock"></b>'}
     ${menuButton}<button class="leave-game">退出</button></nav>
     <div class="prompt" role="status">${esc(hint)}</div>
     ${controls?'<div class="festival-actions">'+controls+'</div>':""}
     ${content}
-    ${mode===12 && result && works.length>4?'<div class="pages"><button>前へ</button><b></b><button>次へ</button></div>':""}
-    <nav>${result && (mode===12 || mode===13 || mode===16 || mode===15)?'<button class="show-replay">発表を再生</button>':""}${(result?[0,1,8,7,11]:[0,1,8]).map(i=>`<button data-cheer="${i}">${STAMPS[i]}</button>`).join("")}</nav></div>`;
+    ${mode===MODE.chain && result && works.length>4?'<div class="pages"><button>前へ</button><b></b><button>次へ</button></div>':""}
+    <nav>${result && (mode===MODE.chain || mode===MODE.memory || mode===MODE.dare || mode===MODE.telepathy)?'<button class="show-replay">発表を再生</button>':""}${(result?[0,1,8,7,11]:[0,1,8]).map(i=>`<button data-cheer="${i}">${STAMPS[i]}</button>`).join("")}</nav></div>`;
 }
 
 export function bindFestival(root:HTMLElement,room:Room,send:(m:ClientMsg)=>void){
@@ -121,7 +122,7 @@ export function bindFestival(root:HTMLElement,room:Room,send:(m:ClientMsg)=>void
   if(sheet && stage==="paint"){
     const submit=button(".submit-art");
     let lines=works[0].layers[0];
-    if(submit && room.settings.mode===16){
+    if(submit && room.settings.mode===MODE.dare){
       if(f.dare===0){
         const picker=sheet.querySelector<HTMLInputElement>("input[type=color]")!;
         picker.value=DARE_COLOR;
@@ -140,10 +141,10 @@ export function bindFestival(root:HTMLElement,room:Room,send:(m:ClientMsg)=>void
         sheet.querySelector<HTMLButtonElement>(".rub")!.disabled=true;
       }
     }
-    if(room.settings.mode===14)sheet.querySelector("option[value=fill]")?.remove();
+    if(room.settings.mode===MODE.battle)sheet.querySelector("option[value=fill]")?.remove();
     sketch(sheet,works[0],submit?next=>{
       lines=next;
-      if(room.settings.mode===14){
+      if(room.settings.mode===MODE.battle){
         submit.disabled=!withinBattleLimit(lines);
         note(submit.disabled?"線が長すぎます。「戻す」で短くしてね":ph.studio!.prompt);
         if(submit.disabled)return;
@@ -157,7 +158,7 @@ export function bindFestival(root:HTMLElement,room:Room,send:(m:ClientMsg)=>void
       word.oninput=()=>note(ph.studio!.prompt);
     }
     if(submit)submit.onclick=()=>{
-      if(room.settings.mode===16 && !lines.some(l=>!l.erase))return note("絵を描いてから完成を押そう");
+      if(room.settings.mode===MODE.dare && !lines.some(l=>!l.erase))return note("絵を描いてから完成を押そう");
 
       if(word){
         if(!lines.some(l=>!l.erase))return note("絵を描いてから渡そう");
@@ -222,7 +223,7 @@ export function bindFestival(root:HTMLElement,room:Room,send:(m:ClientMsg)=>void
   }
   const cast=button(".cast");
   if(cast)cast.onclick=()=>{
-    if(room.settings.mode===15){
+    if(room.settings.mode===MODE.telepathy){
       const matches=Array.from(root.querySelectorAll<HTMLInputElement>(".same-answer:checked"),b=>Number(b.value));
       send({t:"festival",turn,matches});
       return;
