@@ -66,6 +66,7 @@ function openMenu(howto: () => void) {
       <small>${IS_APP ? "画面に合わせてウィンドウの大きさを調整します。" : "表示幅は画面の幅が上限です。全画面では端末の幅に合わせます。"}</small>
       <label class="option">スタンプを表示<input type="checkbox" name="stamps"></label>
       <label class="option">動きを抑える<input type="checkbox" name="motion"></label>
+      <label class="option" title="絵を見せている間、BGMを絞って鼓動の音を鳴らします">公開中のドキドキ音<input type="checkbox" name="tension"></label>
       <small>スタンプを隠すと受信時のボイスも止まります。</small>
       <p class="build"></p>
     </section>
@@ -118,6 +119,8 @@ function openMenu(howto: () => void) {
     if (!sound.voice || isMuted()) note.textContent = "消音を解除してボイスの音量を上げてください。";
     else cheer(5, "おみごと！");
   };
+  input("tension").checked = sound.tension;
+  input("tension").onchange = () => { sound.tension = input("tension").checked; saveSound(); };
   input("stamps").checked = sound.stamps;
   input("stamps").onchange = () => {
     sound.stamps = input("stamps").checked;
