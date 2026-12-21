@@ -37,12 +37,14 @@ export async function run() {
     await p.selectOption(".window-size", "1024");
     await p.check('[name="motion"]');
     await p.uncheck('[name="stamps"]');
+    await p.uncheck('[name="tension"]');
     await p.keyboard.press("Escape");
     await p.waitForSelector(".preferences", {state:"detached"});
     await p.reload();
     await p.click(".open-menu");
     check(await p.inputValue('[name="music"]') === "42" && await p.inputValue('[name="effects"]') === "28" &&
       await p.inputValue('[name="voice"]') === "52", "音量を個別に保存する");
+    check(!await p.isChecked('[name="tension"]'), "公開中の演出のオン/オフを保存する");
     await p.click('[data-tab="screen"]');
     check((await p.locator("#app").boundingBox()).width === 1024 && !await p.isChecked('[name="stamps"]') &&
       await p.isChecked('[name="motion"]'), "表示幅と演出の設定を保存する");
