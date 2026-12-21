@@ -24,7 +24,13 @@ export function festivalHtml(room:Room,id:string|null){
   const active=me && !ph.ready;
   const name=(pid:string)=>esc(room.players.find(p=>p.id===pid)?.name??"");
   const opts=works.map((w,i)=>i===own?"":`<option value="${i}">${i+1} ${w.authors?name(w.authors[0]):"番"}</option>`).join("");
-  let controls="",content="";
+  let controls="",content="",hint=prompt;
+  if(mode===12 && paint && !f.active){
+    const actor=room.players[ph.round%room.players.length];
+    const next=room.players[(ph.round+1)%room.players.length];
+    hint=actor.name+"さんが描いています";
+    content=ph.round===3?"この絵で答え合わせ！":next.id===id?"次はあなたの番！":"次は"+next.name+"さんの番";
+  }
   if(stage==="study")content=sample(f.sample!);
   else if(paint || stage==="search"){
     if(f.previous)controls+='<div class="previous">'+easel+'</div>';
@@ -35,7 +41,7 @@ export function festivalHtml(room:Room,id:string|null){
     if(stage==="search" && active)controls+='<button class="battle-done primary">探索を終了</button>';
     if(ph.ready)controls+="提出済み";
     content=works.length?`<div class="paper-area festival-sheet">${easel}${paint && active?toolbox:""}</div>`:
-      `<div class="rest-art">次の絵を待っています…</div>`;
+      `<div class="rest-art">${esc(content||"次の絵を待っています…")}</div>`;
   }else{
     if(f.sample!==undefined)controls+=sample(f.sample);
     if(stage==="vote" && active){
@@ -60,7 +66,7 @@ export function festivalHtml(room:Room,id:string|null){
     <strong>${PARTY_MODES[mode]}${mode===12 && paint?" "+(ph.round+1)+"/4":""}</strong>
     ${result?me?.isHost?'<button class="rematch primary">待合室へ</button>':"":'<b class="clock"></b>'}
     ${menuButton}<button class="leave-game">退出</button></nav>
-    <div class="prompt" role="status">${esc(prompt)}</div>
+    <div class="prompt" role="status">${esc(hint)}</div>
     ${controls?'<div class="festival-actions">'+controls+'</div>':""}
     ${content}
     <nav>${[0,1,8].map(i=>`<button data-cheer="${i}">${STAMPS[i]}</button>`).join("")}</nav></div>`;
@@ -91,6 +97,12 @@ export function bindFestival(root:HTMLElement,room:Room,send:(m:ClientMsg)=>void
       }
       send({t:"sketch",turn,lines,done:false});
     }:undefined);
+    if(word && submit){
+      word.onkeydown=e=>{
+        if(e.key==="Enter" && !e.isComposing && !e.repeat)submit.click();
+      };
+      word.oninput=()=>note(ph.studio!.prompt);
+    }
     if(submit)submit.onclick=()=>{
       if(word){
         if(!lines.some(l=>!l.erase))return note("絵を描いてから渡そう");

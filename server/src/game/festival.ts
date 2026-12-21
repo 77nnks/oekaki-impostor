@@ -13,6 +13,7 @@ const pairs=[
 const kana=(s:string)=>s.normalize("NFKC").trim().replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96));
 function ending(s:string){
   const c=s.replace(/ー+$/,"").at(-1)??"";
+  if(!c)return "";
   return "あいうえおやゆよつ"["ぁぃぅぇぉゃゅょっ".indexOf(c)]??c;
 }
 const clean=(lines:SketchLine[])=>lines.map(({points,width,color,fill,erase})=>({points,width,color,fill,erase}));
@@ -114,12 +115,19 @@ export class Festival {
       const used=new Set<string>();
       this.labels=this.works.map((_,i)=>{
         const s=this.words[i];
-        const ok=!!s && ending(s)!=="ん" && !used.has(s) && (!i || ending(this.words[i-1]??"")===s[0]);
-        if(ok && i)this.linkCount++;
-        if(s)used.add(s);
-        return (ok?"○ ":"× ")+(s||"時間切れ");
+        if(!s)return "× 時間切れ";
+        const previous=i?ending(this.words[i-1]??""):"";
+        const reason=ending(s)==="ん"?"「ん」終わり":
+          used.has(s)?"重複":
+          i && !previous?"前が時間切れ":
+          previous==="ん"?"前が「ん」":
+          i && previous!==s[0]?`「${previous}」から`:"";
+        used.add(s);
+        if(reason)return `× ${s}（${reason}）`;
+        if(i)this.linkCount++;
+        return "○ "+s;
       });
-      this.message="つながった言葉 "+this.linkCount+" / 3　"+this.labels.join(" → ");
+      this.message="つながった言葉 "+this.linkCount+" / 3";
       this.scores.fill(this.linkCount);
     }else if(this.mode===13){
       const duo=this.ids.length===2;
