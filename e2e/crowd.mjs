@@ -67,6 +67,8 @@ export async function run() {
     await a.waitForFunction(() => document.querySelector("[data-k=drawSec]")?.value === "30");
     await a.click(".start");
     await b.waitForSelector(".step-memorize");
+    // 絵の読み込み中は「絵を準備中…」が全体を覆うので、消えてから測る
+    await b.waitForFunction(() => !document.querySelector(".art-loading"));
     await fits(b, "memorize");
     await b.waitForSelector(".step-draw", { timeout: 40000 });
     // 予想のボタンは、案内が出ている間も隠れない
@@ -75,6 +77,7 @@ export async function run() {
     await drawLine(a);
     await a.click(".finish-draw");
     await b.waitForSelector(".step-reveal");
+    await b.waitForFunction(() => !document.querySelector(".art-loading"));
     await fits(b, "reveal");
 
     // 作品の一覧: 3枚を大きく並べ、結果で待つ人に案内を出す
