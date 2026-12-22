@@ -16,6 +16,10 @@ async function fits(p, shot, name, root = "dialog.diary") {
     });
     await shot(p, `${name}-${width}`);
     check(over <= 2, `${width}×${height}: ${name}の画面が収まる (${over})`);
+    if (height < 531) {
+      const columns = await p.locator(`${root} .kit`).evaluateAll((kits) => kits.map((k) => getComputedStyle(k).gridTemplateColumns.split(" ").length));
+      check(columns.every((n) => n === 2), `${width}×${height}: 道具箱は2列のまま (${columns})`);
+    }
   }
   await p.setViewportSize({ width: 1280, height: 800 });
 }
@@ -60,6 +64,13 @@ export async function run() {
     await p.keyboard.press("Escape"); // 自動保存を待たずに閉じる
     await p.waitForSelector(".diary", { state: "detached" });
     await p.waitForSelector(".to-diary.done:has-text('描いた！')");
+    // 「描いた！」は1本目の保存で出ている。2本目が端末に書き終わってから読み込み直す
+    await p.waitForFunction(() => new Promise((ok) => {
+      indexedDB.open("oi-diary").onsuccess = (e) => {
+        const db = e.target.result;
+        db.transaction("pages").objectStore("pages").get("2026-12-22").onsuccess = (r) => { db.close(); ok(r.target.result?.lines.length === 2); };
+      };
+    }));
     await p.reload();
     await p.waitForSelector(".to-diary.done:has-text('描いた！')");
     await p.click(".to-diary");
