@@ -945,12 +945,13 @@ function recordsReplaced() {
 /** 引き継ぎのリンク(#save=…)で開いたら、見比べる画面を出す */
 function receiveLink() {
   if (!location.hash.startsWith("#save=") || state.screen !== "title") return;
-  const code = saveCode(location.hash)!;
-  // 記録の入ったアドレスを履歴や画面に残さない
-  history.replaceState(null, "", location.pathname + location.search);
+  const hash = location.hash;
   // 開いたままの「今日の挑戦」などが、受け取った記録に古い値を上書きしないよう閉じる
   document.querySelectorAll<HTMLDialogElement>("dialog[open]").forEach((d) => d.close());
-  void receiveSave(code, recordsReplaced);
+  void receiveSave(saveCode(hash)!, recordsReplaced).then((dialog) => dialog.addEventListener("close", () => {
+    // 記録の入ったアドレスを残さない。見比べる間は、別のブラウザで開き直せるように残しておく
+    if (location.hash === hash) history.replaceState(null, "", location.pathname + location.search);
+  }));
 }
 window.addEventListener("hashchange", receiveLink);
 

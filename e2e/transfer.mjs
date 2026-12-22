@@ -61,6 +61,8 @@ export async function run() {
     check((await b.inputValue(".name")) === "まえ", "やめると変わらない");
 
     await b.goto(new globalThis.URL(link.hash, URL).href);
+    await b.waitForSelector(".transfer .accept");
+    check(b.url().endsWith(link.hash), "見比べている間は、別のブラウザで開き直せるようアドレスに残す");
     await b.click(".transfer .accept");
     check(await games(b) === "12", "リンクを開いて受け取ると、戦績が入れ替わる");
     check(await b.inputValue(".name") === "<b>のん</b>" && await b.locator('.open-atelier [data-body="panda"]').count() === 1, "名前と自キャラも変わる");
