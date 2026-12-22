@@ -5,6 +5,12 @@ import { DAILY_KEY, dayOf, finished, parseDays, questions } from "./today";
 
 const SHELF = "oi-art"; // client/sw.js と同じ名前
 let stock = new Set<string>();
+/** サーバーに届かないか。電波があっても届かないことがある。控えのページには sw.js が印を付ける */
+let cut = document.documentElement.hasAttribute("data-saved");
+let retry = 0;
+
+export const connected = () => navigator.onLine && !cut;
+const mark = () => document.documentElement.classList.toggle("offline", !connected());
 
 /** 端末に控えてある絵を数え直す */
 async function count() {
@@ -12,9 +18,22 @@ async function count() {
   stock = new Set(keys.map((k) => /\/art\/(.+)\.webp$/.exec(k.url)?.[1] ?? ""));
 }
 
+/** サーバーに届くか確かめる。届かない間は、届くまで時々試す */
+export async function checkServer() {
+  if (IS_APP || !import.meta.env.PROD) return;
+  clearTimeout(retry);
+  cut = !await fetch(`${getServerUrl()}/health`, { cache: "no-store", signal: AbortSignal.timeout(4000) }).then((r) => r.ok, () => false);
+  clearTimeout(retry);
+  if (cut) {
+    await count().catch(() => {});
+    retry = window.setTimeout(checkServer, 15000);
+  }
+  mark();
+}
+
 /** 通信がないときは、端末に控えてある絵だけに絞る。pool に1枚もなければ、控え全体から選ぶ */
 export function onHand(pool: readonly ArtEntry[]): readonly ArtEntry[] {
-  if (navigator.onLine || !stock.size) return pool;
+  if (connected() || !stock.size) return pool;
   const kept = pool.filter((a) => stock.has(a.id));
   if (kept.length) return kept;
   const any = ART.filter((a) => stock.has(a.id));
@@ -24,7 +43,7 @@ export function onHand(pool: readonly ArtEntry[]): readonly ArtEntry[] {
 /** 今日の5問の絵を控えておく。電車などで通信が切れても続けられるように */
 async function keepToday() {
   const day = dayOf(Date.now());
-  if (!navigator.onLine || finished(parseDays(localStorage.getItem(DAILY_KEY))[day])) return;
+  if (!connected() || finished(parseDays(localStorage.getItem(DAILY_KEY))[day])) return;
   const shelf = await caches.open(SHELF);
   for (const { art } of questions(day)) {
     const path = `/art/${art.id}.webp`;
@@ -33,12 +52,12 @@ async function keepToday() {
 }
 
 export function setupOffline() {
-  const mark = () => document.documentElement.classList.toggle("offline", !navigator.onLine);
   mark();
   addEventListener("online", mark);
   addEventListener("offline", mark);
   // アプリ版は本体が端末にある。通信量を抑える設定の人には、先に読み込ませない
   const saver = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
+  if (cut) void checkServer();
   if (IS_APP || !import.meta.env.PROD || !("serviceWorker" in navigator) || saver) return;
   addEventListener("offline", () => void count().catch(() => {}));
   void (async () => {

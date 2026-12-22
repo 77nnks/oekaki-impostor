@@ -13,6 +13,7 @@ export async function run() {
   const server = createServer(async (req, res) => {
     const path = normalize(decodeURI(new URL(req.url, "http://x").pathname));
     if (stuck) return;
+    if (path === "/health") return res.end("{}");
     try {
       let body = await readFile(path.startsWith("/art/") ? join("art/images", path.slice(5)) : join("client/dist", path === "/" ? "index.html" : path));
       if (path === "/" && title) body = body.toString().replace(/<title>.*<\/title>/, `<title>${title}</title>`);
@@ -78,7 +79,18 @@ export async function run() {
     const t = Date.now();
     await p.goto(url, { waitUntil: "commit" });
     await p.waitForSelector(".to-solo");
-    check(Date.now() - t < 10000 && await p.title() === "お絵描きインポスター", "返事が来ないときは、少し待って控えを開く");
+    const waited = Date.now() - t;
+    check(await p.isVisible(".to-online .when-offline"), "電波があってもサーバーに届かなければ、通信がないと出る");
+    await p.evaluate(() => localStorage.removeItem("oi.soloArt"));
+    await p.click(".to-solo");
+    await p.click(".start");
+    await p.waitForFunction(() => localStorage.getItem("oi.soloArt"));
+    const picked = (await p.evaluate(() => localStorage.getItem("oi.soloArt"))).split(",");
+    check(picked.every((id) => stock.includes(id)), `そのときも、端末にある絵だけを出す ${picked}`);
+    stuck = false;
+    await p.waitForFunction(() => !document.documentElement.classList.contains("offline"), null, { timeout: 25000 });
+    check(true, "サーバーが戻ると、ふだんの表示に戻る");
+    check(waited < 10000 && await p.title() === "お絵描きインポスター", "返事が来ないときは、少し待って控えを開く");
     check(!errors.length, `画面のエラーなし ${errors.join(" / ")}`);
   } finally {
     await browser.close();

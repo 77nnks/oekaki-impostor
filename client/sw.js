@@ -7,6 +7,7 @@ const SHELL = `oi-shell-${VERSION}`;
 const ART = "oi-art"; // client/src/offline.ts と同じ名前
 const ART_LIMIT = 60; // 1枚およそ300KB
 const PAGE_WAIT_MS = 4000;
+const ART_WAIT_MS = 8000;
 
 self.addEventListener("install", (e) => {
   e.waitUntil((async () => {
@@ -37,14 +38,20 @@ async function page(request) {
   const wait = new Promise((ok) => setTimeout(ok, PAGE_WAIT_MS));
   const res = await Promise.race([live, wait]).catch(() => undefined);
   if (res && res.status < 500) return res;
-  return (await saved("/")) ?? live;
+  const copy = await saved("/");
+  if (!copy) return live;
+  // 控えを開いたことをページに伝える。電波はあるのにサーバーへ届かないときは、ページからは分からないため
+  return new Response((await copy.text()).replace("<html", "<html data-saved"), { headers: { "Content-Type": "text/html; charset=utf-8" } });
 }
 
 async function art(e, path) {
   const shelf = await caches.open(ART);
   const hit = await shelf.match(path, { ignoreVary: true });
   if (hit) return hit;
-  const res = await fetch(e.request);
+  // 返事が来ないまま待ち続けると、絵を待つ画面から進めなくなる
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), ART_WAIT_MS);
+  const res = await fetch(e.request, { signal: stop.signal }).finally(() => clearTimeout(timer));
   if (res.status === 200) {
     const copy = res.clone();
     e.waitUntil((async () => {

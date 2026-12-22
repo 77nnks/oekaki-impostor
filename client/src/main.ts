@@ -40,7 +40,7 @@ import "./stamps.css";
 import "./crowd.css";
 import {bindPins,nightBoard,showPin} from "./reactions";
 import { openParty, updatePark } from "./party";
-import { onHand, setupOffline } from "./offline";
+import { connected, onHand, setupOffline } from "./offline";
 import { menuButton, setupMenu } from "./settings";
 import { MODE } from "../../shared/src/modes";
 import { needsArtPerPlayer, needsThree as modeNeedsThree } from "../../server/src/game/modes";
@@ -240,7 +240,7 @@ function bindTitle() {
       if (create.isConnected) enterRoom(code, myName(),newRoomMode);
     } catch {
       if (!create.isConnected) return;
-      state.error = navigator.onLine ? "部屋を作れませんでした。通信状況とサーバー設定を確認してください。"
+      state.error = connected() ? "部屋を作れませんでした。通信状況とサーバー設定を確認してください。"
         : "通信がないので部屋を作れません。1人で遊ぶ・今日の挑戦・お絵描きは、このまま遊べます。";
       render();
     }
