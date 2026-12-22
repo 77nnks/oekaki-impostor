@@ -24,6 +24,8 @@ export interface GameIO {
   setTimer(ms: number, fn: () => void): () => void; // 戻り値で取り消し
   rng: Rng;
   newId(): string;
+  /** 待合室の部屋主と設定が変わったとき(部屋が片付いても戻せるように保存する) */
+  saveLobby?(memo: LobbyMemo): void;
 }
 
 /** 時間と得点の数字(試作で調整する仮の値) */
@@ -79,11 +81,21 @@ export const MAX_PLAYERS = 4;
 /** 観戦できる人数 */
 export const MAX_WATCHERS = 4;
 export const MIN_PLAYERS = 2;
+/** 待合室で通信が切れた人の席を残しておく時間。招待リンクを送りに別のアプリへ移った人が戻れるように */
+export const AWAY_MS = 180_000;
+
+/** 部屋が一度片付いても待合室を元に戻せるように、覚えておく内容 */
+export interface LobbyMemo {
+  hostId: string;
+  settings: GameSettings;
+}
 
 interface Player extends ReturnType<typeof emptyStats> {
   id: string;
   name: string;
   connected: boolean;
+  /** 自分で部屋を出た人(通信が切れただけの人と分ける) */
+  left?: boolean;
   cpu: boolean;
   avatar: Avatar;
 }
@@ -145,6 +157,10 @@ export class Game {
     this.finalists=undefined;
   }
   private lobbyReady = new Set<string>();
+  /** 片付く前の部屋主。同じIDで戻ってきたら部屋主に戻す */
+  private formerHost = "";
+  private savedMemo = "";
+  private away = new Map<string, () => void>();
   private skips = new Set<string>();
   private ready = new Set<string>();
   private guesses = new Map<string, string>();
@@ -172,7 +188,11 @@ export class Game {
     const avatar = cleanAvatar(outfit);
     const known = playerId ? this.players.find((p) => p.id === playerId) : undefined;
     if (known) {
+      if (!known.connected && this.phase.kind === "lobby") this.resetBallot(); // 人数が変わるので投票はやり直す
       known.connected = true;
+      known.left = false;
+      this.away.get(known.id)?.();
+      this.away.delete(known.id);
       if (outfit && this.phase.kind !== "playing") known.avatar = avatar;
       this.broadcastRoom();
       return known.id;
@@ -196,10 +216,15 @@ export class Game {
       return w.id;
     }
     if (this.phase.kind !== "lobby") return { error: "この部屋はもう始まっています" };
+    if (this.players.length >= MAX_PLAYERS) this.giveUpSeat();
     if (this.players.length >= MAX_PLAYERS) return { error: `この部屋は満員です(${MAX_PLAYERS}人まで)` };
-    const p: Player = { id: this.io.newId(), name: clean, avatar, connected: true, cpu, ...emptyStats() };
+    const wasHost = !cpu && !!playerId && playerId === this.formerHost;
+    const p: Player = { id: wasHost ? playerId : this.io.newId(), name: clean, avatar, connected: true, cpu, ...emptyStats() };
     this.resetBallot();
-    this.players.push(p);
+    if (wasHost) {
+      this.formerHost = "";
+      this.players.unshift(p);
+    } else this.players.push(p);
     this.broadcastRoom();
     return p.id;
   }
@@ -212,7 +237,8 @@ export class Game {
     return free;
   }
 
-  leave(playerId: string) {
+  /** 部屋から離れる。left は自分で出たとき。通信が切れただけなら、待合室でもしばらく席を残す */
+  leave(playerId: string, left = false) {
     const w = this.watchers.find((x) => x.id === playerId);
     if (w) {
       // 回線が一時的に切れただけかもしれないので、観戦の席(待つ順番)は残しておく
@@ -222,16 +248,15 @@ export class Game {
     }
     const p = this.players.find((x) => x.id === playerId);
     if (!p) return;
+    p.connected = false;
+    p.left = left;
     if (this.phase.kind === "lobby") {
-      this.pack.delete(p.id);
-      this.spots.delete(p.id);
-      this.moved.delete(p.id);
       this.resetBallot();
       this.lobbyReady.delete(p.id);
-      this.players = this.players.filter((x) => x !== p);
+      if (left) this.removeSeat(p.id);
+      else this.keepSeat(p.id);
       this.promoteWatchers();
     } else {
-      p.connected = false;
       if(this.round?.info.step==="roundEnd" && this.phase.kind==="playing" && this.allSkipped()){
         this.afterAnswer();
         return;
@@ -240,13 +265,52 @@ export class Game {
     this.broadcastRoom();
   }
 
+  /** 待合室で通信が切れた人の席を、しばらく残す */
+  private keepSeat(id: string) {
+    this.away.get(id)?.();
+    this.away.set(id, this.io.setTimer(AWAY_MS, () => {
+      this.away.delete(id);
+      if (this.phase.kind !== "lobby" || this.players.find((p) => p.id === id)?.connected !== false) return;
+      this.removeSeat(id);
+      this.broadcastRoom();
+    }));
+  }
+
+  private removeSeat(id: string) {
+    this.away.get(id)?.();
+    this.away.delete(id);
+    this.pack.delete(id);
+    this.spots.delete(id);
+    this.moved.delete(id);
+    this.lobbyReady.delete(id);
+    this.players = this.players.filter((p) => p.id !== id);
+  }
+
+  /** 満員のときは、つながっていない人の席を先に空ける */
+  private giveUpSeat() {
+    const p = this.players.find((x) => !x.connected);
+    if (p) this.removeSeat(p.id);
+  }
+
+  /** 覚えておいた待合室の設定と部屋主を元に戻す(部屋を作り直した直後に使う) */
+  restore(memo: LobbyMemo) {
+    this.formerHost = memo.hostId;
+    this.applySettings(memo.settings);
+  }
+
   /** 待合室で空きがあれば、観戦中の人を参加者にする(来た順) */
   private promoteWatchers() {
     // つながっている人だけを来た順に。切れている人は戻ってきたときに続きから待てるよう残す
-    for (let w = this.watchers.find((x) => x.connected); w && this.players.length < MAX_PLAYERS; w = this.watchers.find((x) => x.connected)) {
+    for (let w = this.watchers.find((x) => x.connected); w && this.hereCount() < MAX_PLAYERS; w = this.watchers.find((x) => x.connected)) {
+      if (this.players.length >= MAX_PLAYERS) this.giveUpSeat();
       this.watchers = this.watchers.filter((x) => x !== w);
       this.players.push({ id: w.id, name: w.name, avatar: w.avatar, connected: true, cpu: false, ...emptyStats() });
     }
+  }
+
+  /** いまつながっている参加者の人数(CPUを含む) */
+  private hereCount() {
+    return this.players.filter((p) => p.connected).length;
   }
 
   /** 画面を持つ人(CPUを除く参加者と、観戦中の人)の ID */
@@ -340,7 +404,7 @@ export class Game {
     }
     switch (msg.t) {
       case "ballot": {
-        const n=this.players.length;
+        const n=this.hereCount();
         if(this.phase.kind!=="lobby" || this.course.length || !p.connected || n<2 ||
           this.players.some(x=>x.cpu) || this.finalists || !ballotModes(n).includes(msg.mode))return;
         if(this.votesForNext.get(p.id)===msg.mode)return;
@@ -397,7 +461,7 @@ export class Game {
         }
         return;
       case "start":
-        if (this.phase.kind === "lobby" && this.host()?.id === p.id && this.players.length >= ((this.course.length?this.course:[this.mode]).some(needsThree) ? 3 : this.minPlayers)) this.start();
+        if (this.phase.kind === "lobby" && this.host()?.id === p.id && this.hereCount() >= ((this.course.length?this.course:[this.mode]).some(needsThree) ? 3 : this.minPlayers)) this.start();
         return;
       case "settings":
         if (this.phase.kind !== "lobby" || this.host()?.id !== p.id || !msg.settings || typeof msg.settings !== "object") return;
@@ -412,14 +476,10 @@ export class Game {
           }
           if (!stagePool(s.world, s.difficulty).length && (s.world || s.difficulty)) return;
           if (s.mode && this.players.some(x => x.cpu)) return;
-          this.extras = { chainLength:s.chainLength, lastBoost: s.lastBoost, rotateTools: s.rotateTools, secret: s.secret };
           this.resetBallot();
           this.lobbyReady.clear();
           this.course=[];
-          this.mode = s.mode;
-          this.world = s.world;
-          this.difficulty = s.difficulty;
-          this.rules = { ...this.rules, memorizeMs: s.memorizeSec * 1000, drawMs: s.drawSec * 1000, tapLimit: s.tapLimit, revealMs: s.revealSec * 1000 + this.rules.reviewMs, cycles: s.cycles, quick: s.quick, cpuLevel: s.cpuLevel };
+          this.applySettings(s);
           this.broadcastRoom();
         }
         return;
@@ -564,6 +624,11 @@ export class Game {
   }
 
   private start() {
+    if (this.phase.kind === "lobby") {
+      // 通信が切れたままの人は外して始める(戻ってきたら観戦になる)
+      for (const p of this.players.filter((x) => !x.connected)) this.removeSeat(p.id);
+      this.formerHost = "";
+    }
     if(this.course.length){
       if(this.course.some(needsArtPerPlayer) && stagePool(this.world,this.difficulty).length<this.players.length)return;
       this.saved??={mode:this.mode,rules:this.rules};
@@ -991,7 +1056,10 @@ export class Game {
     this.totals.clear();
     this.phase = { kind: "lobby" };
     this.finale = null;
-    this.players = this.players.filter((p) => p.connected);
+    for (const p of this.players.filter((x) => !x.connected)) {
+      if (p.left) this.removeSeat(p.id);
+      else this.keepSeat(p.id);
+    }
     this.watchers = this.watchers.filter((w) => w.connected); // 試合のあいだ戻らなかった観戦は外す
     this.promoteWatchers();
     for(const id of this.pack.keys())if(!this.players.some(p=>p.id===id))this.pack.delete(id);
@@ -1031,6 +1099,14 @@ export class Game {
     return Math.ceil(ms / 1000);
   }
 
+  private applySettings(s: GameSettings) {
+    this.extras = { chainLength:s.chainLength, lastBoost: s.lastBoost, rotateTools: s.rotateTools, secret: s.secret };
+    this.mode = s.mode;
+    this.world = s.world;
+    this.difficulty = s.difficulty;
+    this.rules = { ...this.rules, memorizeMs: s.memorizeSec * 1000, drawMs: s.drawSec * 1000, tapLimit: s.tapLimit, revealMs: s.revealSec * 1000 + this.rules.reviewMs, cycles: s.cycles, quick: s.quick, cpuLevel: s.cpuLevel };
+  }
+
   private settings(): GameSettings {
     const r = this.rules;
     return { ...this.extras, mode: this.mode, world: this.world, difficulty: this.difficulty, memorizeSec: r.memorizeMs / 1000, drawSec: r.drawMs / 1000, tapLimit: r.tapLimit, revealSec: (r.revealMs - r.reviewMs) / 1000, cycles: r.cycles, quick: r.quick, cpuLevel: r.cpuLevel };
@@ -1067,6 +1143,14 @@ export class Game {
   }
 
   private broadcastRoom() {
+    if (this.phase.kind === "lobby" && this.io.saveLobby && this.players.length) {
+      const memo: LobbyMemo = { hostId: this.formerHost || this.players[0].id, settings: this.settings() };
+      const text = JSON.stringify(memo);
+      if (text !== this.savedMemo) {
+        this.savedMemo = text;
+        this.io.saveLobby(memo);
+      }
+    }
     for (const id of this.audience()) this.io.send(id, this.roomMsg(id));
   }
 
