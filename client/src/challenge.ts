@@ -18,7 +18,7 @@ const themes = [
 
 export function challenge() {
   const avatar = myAvatar();
-  const dialog = panel("challenge","見破りチャレンジ",`
+  const dialog = panel("challenge","見破り挑戦",`
     <div class="run-stats"></div>
     <div class="stage"><div class="viewport"><canvas class="art" width="1536" height="1024"></canvas>
     <canvas class="ink" width="1536" height="1024"></canvas></div>${zoomButtons}</div>

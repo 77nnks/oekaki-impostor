@@ -47,3 +47,20 @@
   .mobile .lobby .gathering:has(.player:nth-child(3)) { gap: 4px; padding-block: 4px; }
   .mobile .lobby .gathering:has(.player:nth-child(3)) :is(.share-link, .copy-code, .turn-page) { min-height: 32px; padding-block: 2px; margin-block: 0; }
 }
+
+/* 待合室の1ページ目に並べる「設定を変える」と「はじめる」。両方のページが見える広い画面では出さない */
+.lobby-go { display: none; }
+@media (max-width: 840px), (max-height: 590px) {
+  .lobby-go { display: grid; grid-template-columns: 1fr 1.25fr; gap: 8px; width: 100%; align-items: stretch; }
+  .room .lobby-go button { width: 100%; min-width: 0; margin: 3px 0 8px; padding: 6px 4px; }
+}
+.film-actions .highlights { white-space: nowrap; }
+
+/* 招待で来た人の画面 */
+.title-menu .join-invite + .open-howto { justify-content: center; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .title.title:has(.join-invite) .title-menu { font-size: 13px; gap: .7em; margin-block: 14px; }
+}
+.choices-grid button[data-game="-2"] { grid-column: 1 / -1; padding-block: .6em; background: #d9c8f3; }
+@media (max-width: 360px) { .room .lobby-go .turn-page { font-size: .85rem; } }
+@media (max-height: 340px) { .room .lobby-go button { margin-block: 0 3px; } }

@@ -50,6 +50,15 @@ export async function run() {
 
       // 拡大ボタンでは選ばない
       await b.locator(".piece").nth(first).locator(".plus").click();
+      await art(b, first).focus();
+      await b.keyboard.down("Space");
+      const box = await b.locator(".piece").nth(first).locator(".easel").boundingBox();
+      await b.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+      await b.mouse.down();
+      await b.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.4, { steps: 5 });
+      await b.mouse.up();
+      await b.keyboard.up("Space");
+      check(!(await marks(b, first)).length, "スペースキーを押しながら動かしても選ばれない");
       await b.locator(".piece").nth(first).locator(".pan").click();
       await art(b, first).click();
       check(!(await marks(b, first)).length, "拡大と移動では選ばれない");

@@ -67,6 +67,24 @@ describe("部屋の進行", () => {
     expect(room().players[2].avatar).toEqual(fox);
   });
 
+  it("同じ名前の人には番号を付け、入り直した人の名前は変えない", () => {
+    const f = fakeIO();
+    const g = new Game("ABCD", f.io, FAST_RULES);
+    const a = g.join("えかき") as string;
+    const names = () => {
+      const m = f.last(a, "room");
+      return m?.t === "room" ? m.players.map((p) => p.name) : [];
+    };
+    const b = g.join("えかき") as string;
+    g.join("あいうえおかきくけこさし");
+    g.join("あいうえおかきくけこさし");
+    expect(names()).toEqual(["えかき", "えかき2", "あいうえおかきくけこさし", "あいうえおかきくけこさ2"]);
+    g.leave(b);
+    g.join("えかき", b);
+    expect(names()).toContain("えかき2");
+    expect(new Set(names()).size).toBe(names().length);
+  });
+
   it("待合室で参加し、部屋主が始めると対戦中になり、時間で結果に進む", () => {
     const f = fakeIO();
     const g = new Game("ABCD", f.io, FAST_RULES);
