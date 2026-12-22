@@ -1,5 +1,5 @@
 .diary-page { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
-.diary-page .prompt { margin: 0; font-size: 1.25em; }
+.diary-page .prompt { margin: 0; font-size: clamp(17px, 2.2vw, 24px); }
 .diary nav small { min-width: 9em; }
 .diary-month { flex: 1; min-height: 0; width: min(100%, 1100px); margin: 0 auto; display: grid; gap: 4px; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto repeat(var(--weeks), minmax(0, 1fr)); }
 .diary-month > span { text-align: center; font-weight: bold; font-size: .85em; }
@@ -9,7 +9,7 @@
 .diary-day img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: white; }
 .desk .diary-day.today { border: 3px solid #20887b; }
 @media (orientation: portrait) { .diary-month { flex: 0 1 auto; grid-template-rows: auto; } .desk .diary-day { aspect-ratio: 1; } }
-@media (max-width: 650px), (max-height: 530px) { .diary nav small { min-width: 0; } .diary-page .prompt { font-size: 1.1em; } }
+@media (max-width: 650px), (max-height: 530px) { .diary nav small { min-width: 0; } }
 .choices-grid button[data-game="-4"] { grid-column: 1 / -1; padding-block: .6em; background: #c9ecf7; }
 @media (max-height: 600px) {
   .game-choices .workshop-art { height: min(22vh, 32vw); margin: 4px 0; }

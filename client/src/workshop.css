@@ -111,3 +111,11 @@
 @media(prefers-reduced-motion:no-preference){
   html:not(.still) .joint-reveal .easel {animation:joint-open .7s cubic-bezier(.15,.8,.3,1) both}
 }
+/* 4列の道具箱(縦持ち)だけ。横持ちなど背の低い画面は2列のまま */
+@media(max-width:650px) and (min-height:531px) {
+  .kit>label:has([type=checkbox]),.kit .wipe,.kit .rub {grid-column:span 2}
+  .kit>label:has([type=checkbox]) {display:flex;align-items:center;gap:6px;white-space:nowrap}
+  .kit input[type=checkbox] {flex:none;width:20px;min-height:20px;margin:0}
+  .kit .wipe {order:-1;grid-row:3;grid-column:3/5}
+  .kit>label:has([type=checkbox]) {grid-row:3;grid-column:1/3}
+}

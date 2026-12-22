@@ -5,6 +5,8 @@ import "./style.css";
 import { bindWorkshop, chooseGame, LETTER, MORE_GAMES, waitNext, workshopHtml } from "./workshop";
 import { challenge } from "./challenge";
 import { daily, dailyButton } from "./daily";
+import { diaryButton, openDiary } from "./diary";
+import { dayOf } from "./today";
 import { openLetter, writeLetter } from "./duel";
 import { letterCode } from "./letter";
 import { openTransfer, receiveSave } from "./transfer";
@@ -157,9 +159,9 @@ function titleHtml(): string {
     ${lr ? `<button class="rejoin">ゲームに戻る（部屋 ${esc(lr.code)}）</button>` : ""}
     <button class="to-solo mode">${icon("solo")}<span>1人で遊ぶ<small>CPUと対戦</small></span></button>
     <button class="to-online mode">${icon("group")}<span>みんなで遊ぶ<small>オンライン ・ 2〜4人</small></span></button>
-    <div class="menu-tools">${dailyButton()}<button class="choose-game">${icon("palette")}お絵描き</button>
-      <button class="to-challenge">${icon("trophy")}見破り挑戦</button>
-      <button class="open-practice">${icon("paint")}おためし練習</button>
+    <div class="menu-tools"><div class="today-row">${dailyButton()}${diaryButton()}</div><button class="choose-game">${icon("palette")}お絵描き</button>
+      <button class="to-challenge">${icon("trophy")}見破り<wbr>挑戦</button>
+      <button class="open-practice">${icon("paint")}おためし<wbr>練習</button>
       <button class="open-howto howto-btn">${icon("book")}遊び方</button>
       <button class="open-records">${icon("trophy")}戦績・称号</button>
     </div>`;
@@ -181,6 +183,7 @@ function bindTitle() {
     render();
   }));
   ui.querySelector(".to-daily")?.addEventListener("click", () => daily().addEventListener("close", () => render(), { once: true }));
+  ui.querySelector(".to-diary")?.addEventListener("click", () => openDiary());
   ui.querySelector(".to-challenge")?.addEventListener("click", () => challenge().addEventListener("close", () => render(), { once:true }));
   ui.querySelector(".name")?.addEventListener("change", () => localStorage.setItem(NAME_KEY, myName()));
   const playSolo = () => {
@@ -954,6 +957,17 @@ function receiveLink() {
   }));
 }
 window.addEventListener("hashchange", receiveLink);
+
+// 開いたまま日付が変わったら、タイトルの「今日の挑戦」と「今日のお題」を新しい日のものにする
+let shownDay = dayOf(Date.now());
+document.addEventListener("visibilitychange", () => {
+  const day = dayOf(Date.now());
+  if (document.hidden || day === shownDay || state.screen !== "title" || state.titleView !== "menu") return;
+  // 入力中や、ほかの画面を重ねているときは、次に戻ってきたときに直す
+  if (document.querySelector("dialog[open]") || document.activeElement instanceof HTMLInputElement) return;
+  shownDay = day;
+  render();
+});
 
 // メニューの決定音はミュート設定に従う。対戦中の操作音はplay側で鳴らす。
 document.addEventListener("click", (ev) => {

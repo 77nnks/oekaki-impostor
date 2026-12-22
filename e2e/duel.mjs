@@ -45,7 +45,7 @@ export async function run() {
     await a.click(".choose-game");
     await a.click('[data-game="-3"]');
     await a.waitForSelector(".duel .mission:text('ばれないように')");
-    check(await a.isDisabled(".duel .advance"), "描く前は送れない");
+    check(await a.isDisabled(".duel .advance") && (await a.textContent(".duel .gauge")).includes("100%"), "描く前は送れず、インクは満タン");
     const line = async (x0, y0, x1, y1) => {
       await a.mouse.move(...await at(a, x0, y0));
       await a.mouse.down();

@@ -91,10 +91,15 @@ export async function run() {
     await p.click(".daily .share");
     const text = await p.evaluate(() => window.copied);
     check(text.includes("12/22\n🟢🟡🔴🟢🟢 7/10点\n🔥3日連続\nhttp"), "結果を文章で送れる");
-    await next.click();
+    await p.click(".daily .dismiss");
     check((await p.textContent(".to-daily.done")).includes("7/10点"), "終わった日は点が出る");
     await open();
-    check(await p.isVisible(".daily .share") && (await next.textContent()) === "閉じる", "同じ日は遊び直せず、結果を見返せる");
+    check(await p.isVisible(".daily .share") && (await next.textContent()) === "今日のお題を描く", "同じ日は遊び直せず、結果を見返せる");
+    await next.click();
+    await p.waitForSelector(".diary .sheet canvas");
+    check(await p.locator("dialog.daily").count() === 0, "終わったら、そのまま今日のお題へ進める");
+    await p.click(".diary .dismiss");
+    await open();
     await p.keyboard.press("Escape");
     await p.click(".open-atelier");
     await p.click("[data-slot=title]");
