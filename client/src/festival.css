@@ -104,3 +104,15 @@
   .dare-menu .portrait {display:none}
   .dare-menu button svg {width:46px}
 }
+
+/* 絵を押して選ぶ投票 */
+.vote-slots {display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.festival.desk .vote-slots~.cast {min-height:34px;padding-inline:14px}
+.festival.desk .vote-slots button {min-height:34px;border:2px solid #17665d;overflow-wrap:anywhere}
+.votable {cursor:pointer}
+.votable .sheet canvas {cursor:pointer}
+.piece.own {opacity:.8}
+.piece.own .sheet canvas {cursor:not-allowed}
+.piece.chosen {background:#9ee4cd;box-shadow:inset 0 0 0 3px #17665d}
+.vote-marks {position:absolute;top:4px;left:4px;z-index:2;display:flex;flex-direction:column;align-items:flex-start;gap:3px;pointer-events:none}
+.vote-marks b {background:#17665d;color:white;border:2px solid white;border-radius:1em;padding:.15em .6em;box-shadow:0 2px 4px #4425}

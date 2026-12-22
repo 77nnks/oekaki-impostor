@@ -18,6 +18,12 @@ function esc(s:string){
 function sample(i:number){
   return `<div class="memory-card${i>=12?" jobs":i>=6?" animals":""}" role="img" aria-label="お手本" style="background-position:${(i%3)*50}% ${Math.floor((i%6)/3)*100}%"></div>`;
 }
+/** 絵を押して選ぶ投票の欄。2人のうろ覚え・無茶振りは相手に星を付けるだけなので使わない */
+function voteSlots(mode:number,players:number):string[]{
+  if(mode===MODE.wolf)return ["ウルフ"];
+  if(players===2)return [];
+  return mode===MODE.memory?["似てる","爆笑"]:mode===MODE.dare?["お見事","爆笑"]:[];
+}
 export function festivalHtml(room:Room,id:string|null){
   const ph=room.phase;
   if(ph.kind!=="playing" || !ph.studio?.festival)return "";
@@ -27,7 +33,6 @@ export function festivalHtml(room:Room,id:string|null){
   const result=stage==="results",paint=stage==="paint";
   const active=me && !ph.ready;
   const name=(pid:string)=>esc(room.players.find(p=>p.id===pid)?.name??"");
-  const opts=works.map((w,i)=>i===own?"":`<option value="${i}">${i+1} ${w.authors?name(w.authors[0]):"番"}</option>`).join("");
   let controls="",content="",hint=prompt;
   if(mode===MODE.chain && paint && !f.active){
     const actor=room.players.find(p=>p.id===ph.drawerId)??room.players[ph.round%room.players.length];
@@ -60,11 +65,10 @@ export function festivalHtml(room:Room,id:string|null){
     if(stage==="vote" && active && mode===MODE.telepathy){
       controls+='<button class="cast primary">確認完了</button>';
     }else if(stage==="vote" && active){
-      controls+=(mode===MODE.memory || mode===MODE.dare) && room.players.length===2?`<input type="hidden" class="pick" value="${1-own!}">`:`<label>${mode===MODE.wolf?"ウルフ":mode===MODE.dare?"お見事":"似てる"} <select class="pick">${opts}</select></label>`;
-      if(mode===MODE.memory || mode===MODE.dare)controls+=room.players.length===2?
-        '<label>'+(mode===MODE.dare?"お見事度":"再現度")+' <select class="funny"><option value="3">★★★</option><option value="2">★★</option><option value="1">★</option></select></label>':
-        `<label>爆笑 <select class="funny">${opts}</select></label>`;
-      controls+='<button class="cast primary">投票</button>';
+      const slots=voteSlots(mode,room.players.length);
+      if(slots.length){
+        controls+='<div class="vote-slots">'+slots.map((label,i)=>`<button data-slot="${i}" aria-pressed="${!i}">${label}：<b>絵を押して選ぶ</b></button>`).join("")+'</div><button class="cast primary" disabled>投票</button>';
+      }else controls+=`<input type="hidden" class="pick" value="${1-own!}"><label>${mode===MODE.dare?"お見事度":"再現度"} <select class="funny"><option value="3">★★★</option><option value="2">★★</option><option value="1">★</option></select></label><button class="cast primary">投票</button>`;
     }else if(stage==="guess" && f.active)controls+='<input class="reading" maxlength="20" required aria-label="多数派のお題" placeholder="かなで入力"><button class="cast primary">回答</button>';
     else if(stage==="vote" && me){
       if(mode===MODE.telepathy)controls+=f.labels?.[own!]?"確認済み":"未提出 ・ 確認不要";
@@ -223,6 +227,60 @@ export function bindFestival(root:HTMLElement,room:Room,send:(m:ClientMsg)=>void
     };
   }
   const cast=button(".cast");
+  const slotButtons=Array.from(root.querySelectorAll<HTMLButtonElement>("[data-slot]"));
+  const picks:(number|undefined)[]=slotButtons.map(()=>undefined);
+  if(cast && slotButtons.length){
+    const labels=voteSlots(room.settings.mode,room.players.length);
+    const pieces=Array.from(root.querySelectorAll<HTMLElement>(".piece"));
+    const own=ph.studio.own;
+    let slot=0;
+    const refresh=()=>{
+      slotButtons.forEach((b,i)=>{
+        const at=picks[i];
+        b.setAttribute("aria-pressed",String(i===slot));
+        const author=at===undefined?undefined:room.players.find(p=>p.id===works[at].authors?.[0]);
+        b.querySelector("b")!.textContent=at===undefined?"絵を押して選ぶ":(at+1)+"番"+(author?" "+author.name:"");
+      });
+      pieces.forEach((el,i)=>{
+        el.querySelector(".vote-marks")?.remove();
+        const mine=labels.filter((_,k)=>picks[k]===i);
+        el.classList.toggle("chosen",!!mine.length);
+        if(!mine.length)return;
+        const marks=document.createElement("div");
+        marks.className="vote-marks";
+        for(const text of mine){
+          const mark=document.createElement("b");
+          mark.textContent="✓ "+text;
+          marks.append(mark);
+        }
+        el.querySelector(".easel")!.append(marks);
+      });
+      cast.disabled=picks.includes(undefined);
+    };
+    const choose=(i:number)=>{
+      if(i===own)return note("自分の作品は選べません");
+      note(ph.studio!.prompt);
+      picks[slot]=i;
+      // まだ選んでいない欄があれば、続けて押せるようにそこへ移る
+      const rest=picks.indexOf(undefined);
+      if(rest>=0)slot=rest;
+      sfx.click();
+      refresh();
+    };
+    slotButtons.forEach((b,i)=>b.onclick=()=>{slot=i;refresh()});
+    pieces.forEach((el,i)=>{
+      el.classList.add(i===own?"own":"votable");
+      el.addEventListener("click",e=>{
+        // 拡大ボタンと、拡大した絵の移動では選ばない
+        if((e.target as Element).closest("button") || el.querySelector(".sheet.moving"))return;
+        choose(i);
+      });
+      const canvas=el.querySelector("canvas")!;
+      canvas.setAttribute("aria-label",(i+1)+"番の作品"+(i===own?"（自分）":"を選ぶ"));
+      canvas.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();choose(i)}});
+    });
+    refresh();
+  }
   if(cast)cast.onclick=()=>{
     if(room.settings.mode===MODE.telepathy){
       const matches=Array.from(root.querySelectorAll<HTMLInputElement>(".same-answer:checked"),b=>Number(b.value));
@@ -230,6 +288,10 @@ export function bindFestival(root:HTMLElement,room:Room,send:(m:ClientMsg)=>void
       return;
     }
     if(word && !word.reportValidity())return;
+    if(slotButtons.length){
+      send({t:"festival",turn,choice:picks[0],funny:picks[1]});
+      return;
+    }
     const val=(s:string)=>root.querySelector<HTMLSelectElement>(s)?.value;
     send({t:"festival",turn,text:word?.value,choice:Number(val(".pick")),funny:val(".funny")?Number(val(".funny")):undefined});
   };

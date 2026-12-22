@@ -98,7 +98,7 @@ export async function run(){
             await shot(b,"vote");
           }
           for(const [i,p] of group.entries()){
-            if(mode===11)await p.selectOption(".pick",String((i+1)%group.length));
+            if(mode===11)await p.locator(".piece").nth((i+1)%group.length).locator("canvas").click();
             await p.click(".cast");
           }
         }
