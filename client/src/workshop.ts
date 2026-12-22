@@ -38,6 +38,8 @@ export function chooseGame(start:(mode:number)=>void) {
 }
 
 const saveKey="oi.sketch.";
+/** 保存する前の描きかけ。別のアプリへ移って画面が閉じられても続きから描ける */
+const draftKey="oi.sketch.draft";
 function freeDraw() {
   const dialog=panel("free-draw","自由お絵描き",`<div class="desk">
     <nav><select aria-label="背景"><option value="">白紙</option>${ART.map((a,i)=>`<option value="${a.id}">${i+1}. ${escapeText(a.theme)}</option>`).join("")}</select>
@@ -51,7 +53,14 @@ function freeDraw() {
   const status=dialog.querySelector("small")!;
   let work:Sketch={art:"",layers:[[]]};
   let dirty=false;
-  const discard=()=>!dirty || window.confirm("保存していない変更を破棄しますか？");
+  const keepDraft=()=>{
+    try {localStorage.setItem(draftKey,JSON.stringify(work));} catch {/* 容量不足のときは残さない */}
+  };
+  const discard=()=>{
+    if(dirty && !window.confirm("保存していない変更を破棄しますか？"))return false;
+    localStorage.removeItem(draftKey);
+    return true;
+  };
   dialog.oncancel=e=>{if(!discard()) e.preventDefault();};
   dialog.querySelector(".dismiss")!.addEventListener("click",e=>{
     if(!discard()) e.stopImmediatePropagation();
@@ -71,11 +80,20 @@ function freeDraw() {
       work.layers=[lines];
       dirty=true;
       status.textContent="未保存";
+      keepDraft();
     });
     dialog.querySelector<HTMLButtonElement>(".png")!.onclick=api.download;
     dialog.querySelector<HTMLButtonElement>(".movie")!.onclick=api.replay;
   }
+  let draft:Sketch|undefined;
+  try {draft=JSON.parse(localStorage.getItem(draftKey) ?? "null") ?? undefined;} catch {/* 壊れていたら白紙から */}
+  if(draft?.layers?.[0]?.length)work=draft;
+  bg.value=work.art;
   mount();
+  if(work===draft) {
+    dirty=true;
+    status.textContent="前回の続き（未保存）";
+  }
   bg.onchange=()=>{
     if(!discard()) {bg.value=work.art;return;}
     work={art:bg.value,layers:[[]]};
@@ -87,6 +105,7 @@ function freeDraw() {
       if(localStorage.getItem(key) && !confirm("作品 "+slot.value+" に上書きしますか？")) return;
       localStorage.setItem(key,JSON.stringify(work));
       dirty=false;
+      localStorage.removeItem(draftKey);
       status.textContent="この端末に保存済み";
     } catch {status.textContent="容量不足。PNGで保存してください";}
   };

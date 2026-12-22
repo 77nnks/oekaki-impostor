@@ -19,7 +19,7 @@ export function favorites():number[] {
 
 export function openParty(room:Room,id:string|null,send:(m:ClientMsg)=>void) {
   const host=room.players.some(p=>p.id===id && p.isHost);
-  const n=Math.max(2,room.players.length);
+  const n=Math.max(2,room.players.filter(p=>p.connected).length);
   const preset={mode:0,memorizeSec:n===2?12:15,drawSec:n===2?25:20,revealSec:n===2?30:25,cycles:n===4?2:3,quick:1};
   const dialog=panel("party-panel","パーティー広場",`
     <nav><button data-tab="tour">ツアー</button><button data-tab="ballot">投票</button><button data-tab="tempo">遊び方</button><button data-tab="park">広場</button><button data-tab="games">新ゲーム</button><button data-tab="faves">スタンプ</button><button data-tab="prompt">お題</button></nav>
@@ -142,7 +142,7 @@ function updateBallot(room:Room){
   const choice=page.querySelector<HTMLElement>(".ballot-choice")!;
   const select=choice.querySelector("select")!;
   const vote=room.party?.ballot;
-  const n=room.players.length;
+  const n=room.players.filter(p=>p.connected).length;
   const key=JSON.stringify([vote,n,room.settings.mode,!!room.tour]);
   if(page.dataset.state===key)return;
   page.dataset.state=key;

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ART } from "../../shared/src/art";
 import { awardsFor, emptyStats } from "../src/game/awards";
 import type { ServerMsg, Stroke } from "../../shared/src/protocol";
-import { DEFAULT_RULES, FAST_RULES, Game, MAX_PLAYERS, MAX_WATCHERS, type GameIO } from "../src/game/game";
+import { DEFAULT_RULES, FAST_RULES, Game, AWAY_MS, type LobbyMemo, MAX_PLAYERS, MAX_WATCHERS, type GameIO } from "../src/game/game";
 import { startSolo } from "../src/game/solo";
 import { seededRng } from "../src/game/rng";
 
@@ -83,6 +83,64 @@ describe("部屋の進行", () => {
     g.join("えかき", b);
     expect(names()).toContain("えかき2");
     expect(new Set(names()).size).toBe(names().length);
+  });
+
+  it("待合室で通信が切れても、しばらくは席と部屋主を残す", () => {
+    const f = fakeIO();
+    const g = new Game("ABCD", f.io, FAST_RULES);
+    const a = g.join("あ") as string, b = g.join("い") as string, c = g.join("う") as string;
+    const room = () => {
+      const m = f.last(b, "room");
+      if (m?.t !== "room") throw new Error("部屋がない");
+      return m;
+    };
+    const host = () => room().players.find((p) => p.isHost)?.id;
+    g.leave(a);
+    expect(host()).toBe(b); // 切れている間は次の人が代わる
+    expect(room().players.map((p) => p.connected)).toEqual([false, true, true]);
+    f.advance(AWAY_MS - 1);
+    expect(g.join("あ", a)).toBe(a);
+    expect(host()).toBe(a);
+    f.advance(AWAY_MS); // 戻った後は、前の期限で外されない
+    expect(room().players.length).toBe(3);
+    g.leave(c, true); // 自分で出た人の席は残さない
+    expect(room().players.map((p) => p.id)).toEqual([a, b]);
+    g.leave(a);
+    g.handle(b, { t: "start" }); // つながっている人が1人だけでは始まらない
+    expect(g.phaseKind).toBe("lobby");
+    f.advance(AWAY_MS);
+    expect(room().players.map((p) => p.id)).toEqual([b]);
+  });
+
+  it("切れたままの人は外して始め、満員なら新しい人に席をゆずる", () => {
+    const f = fakeIO();
+    const g = new Game("ABCD", f.io, FAST_RULES);
+    const ids = Array.from({ length: MAX_PLAYERS }, (_, i) => g.join(`p${i}`) as string);
+    g.leave(ids[1]);
+    const e = g.join("新しい人") as string;
+    g.leave(ids[2]);
+    g.handle(ids[0], { t: "start" });
+    const m = f.last(ids[0], "room");
+    expect(m?.t === "room" && m.players.map((p) => p.id)).toEqual([ids[0], ids[3], e]);
+    expect(m?.t === "room" && m.phase.kind === "playing" && m.phase.rounds).toBe(3);
+  });
+
+  it("部屋が片付いて作り直されても、設定と部屋主が戻る", () => {
+    const f = fakeIO();
+    const memos: LobbyMemo[] = [];
+    const io = { ...f.io, saveLobby: (m: LobbyMemo) => void memos.push(m) };
+    const before = new Game("ABCD", io, DEFAULT_RULES);
+    const a = before.join("あ") as string;
+    before.handle(a, { t: "settings", settings: { cycles: 3, drawSec: 30 } });
+    expect(memos.length).toBe(2); // 変わったときだけ保存する
+    const after = new Game("ABCD", io, DEFAULT_RULES);
+    after.restore(memos.at(-1)!);
+    const b = after.join("先に来た友だち") as string;
+    expect(after.join("あ", a)).toBe(a);
+    const m = f.last(b, "room");
+    if (m?.t !== "room") throw new Error("部屋がない");
+    expect(m.players.map((p) => [p.id, p.isHost])).toEqual([[a, true], [b, false]]);
+    expect([m.settings.cycles, m.settings.drawSec]).toEqual([3, 30]);
   });
 
   it("待合室で参加し、部屋主が始めると対戦中になり、時間で結果に進む", () => {

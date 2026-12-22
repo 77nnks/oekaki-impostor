@@ -26,6 +26,8 @@ export async function run() {
     for (const [width, height] of SIZES) {
       await p.setViewportSize({ width, height });
       await p.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      // 画面が切り替わる動き(下から6pxずれて入る)の途中を、はみ出しと数えない
+      await p.evaluate(() => Promise.allSettled((document.querySelector(".arriving")?.getAnimations() ?? []).map((m) => m.finished)));
       const bad = await p.evaluate(inspect, buttons);
       if (bad.length) problems.push(`${label} ${width}×${height}: ${bad.join("、")}`);
       if (width === 863 || width === 412) await shot(p, `${label}-${width}`);

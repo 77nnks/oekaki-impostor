@@ -52,6 +52,9 @@ export function prepareRejoin(code: string, playerId: string) {
   sessionStorage.setItem(`oi.player.${code}`, playerId);
 }
 
+/** 退出ではなく、つなぎ直すために閉じるときの番号 */
+const DROPPED = 4003;
+
 export class Connection {
   private ws: WebSocket | null = null;
   private closedByUser = false;
@@ -64,8 +67,26 @@ export class Connection {
     clearTimeout(this.handshake);
     const old = this.ws;
     this.ws = null;
-    old?.close();
+    old?.close(DROPPED);
     this.onStatus("closed");
+  };
+  /** 別のアプリへ移っていた間に切れた回線を、画面に戻ったらすぐつなぎ直す */
+  private hiddenAt = 0;
+  private visible = () => {
+    if (document.hidden) {
+      this.hiddenAt = Date.now();
+      return;
+    }
+    if (!this.welcomed || this.closedByUser) return;
+    this.retry = 0;
+    // スマホは裏に回ると、切れた知らせがないまま通信が止まることがある
+    if (this.ws && matchMedia("(pointer: coarse)").matches && Date.now() - this.hiddenAt > 10_000) {
+      const old = this.ws;
+      this.ws = null;
+      clearTimeout(this.handshake);
+      old.close(DROPPED);
+    }
+    this.connect();
   };
   private online = () => {
     if (this.welcomed && !this.ws) this.connect();
@@ -88,6 +109,7 @@ export class Connection {
     this.ws = ws;
     window.addEventListener("online", this.online);
     window.addEventListener("offline", this.offline);
+    document.addEventListener("visibilitychange", this.visible);
     this.handshake = window.setTimeout(() => {
       if (this.ws === ws) ws.close();
     }, 10000);
@@ -127,7 +149,7 @@ export class Connection {
       if (this.retry < 10) {
         // 回線が一瞬切れても同じプレイヤーとして戻れるよう、少し待って再接続する(最大でおよそ40秒)
         this.onStatus("closed");
-        this.retry++;
+        if (!document.hidden || this.retry < 5) this.retry++; // 裏に回っている間は、あきらめる回数に数えない
         this.retryTimer = window.setTimeout(() => this.connect(), Math.min(5000, 500 * 2 ** (this.retry - 1)));
       } else this.onStatus("lost");
     };
@@ -146,7 +168,8 @@ export class Connection {
     clearTimeout(this.handshake);
     window.removeEventListener("online", this.online);
     window.removeEventListener("offline", this.offline);
-    this.ws?.close();
+    document.removeEventListener("visibilitychange", this.visible);
+    this.ws?.close(1000);
   }
 }
 

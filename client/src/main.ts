@@ -11,6 +11,7 @@ import type { ClientMsg, FinaleResult, GameSettings, ServerMsg } from "../../sha
 import { PARTY_MODES, MEDALS, DEFAULT_SETTINGS, SETTING_CHOICES, WORLDS, DIFFICULTIES } from "../../shared/src/protocol";
 import { APP_BUILD, IS_APP, Connection, createRoom, forgetLastRoom, getServerUrl, inviteUrl, lastRoom, prepareRejoin, setServerUrl } from "./net";
 import { clearMoments, highlights, clearGallery, galleryButton, openGallery, rememberAnswer } from "./gallery";
+import { pausableClock } from "./clock";
 import { setupLayout } from "./layout";
 import { startSolo } from "../../server/src/game/solo";
 import { DEFAULT_RULES, FAST_RULES } from "../../server/src/game/game";
@@ -53,6 +54,8 @@ const state = {
   room: null as Room | null,
   finale: null as FinaleResult | null,
   clockOffset: 0,
+  /** 1人モードを一時停止した時刻(止めていなければ0) */
+  pausedAt: 0,
   error: "",
   /** 遊び方の説明を重ねて出しているか */
   howto: false,
@@ -104,7 +107,7 @@ function esc(s: string): string {
 }
 
 function secondsLeft(endsAt: number): number {
-  return Math.max(0, Math.ceil((endsAt - (Date.now() + state.clockOffset)) / 1000));
+  return Math.max(0, Math.ceil((endsAt - ((state.pausedAt || Date.now()) + state.clockOffset)) / 1000));
 }
 
 function myName(): string {
@@ -302,6 +305,7 @@ function enterSolo(name: string) {
   const historyKey = "oi.soloArt";
   const history = new Set((localStorage.getItem(historyKey) ?? "").split(","));
   const usedArt = new Set(ART.filter(a => history.has(a.id)).map(a => a.id));
+  const clock = pausableClock();
   const solo = startSolo({
     usedArt,
     humanName: name,
@@ -312,11 +316,8 @@ function enterSolo(name: string) {
       }
       onMessage(msg);
     },
-    now: () => Date.now(),
-    setTimer: (ms, fn) => {
-      const h = setTimeout(fn, ms);
-      return () => clearTimeout(h);
-    },
+    now: clock.now,
+    setTimer: clock.setTimer,
     rng: Math.random,
     newId: () => `local-${++n}`,
     // ?fast=1 でも、再生と比較を確認する答え合わせだけは通常の時間を使う
@@ -330,7 +331,28 @@ function enterSolo(name: string) {
       leaveRoom();
     });
   };
-  state.conn = { send, close: solo.stop };
+  // 電話や別のアプリで画面を離れたら止めておき、戻ってきた人が押したら続ける
+  const pause = () => {
+    if (!document.hidden || state.pausedAt || state.room?.phase.kind !== "playing") return;
+    state.pausedAt = clock.pause();
+    const dialog = panel("solo-pause", "一時停止中", `<p>画面を離れたので、時間を止めています。</p><button class="resume primary big">つづける</button>`);
+    dialog.querySelector<HTMLButtonElement>(".resume")!.onclick = () => dialog.close();
+    dialog.addEventListener("close", () => {
+      state.pausedAt = 0;
+      if (state.conn !== conn) return;
+      state.clockOffset = clock.resume();
+      renderSoft();
+    });
+  };
+  document.addEventListener("visibilitychange", pause);
+  const conn = {
+    send,
+    close: () => {
+      document.removeEventListener("visibilitychange", pause);
+      solo.stop();
+    },
+  };
+  state.conn = conn;
   render();
 }
 
@@ -473,7 +495,7 @@ function playersHtml(room: Room): string {
   return `<ul class="players">${room.players
     .map(
       (p) =>
-        `<li class="player${p.id === state.playerId ? " me" : ""}${p.connected ? "" : " off"}">${portrait(p.avatar)}<span>${room.party?.ready.includes(p.id)?"✅":""}${p.isHost ? icon("crown") : ""}${esc(p.name)}${p.id === state.playerId ? "(あなた)" : ""}<small>${titleOf(p.avatar)}</small></span></li>`,
+        `<li class="player${p.id === state.playerId ? " me" : ""}${p.connected ? "" : " off"}">${portrait(p.avatar)}<span>${room.party?.ready.includes(p.id)?"✅":""}${p.isHost ? icon("crown") : ""}${esc(p.name)}${p.id === state.playerId ? "(あなた)" : ""}<small>${p.connected ? titleOf(p.avatar) : "つなぎ直し待ち"}</small></span></li>`,
     )
     .join("")}</ul>${
     room.watchers.length
@@ -539,8 +561,9 @@ function settingsHtml(room: Room, isHost: boolean): string {
   const active = presets.findIndex(({ values }) => (Object.keys(values) as (keyof typeof values)[]).every((k) => values[k] === s[k]));
   const buttons = presets.map(({ label }, i) =>
     `<button data-preset="${i}" aria-pressed="${i === active}">${label}</button>`).join("");
-  const duration = room.players.length < 2 ? "2人以上で開始できます" :
-    `${room.players.length}人で1試合 ・ ${s.quick ? "最長" : "約"}${Math.floor(room.matchSeconds / 60)}分${room.matchSeconds % 60}秒`;
+  const here = room.players.filter((p) => p.connected).length;
+  const duration = here < 2 ? "2人以上で開始できます" :
+    `${here}人で1試合 ・ ${s.quick ? "最長" : "約"}${Math.floor(room.matchSeconds / 60)}分${room.matchSeconds % 60}秒`;
   return `<div class="settings">
     <h4 class="stage-heading"><button class="extras-open" title="特殊ルール">${s.mode>=MODE.oneStroke?PARTY_MODES[s.mode]:s.mode===MODE.oogiri?"お絵描き大喜利":s.mode===MODE.relay?"リレーお絵描き":s.mode === MODE.guessDrawer ? "描き手推理" : s.mode === MODE.together ? "同時加筆" : "特殊ルール"}${s.mode>=MODE.oogiri?"":s.lastBoost + s.rotateTools + s.secret || ""}<span class="preset-caption"> ・ ${s.mode>=MODE.oogiri?"変更":presets[active]?.label ?? "カスタム"}</span></button>
       <button class="stage-pick" title="ステージ設定" ${isHost ? "" : "disabled"}>${WORLDS[s.world]}・${DIFFICULTIES[s.difficulty]}${isHost ? " ▾" : ""}</button></h4>
@@ -567,9 +590,10 @@ function roomHtml(): string {
   const solo = state.code === "1人";
   if (ph.kind === "lobby") {
     const { mode, world, difficulty } = room.settings;
-    const tooFewStages = (room.tour?.modes??[mode]).some(needsArtPerPlayer) && stagePool(world, difficulty).length < room.players.length;
+    const here = room.players.filter((p) => p.connected).length;
+    const tooFewStages = (room.tour?.modes??[mode]).some(needsArtPerPlayer) && stagePool(world, difficulty).length < here;
     const needsThree=(room.tour?.modes??[mode]).some(modeNeedsThree);
-    const canStart = me?.isHost && !tooFewStages && room.players.length >= (needsThree?3:2);
+    const canStart = me?.isHost && !tooFewStages && here >= (needsThree?3:2);
     return `<div class="room lobby">
       <section class="paper gathering">
         <h2>${solo ? icon("solo")+"1人で遊ぶ" : `<button class="party-open">🎉 パーティー</button><button class="party-ready" aria-pressed="${room.party?.ready.includes(me?.id??"")}" ${me?"":"disabled"}>${room.party?.ready.includes(me?.id??"")?"準備OK ✓":"準備完了"}</button>`}</h2>

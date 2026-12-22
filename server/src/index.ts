@@ -1,7 +1,7 @@
 // Cloudflare Worker: 部屋コードの発行と、部屋(Durable Object)へのWebSocket中継
 import { DurableObject } from "cloudflare:workers";
 import { PROTOCOL_VERSION, type ClientMsg, type ServerMsg } from "../../shared/src/protocol";
-import { DEFAULT_RULES, FAST_RULES, Game } from "./game/game";
+import { DEFAULT_RULES, FAST_RULES, Game, type LobbyMemo } from "./game/game";
 import { checkProtocol } from "./game/version";
 import { artKey, attachColorMaps, parseArtPath } from "../../shared/src/art";
 import artColors from "../../shared/src/art-colors.json";
@@ -105,6 +105,7 @@ export class Room extends DurableObject<Env> {
   async claim(code: string): Promise<boolean> {
     const existing = await this.ctx.storage.get<{ code: string; createdAt: number }>("room");
     if (existing && (this.sockets.size > 0 || Date.now() - existing.createdAt < ROOM_TTL_MS)) return false;
+    await this.ctx.storage.delete("lobby");
     await this.ctx.storage.put("room", { code, createdAt: Date.now() });
     this.game = null;
     return true;
@@ -113,7 +114,14 @@ export class Room extends DurableObject<Env> {
   async fetch(request: Request): Promise<Response> {
     const info = await this.ctx.storage.get<{ code: string }>("room");
     if (!info) return json({ error: "その部屋コードは見つかりません" }, 404);
-    this.game ??= this.createGame(info.code);
+    if (!this.game) {
+      // 全員の通信が切れて部屋が片付いた後でも、待合室の設定と部屋主を引き継ぐ
+      const memo = await this.ctx.storage.get<LobbyMemo>("lobby");
+      if (!this.game) {
+        this.game = this.createGame(info.code);
+        if (memo) this.game.restore(memo);
+      }
+    }
 
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
@@ -164,14 +172,15 @@ export class Room extends DurableObject<Env> {
       if (playerId) game.handle(playerId, msg);
     });
 
-    const onClose = () => {
+    const onClose = (left: boolean) => {
       const playerId = this.sockets.get(server);
       if (!this.sockets.has(server)) return;
       this.sockets.delete(server);
-      if (playerId && ![...this.sockets.values()].includes(playerId)) this.game?.leave(playerId);
+      if (playerId && ![...this.sockets.values()].includes(playerId)) this.game?.leave(playerId, left);
     };
-    server.addEventListener("close", onClose);
-    server.addEventListener("error", onClose);
+    // 「退出」はコード1000で閉じる(古いアプリは番号なし=1005)。それ以外は通信が切れたとみなす
+    server.addEventListener("close", (ev) => onClose(ev.code === 1000 || ev.code === 1005));
+    server.addEventListener("error", () => onClose(false));
 
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -195,6 +204,7 @@ export class Room extends DurableObject<Env> {
       },
       rng: Math.random,
       newId: () => crypto.randomUUID(),
+      saveLobby: (memo) => void this.ctx.storage.put("lobby", memo),
     }, this.env.FAST_RULES === "1" ? FAST_RULES : DEFAULT_RULES);
   }
 }

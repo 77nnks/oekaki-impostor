@@ -64,3 +64,8 @@
 .choices-grid button[data-game="-2"] { grid-column: 1 / -1; padding-block: .6em; background: #d9c8f3; }
 @media (max-width: 360px) { .room .lobby-go .turn-page { font-size: .85rem; } }
 @media (max-height: 340px) { .room .lobby-go button { margin-block: 0 3px; } }
+
+/* 1人モードの一時停止: 絵を隠して、止めている間に見られないようにする */
+.solo-pause { text-align: center; }
+.solo-pause .dismiss { display: none; }
+.solo-pause::backdrop { background: #4b3528; }
