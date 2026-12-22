@@ -65,3 +65,9 @@ export async function tapAt(p, at = [0.45, 0.45]) {
   await p.mouse.click(box.x + box.width * at[0], box.y + box.height * at[1]);
   await p.click(".tap-confirm");
 }
+
+/** ページの中の非同期の条件が成り立つまで待つ(waitForFunction は Promise を返す条件を待たずに通してしまう) */
+export async function until(p, condition, label, ms = 20000) {
+  for (const end = Date.now() + ms; Date.now() < end; await p.waitForTimeout(50)) if (await p.evaluate(condition)) return;
+  throw new Error(`待っても成り立たない: ${label}`);
+}

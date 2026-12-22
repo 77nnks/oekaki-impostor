@@ -3,6 +3,7 @@
 import { BRUSH_RADII, type RoundAnswer, type Stroke } from "../../shared/src/protocol";
 import { findArt } from "../../shared/src/art";
 import { getServerUrl } from "./net";
+import { checkServer } from "./offline";
 import { GRID_W, GRID_H, newGrid, paintStroke } from "../../server/src/game/paint";
 import { regions } from "../../server/src/game/scoring";
 import { drawSampleArt } from "./sampleArt";
@@ -27,6 +28,7 @@ export function loadArt(id: string, palette: readonly string[], prefetch = false
           img.crossOrigin = "anonymous";
           img.onload = () => resolve(img);
           img.onerror = () => {
+            void checkServer();
             // 先読み失敗時は表示時に再取得。表示中の代替画像は回の途中で変えない。
             if (prefetch && cache.get(url) === p) cache.delete(url);
             resolve(drawSampleArt("sample-room", findArt(id)?.palette ?? palette));

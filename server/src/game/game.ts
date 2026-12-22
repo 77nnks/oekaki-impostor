@@ -9,7 +9,7 @@ import { cleanAvatar, type Avatar } from "../../../shared/src/avatar";
 // 加筆の場所(升目)と線は、公開まで見つける人に送らない。
 import type { ArtworkPin, NightStats, ClientMsg, FinaleResult, JudgeResult, Phase, PlayerInfo, RoundAnswer, RoundInfo, ServerMsg, Stroke } from "../../../shared/src/protocol";
 import { ballotModes, MEDALS, REVIEW_MS, type Tap, cycleBrushes, DEFAULT_SETTINGS, SETTING_CHOICES, STAMPS, STAMP_INTERVAL_MS, type GameSettings } from "../../../shared/src/protocol";
-import { HIT_CELLS, ART_WIDTH, ART_HEIGHT, findArt, pickArt, stagePool } from "../../../shared/src/art";
+import { HIT_CELLS, ART_WIDTH, ART_HEIGHT, findArt, pickArt, stagePool, type ArtEntry } from "../../../shared/src/art";
 import { awardsFor, emptyStats } from "./awards";
 import { cpuFind, cpuStrokes } from "./cpu";
 import { background, Ink, regions, type Region } from "./scoring";
@@ -184,6 +184,8 @@ export class Game {
     private rules: Rules = DEFAULT_RULES,
     private minPlayers = MIN_PLAYERS,
     private usedArt = new Set<string>(),
+    /** 出題する絵をさらに絞る(1人モードで通信がないとき、端末にある絵だけにする) */
+    private narrow: (pool: readonly ArtEntry[]) => readonly ArtEntry[] = (pool) => pool,
   ) {}
 
   // --- 参加と退出 ---
@@ -776,7 +778,7 @@ export class Game {
   }
 
   private pickStage() {
-    return pickArt(this.io.rng, this.usedArt, this.matchArt, stagePool(this.world, this.difficulty));
+    return pickArt(this.io.rng, this.usedArt, this.matchArt, this.narrow(stagePool(this.world, this.difficulty)));
   }
 
   private makeRound(index: number, art = this.pickStage()): RoundState {
