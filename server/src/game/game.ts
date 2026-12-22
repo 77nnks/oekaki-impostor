@@ -847,7 +847,7 @@ export class Game {
     this.setStep("draw", ms, () => this.startReveal());
     if (drawer?.cpu) {
       const brushes = cycleBrushes(this.extras.rotateTools, r.info.cycle);
-      for (const s of cpuStrokes(this.io.rng, r.info.palette, this.rules.cpuLevel)) {
+      for (const s of cpuStrokes(this.io.rng, r.info.palette, this.rules.cpuLevel, r.ink)) {
         this.addStroke(r, brushes.includes(s.brush) ? s : { ...s, brush: brushes[0] });
       }
     } else this.sendDrawn(r);

@@ -1,5 +1,5 @@
 import type { Stroke } from "../../../shared/src/protocol";
-import { GRID_W, GRID_H, paintStroke, type Grid } from "./paint";
+import { CELL, GRID_W, GRID_H, paintStroke, type Grid } from "./paint";
 
 const size = GRID_W * GRID_H;
 
@@ -40,6 +40,13 @@ export class Ink {
         this.colors[j] = base[j] + alpha * (rgb[k] - base[j]);
       }
     });
+  }
+
+  /** 元の絵のその場所と、color との差(採点と同じ測り方。0〜255) */
+  contrast(color: string, x: number, y: number) {
+    const i = 3 * (Math.min(GRID_H - 1, Math.floor(y / CELL)) * GRID_W + Math.min(GRID_W - 1, Math.floor(x / CELL)));
+    const [r, g, b] = [1, 3, 5].map((k, n) => parseInt(color.slice(k, k + 2), 16) - this.original[i + n]);
+    return Math.sqrt(.3 * r * r + .59 * g * g + .11 * b * b);
   }
 
   weight(i: number) {

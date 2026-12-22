@@ -98,6 +98,36 @@ describe("CPUの強さ", () => {
   });
 });
 
+describe("CPUの落書き", () => {
+  it("どの形も、大きさや傾きが変わっても1つの加筆として数えられる", async () => {
+    const { DOODLES, placeDoodle } = await import("../src/game/doodles");
+    const { regions } = await import("../src/game/scoring");
+    const { seededRng } = await import("../src/game/rng");
+    const rng = seededRng(4);
+    for (const [name, doodle] of Object.entries(DOODLES)) for (const radius of [26, 38, 50, 62]) for (let t = 0; t < 10; t++) {
+      const g = newGrid();
+      const { main, accent } = placeDoodle(rng, doodle, 500, 500, radius);
+      for (const points of [...main, ...accent]) paintStroke(g, s(points), 0);
+      expect(regions(g).parts.size, `${name} ${radius}`).toBe(1);
+    }
+  });
+
+  it("正しい形の線だけを描き、元の絵に溶ける色は避ける", async () => {
+    const { cpuStrokes } = await import("../src/game/cpu");
+    const { Ink, background } = await import("../src/game/scoring");
+    const { seededRng } = await import("../src/game/rng");
+    const rng = seededRng(5);
+    const ink = new Ink(background()); // 一面の灰色 #808080
+    const pal = ["#828282", "#7a7a7a", "#ff0000"];
+    for (let t = 0; t < 200; t++) for (const st of cpuStrokes(rng, pal, t % 3, ink)) {
+      expect(validStroke(st, pal)).toBe(true);
+      expect(st.color).toBe("#ff0000");
+    }
+    // 見える色が1つもないときも、描かずに終わらない
+    expect(cpuStrokes(rng, pal.slice(0, 2), 1, ink).length).toBeGreaterThan(0);
+  });
+});
+
 it("見えなくなる濃さや指定外の値を受け付けない", () => {
   const line=s([1,2,3,4]);
   for(const opacity of [70,85,100]) expect(validStroke({...line,opacity},[line.color])).toBe(true);
