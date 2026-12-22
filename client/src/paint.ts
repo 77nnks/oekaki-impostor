@@ -6,6 +6,7 @@ import { getServerUrl } from "./net";
 import { GRID_W, GRID_H, newGrid, paintStroke } from "../../server/src/game/paint";
 import { regions } from "../../server/src/game/scoring";
 import { drawSampleArt } from "./sampleArt";
+import type { Spot } from "./spot";
 
 const cache = new Map<string, Promise<CanvasImageSource>>();
 
@@ -249,4 +250,12 @@ export function drawStroke(g: CanvasRenderingContext2D, s: Stroke) {
     }
   }
   g.restore();
+}
+
+/** 答えの場所に丸を付ける */
+export function ring(g: CanvasRenderingContext2D, { x, y, radius }: Spot, color: string) {
+  g.beginPath();
+  g.arc(x, y, radius + 30, 0, Math.PI * 2);
+  g.lineWidth = 14; g.strokeStyle = "white"; g.stroke();
+  g.lineWidth = 8; g.strokeStyle = color; g.stroke();
 }

@@ -19,7 +19,7 @@ export async function run() {
       }
     }
     await sizes(".title");
-    for (const [button,dialog] of [[".open-atelier",".atelier"],[".open-records",".records"],[".to-challenge",".challenge"]]) {
+    for (const [button,dialog] of [[".open-atelier",".atelier"],[".open-records",".records"],[".to-challenge",".challenge"],[".to-daily",".daily"]]) {
       await p.click(button);
       await p.waitForTimeout(250);
       await sizes("dialog"+dialog);

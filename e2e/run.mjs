@@ -1,6 +1,6 @@
-// ブラウザ自動プレイをまとめて実行する。使い方: node e2e/run.mjs [quality challenge zoom updates preferences atelier navigation solo multiplayer social workshop mobile party creations festival crowd votes first away]
+// ブラウザ自動プレイをまとめて実行する。使い方: node e2e/run.mjs [quality challenge daily zoom updates preferences atelier navigation solo multiplayer social workshop mobile party creations festival crowd votes first away]
 // 画面の保存先は SHOTDIR(既定 e2e/out)。失敗すると終了コード1。
-const all = ["quality", "challenge", "zoom", "updates", "preferences", "atelier", "navigation", "solo", "multiplayer", "social", "workshop", "mobile", "party", "creations", "festival", "crowd", "votes", "first", "away"];
+const all = ["quality", "challenge", "daily", "zoom", "updates", "preferences", "atelier", "navigation", "solo", "multiplayer", "social", "workshop", "mobile", "party", "creations", "festival", "crowd", "votes", "first", "away"];
 const names = process.argv.slice(2).length ? process.argv.slice(2) : all;
 let failed = 0;
 for (const name of names) {

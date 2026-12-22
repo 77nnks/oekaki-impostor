@@ -1,12 +1,12 @@
 import { ART, ART_WIDTH as W, ART_HEIGHT as H, pickArt } from "../../shared/src/art";
-import { drawStroke, loadArt } from "./paint";
+import { drawStroke, loadArt, ring } from "./paint";
 import { panel } from "./panel";
 import { myAvatar } from "./wardrobe";
 import { best, bond } from "./bond";
 import { sfx, setScene } from "./sound";
 import { bindZoom, zoomButtons } from "./zoom";
 import { portrait } from "./portrait";
-import type { Stroke } from "../../shared/src/protocol";
+import { findSeconds, memorizeSeconds, planSpot, reach, spotStroke } from "./spot";
 
 const themes = [
   ["すべて", /./], ["海・水辺", /海|港|水|川|河|釣|湖|池|船|渓流/],
@@ -71,21 +71,9 @@ export function challenge() {
     focus(1);
     marks.clearRect(0,0,W,H);
     art.drawImage(img,0,0,W,H);
-    const x = 145+Math.floor(Math.random()*(W-290));
-    const y = 179+Math.floor(Math.random()*(H-280));
     const difficulty = Math.min(8,Math.floor(combo/2));
-    const radius = 66-5*difficulty;
-    const pixel = art.getImageData(x,y,1,1).data;
-    const contrast = (color:string) => [0,1,2].reduce((v,i)=>v+Math.abs(pixel[i]-parseInt(color.slice(1+2*i,3+2*i),16)),0);
-    const palette = [...entry.palette].sort((a,b)=>contrast(b)-contrast(a));
-    const points:number[]=[];
-    const style = Math.floor(Math.random()*3);
-    for(let i=0;i<=40;i++) {
-      const a=i*Math.PI/20;
-      const r=style===0 ? radius*(.72+.23*Math.cos(5*a)) : radius*.77;
-      points.push(x+Math.round(r*Math.cos(a)), y+Math.round(r*Math.sin(a)*(style===1?.48:1)));
-    }
-    const stroke:Stroke = {points,brush:"pen",size:difficulty>=4?0:1,color:palette[Math.floor(Math.random()*3)]};
+    const spot = planSpot(Math.random,difficulty);
+    const stroke = spotStroke(spot,art.getImageData(spot.x,spot.y,1,1).data,entry.palette);
     function result(hit:boolean) {
       if (!active) return;
       active=false;
@@ -97,10 +85,7 @@ export function challenge() {
       else { lives--; combo=0; sfx.bad(); }
       if (score>old) localStorage.setItem("oi.challenge",String(score));
       focus(1);
-      marks.beginPath();
-      marks.arc(x,y,radius+30,0,Math.PI*2);
-      marks.lineWidth=14; marks.strokeStyle="white"; marks.stroke();
-      marks.lineWidth=8; marks.strokeStyle=hit?"#15876e":"#d54032"; marks.stroke();
+      ring(marks,spot,hit?"#15876e":"#d54032");
       update();
       const bonus = old<600 && score>=600 ? "星探しのマント解放！" : old<300 && score>=300 ? "称号「星の目」解放！" : "";
       message.textContent = !lives ? "終了！ "+round+"問で "+score+"点" : hit ? "正解！ ＋"+reward+"点　"+bonus : "正解は赤い丸の中！";
@@ -111,15 +96,15 @@ export function challenge() {
     ink.onpointerdown=e=>{
       if(!active || !e.isPrimary) return;
       const b=ink.getBoundingClientRect();
-      result(Math.hypot((e.clientX-b.x)*W/b.width-x,(e.clientY-b.y)*H/b.height-y)<=radius+34);
+      result(Math.hypot((e.clientX-b.x)*W/b.width-spot.x,(e.clientY-b.y)*H/b.height-spot.y)<=reach(spot));
     };
-    countdown(Math.max(3,7-difficulty),"元の絵を覚えよう",()=>{
+    countdown(memorizeSeconds(difficulty),"元の絵を覚えよう",()=>{
       focus(1);
       drawStroke(art,stroke);
       active=true;
       ink.classList.add("tappable");
       sfx.step();
-      countdown(14-difficulty,"増えた印をタップ！",()=>result(false));
+      countdown(findSeconds(difficulty),"増えた印をタップ！",()=>result(false));
     });
   }
   update();
