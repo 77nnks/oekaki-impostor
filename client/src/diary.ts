@@ -72,7 +72,9 @@ async function picture(canvas: HTMLCanvasElement, page: Pick<Page, "day" | "topi
 }
 
 export function openDiary() {
-  const today = dayOf(Date.now());
+  // 開いたまま日付が変わることがあるので、画面を切り替えるたびに読み直す
+  let today = "";
+  const readDay = () => { today = dayOf(Date.now()); };
   const dialog = panel("diary", "今日のお題", `<div class="desk"><nav></nav><div class="diary-page"></div></div>`);
   dialog.classList.add("free-draw");
   const title = dialog.querySelector("h2")!;
@@ -83,6 +85,7 @@ export function openDiary() {
   let flush = async () => {};
   /** 後から始めた切り替えだけを画面に出す */
   let view = 0;
+  let editing = false;
 
   function button(text: string, onclick: () => void, className = "") {
     const b = document.createElement("button");
@@ -119,13 +122,14 @@ export function openDiary() {
   }
 
   /** 1日分の絵。今日なら描けて、描くたびに自動で保存する */
-  async function show(day: string) {
+  async function show(day = dayOf(Date.now())) {
     const id = ++view;
+    readDay();
     await flush();
     let page: Page | undefined, broken = false;
     try { page = await load(day); } catch { broken = true; }
     if (id !== view || !dialog.open) return;
-    const editable = day === today;
+    const editable = editing = day === today;
     const topic = page?.topic ?? topicOf(day);
     clear();
     title.textContent = editable ? "今日のお題" : `${shortDay(day)} のお題`;
@@ -165,12 +169,14 @@ export function openDiary() {
   /** 1か月の絵を並べる */
   async function calendar(month: string) {
     const id = ++view;
+    readDay();
     await flush();
     flush = async () => {};
     let list: Page[] = [], broken = false;
     try { list = await all(); } catch { broken = true; }
     if (id !== view || !dialog.open) return;
     clear();
+    editing = false;
     title.textContent = "絵日記";
     const drawn = new Map(list.map((p) => [p.day, p]));
     const first = [today, ...drawn.keys()].sort()[0].slice(0, 7);
@@ -180,7 +186,7 @@ export function openDiary() {
     nav.append(label);
     button("次の月 →", () => void calendar(moveMonth(month, 1)), "month-next").disabled = month >= today.slice(0, 7);
     status().textContent = broken ? "絵日記を読み込めませんでした" : `今月 ${list.filter((p) => p.day.startsWith(month)).length}枚 ・ 全部で ${list.length}枚`;
-    button("今日のお題を描く", () => void show(today), "to-today primary");
+    button("今日のお題を描く", () => void show(), "to-today primary");
     const grid = document.createElement("div");
     grid.className = "diary-month";
     for (const name of "日月火水木金土") {
@@ -213,7 +219,11 @@ export function openDiary() {
   }
 
   // スマホでは、別のアプリへ移ったまま閉じられることがある
-  const leave = () => { if (document.hidden) void flush(); };
+  const leave = () => {
+    if (document.hidden) return void flush();
+    // 次の日に戻ってきたら、新しいお題を出す(描きかけは、描いた日の絵として保存される)
+    if (editing && dayOf(Date.now()) !== today) void show();
+  };
   document.addEventListener("visibilitychange", leave);
   // 閉じると用紙が消えるので、その前に縮小画像を作る
   dialog.addEventListener("close", () => {
@@ -221,6 +231,6 @@ export function openDiary() {
     setScene("palette");
   });
   dialog.addEventListener("close", () => void flush(), { capture: true });
-  void show(today);
+  void show();
   return dialog;
 }

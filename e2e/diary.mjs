@@ -96,6 +96,18 @@ export async function run() {
     await p.click(".to-calendar");
     await p.waitForSelector(".diary-month");
     check((await p.textContent(".diary nav [role=status]")).includes("今月 0枚 ・ 全部で 1枚"), "全部消した日は絵日記に残らない");
+
+    await p.click(".to-today");
+    await p.waitForSelector(".diary .kit");
+    await line(p, [.2, .3], [.6, .7]);
+    const old = await p.textContent(".diary .prompt");
+    await p.clock.setSystemTime(new Date("2027-01-03T03:00:00Z"));
+    await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await p.waitForFunction((was) => document.querySelector(".diary .prompt")?.textContent !== was, old);
+    check(await p.isDisabled(".send-picture"), "開いたまま次の日に戻ると、新しいお題の白紙になる");
+    await p.click(".to-calendar");
+    await p.waitForSelector("[data-day='2027-01-02']");
+    check(await p.locator("[data-day='2027-01-03']").count() === 0, "描きかけは、描いた日の絵として残る");
     check(!errors.length, `画面のエラーなし ${errors.join(" / ")}`);
   } finally { await browser.close(); }
 }
