@@ -162,12 +162,17 @@ export function sketch(root: HTMLElement, work: Sketch, change?: (lines: SketchL
   }
   function download() {
     if (!loaded) return;
-    playback++;
-    paint();
+    still();
     const link = document.createElement("a");
     link.href = canvas.toDataURL();
     link.download = "お絵描き-"+Date.now()+".png";
     link.click();
+  }
+  /** 再生を止めて、描き上がりの用紙を返す */
+  function still() {
+    playback++;
+    paint();
+    return canvas;
   }
   if (change) {
     const kit = root.querySelector<HTMLElement>(".kit")!;
@@ -315,5 +320,5 @@ export function sketch(root: HTMLElement, work: Sketch, change?: (lines: SketchL
     };
     canvas.onlostpointercapture=()=>{if(active){active=undefined;paint();}};
   }
-  return {replay, download, ready};
+  return {replay, download, ready, still};
 }
