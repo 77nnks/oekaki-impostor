@@ -7,6 +7,8 @@ import { challenge } from "./challenge";
 import { daily, dailyButton } from "./daily";
 import { openLetter, writeLetter } from "./duel";
 import { letterCode } from "./letter";
+import { openTransfer, receiveSave } from "./transfer";
+import { saveCode } from "./save";
 import { bond, level } from "./bond";
 import { loadArt } from "./paint";
 import { ART, attachColorMaps, findArt, stagePool } from "../../shared/src/art";
@@ -190,7 +192,7 @@ function bindTitle() {
     openPractice(playSolo, true);
   });
   ui.querySelector(".open-practice")?.addEventListener("click", () => openPractice(playSolo));
-  ui.querySelector(".open-records")?.addEventListener("click", () => openRecords());
+  ui.querySelector(".open-records")?.addEventListener("click", () => openRecords("solo", () => openTransfer(recordsReplaced)));
   ui.querySelector(".skip-invite")?.addEventListener("click", () => {
     localStorage.setItem(NAME_KEY, myName());
     state.invite = "";
@@ -934,6 +936,24 @@ function receiveLetter() {
 }
 window.addEventListener("hashchange", receiveLetter);
 
+/** 記録を入れ替えたら、名前・姿・ポイントを読み直して、入れ替わった戦績を見せる */
+function recordsReplaced() {
+  // 名前の欄に残っている古い名前で上書きしないよう、先に作り直す
+  render();
+  openRecords("solo", () => openTransfer(recordsReplaced));
+}
+/** 引き継ぎのリンク(#save=…)で開いたら、見比べる画面を出す */
+function receiveLink() {
+  if (!location.hash.startsWith("#save=") || state.screen !== "title") return;
+  const code = saveCode(location.hash)!;
+  // 記録の入ったアドレスを履歴や画面に残さない
+  history.replaceState(null, "", location.pathname + location.search);
+  // 開いたままの「今日の挑戦」などが、受け取った記録に古い値を上書きしないよう閉じる
+  document.querySelectorAll<HTMLDialogElement>("dialog[open]").forEach((d) => d.close());
+  void receiveSave(code, recordsReplaced);
+}
+window.addEventListener("hashchange", receiveLink);
+
 // メニューの決定音はミュート設定に従う。対戦中の操作音はplay側で鳴らす。
 document.addEventListener("click", (ev) => {
   if (!(ev.target instanceof Element)) return;
@@ -948,6 +968,7 @@ setupAudio();
 setupMenu(() => setHowto(true), () => setHowto(false));
 render();
 receiveLetter();
+receiveLink();
 void checkForUpdate();
 // 採点用の縮小色データ(約1.5MB)は1人モードの採点にだけ使うので、最初の画面を出してから別に読み込む
 void loadArtColors().catch(() => {});

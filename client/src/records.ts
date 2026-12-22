@@ -1,9 +1,8 @@
 import { paginate } from "./pages";
-import { best, xp } from "./bond";
-import { catalog as items, type Totals } from "../../shared/src/avatar";
+import type { Totals } from "../../shared/src/avatar";
 import type { FinalScore } from "../../shared/src/protocol";
 import { panel } from "./panel";
-import { DAILY_KEY, longest, parseDays } from "./today";
+import { parseRecords, readSave, totalsOf, type Records } from "./save";
 
 export const awardHints: Record<string, string> = {
   完全犯罪: "描いて得点し、一度も見破られなかった",
@@ -15,48 +14,10 @@ export const awardHints: Record<string, string> = {
 };
 
 type Mode = "solo" | "online";
-interface Match { at: number; score: number; rank: number; players: number; hits: number }
-interface Records {
-  bonus: number;
-  positiveScore: number;
-  games: number;
-  wins: number;
-  best: number | null;
-  hits: number;
-  awards: string[];
-  recent: Match[];
-}
-
-function read(mode: Mode): Records {
-  const empty: Records = { positiveScore: 0, bonus: 0, games: 0, wins: 0, best: null, hits: 0, awards: [], recent: [] };
-  const raw = localStorage.getItem(`oi.records.${mode}`);
-  if (!raw) return empty;
-  const data = JSON.parse(raw) as Records;
-  if (![data.games, data.wins, data.hits, data.best].every(Number.isSafeInteger)
-    || !Array.isArray(data.awards) || !Array.isArray(data.recent)
-    || !data.recent.every((m) => [m.at, m.score, m.rank, m.players, m.hits].every(Number.isSafeInteger))) {
-    throw new Error("戦績の形式が不正です");
-  }
-  // 旧版では累計得点・称号の回数を保存していない。残っている履歴と獲得済みの称号から引き継ぐ。
-  data.positiveScore ??= data.recent.reduce((sum, m) => sum + Math.max(0, m.score), 0);
-  data.bonus ??= data.awards.length * 10;
-  if (![data.positiveScore, data.bonus].every(Number.isSafeInteger)) throw new Error("戦績の形式が不正です");
-  return data;
-}
+const read = (mode: Mode) => parseRecords(localStorage.getItem(`oi.records.${mode}`));
 
 /** 獲得ポイントは戦績と一緒に保存し、結果の保存に失敗したときは加算しない。 */
-export function totals(): Totals {
-  const solo = read("solo"), online = read("online");
-  const games = solo.games + online.games;
-  const wins = solo.wins + online.wins;
-  return {
-    challenge: best(), daily: longest(parseDays(localStorage.getItem(DAILY_KEY))), friendship: Math.max(...items.filter(i=>i.slot==="body").map(i=>xp(i.id))),
-    games, wins, online: online.games, hits: solo.hits + online.hits,
-    score: solo.positiveScore + online.positiveScore,
-    awards: [...new Set([...solo.awards, ...online.awards])],
-    earned: games * 100 + wins * 30 + solo.bonus + online.bonus,
-  };
-}
+export const totals = (): Totals => totalsOf(readSave(localStorage));
 
 /** 名前・相手・部屋コードは保存しない。観戦では記録しない。 */
 export function recordMatch(mode: Mode, scores: FinalScore[], id: string | null): string {
@@ -82,11 +43,19 @@ export function recordMatch(mode: Mode, scores: FinalScore[], id: string | null)
   }
 }
 
-export function openRecords(mode: Mode = "solo") {
+export function openRecords(mode: Mode = "solo", transfer?: () => void) {
   const dialog = panel("records", "わたしの戦績", `
     <div class="actions"><button data-mode="solo">1人モード</button><button data-mode="online">オンライン</button></div>
     <section aria-live="polite"></section>
     <small>この端末に保存した戦績です。練習・観戦は含みません。</small>`);
+  if (transfer) {
+    const button = document.createElement("button");
+    button.className = "to-transfer";
+    button.textContent = "引き継ぎ";
+    button.title = "別の端末に記録を渡す・受け取る";
+    button.onclick = () => { dialog.close(); transfer(); };
+    dialog.querySelector(".dismiss")!.before(button);
+  }
   const section = dialog.querySelector("section")!;
   const buttons = dialog.querySelectorAll<HTMLButtonElement>("[data-mode]");
   let disconnect: (() => void) | undefined;
