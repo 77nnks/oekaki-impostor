@@ -561,11 +561,11 @@
   .title .menu-tools .to-daily .art-icon { width:22px; height:22px; margin-bottom:.22em; }
   .title .menu-tools .to-daily small { display:none; }
 }
-.daily .viewport canvas { display:block; }
+:is(.daily,.duel) .viewport canvas { display:block; }
 .daily-marks { letter-spacing:.12em; }
 .daily-card { position:absolute; inset:0; z-index:4; container-type:size; border-radius:12px; background:#fff4d3; color:#683820; }
 .daily-card > div { box-sizing:border-box; height:100%; display:grid; justify-items:center; align-content:center; gap:1.6cqw; padding:2cqw; font-size:max(10px,3cqw); line-height:1.4; }
-.daily .dismiss { white-space:nowrap; }
+:is(.daily,.duel) .dismiss { white-space:nowrap; }
 .daily-card[hidden] { display:none; }
 .daily-card .portrait { width:20cqw; height:auto; }
 .daily-card strong { font-family:var(--pop); font-size:1.5em; line-height:1.5; }
@@ -575,4 +575,29 @@
 .daily-card li.done { border:2px solid #15876e; background:#c9f0dc; }
 .daily-card li.today { outline:2px solid #ef634e; }
 .daily-card small { font-size:.78em; opacity:1; }
-.daily .mission textarea { display:block; width:min(90%,420px); height:5.5em; margin:4px auto 0; font-size:12px; }
+:is(.daily,.duel) .mission textarea { display:block; width:min(90%,420px); height:5.5em; margin:4px auto 0; font-size:12px; }
+
+/* 挑戦状 */
+.duel-tools { display:grid; gap:5px; margin-top:10px; }
+.duel-tools .colors { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:4px; width:min(100%,560px); margin:auto; }
+.duel-tools .colors button { min-width:0; min-height:30px; padding:0; border:2px solid #714328; border-radius:9px; }
+.duel-tools .colors [aria-pressed=true] { outline:3px solid #17665d; outline-offset:1px; }
+.duel-tools .row { display:flex; justify-content:center; gap:5px; }
+.duel-tools .row :is(button,select) { min-width:0; min-height:32px; padding:3px 9px; border:2px solid #a5754e; border-radius:10px; background:#fffaea; color:#582f1a; font:inherit; font-size:14px; }
+.duel-tools .row .undo { white-space:nowrap; flex:none; }
+.duel-tools .row select { flex:0 1 110px; width:0; }
+.duel-tools .row [aria-pressed=true] { background:#206e67; color:white; }
+.duel-tools .row button:disabled { opacity:.5; }
+.duel:has(.duel-tools) .stage canvas { width:min(calc(100vw - 76px),930px,(100dvh - 380px)*1.5); }
+.duel .tappable { touch-action:none; }
+.duel .challenge-controls { gap:8px; }
+@media(max-height:520px) and (orientation:landscape){
+  .duel:has(.duel-tools) .stage { grid-area:1/1/6; }
+  .duel:has(.duel-tools) .stage canvas { width:min(47vw,(100dvh - 82px)*1.5); }
+  .duel-tools { margin:0; gap:3px; }
+  .duel-tools .colors { grid-template-columns:repeat(6,minmax(0,1fr)); }
+  .duel-tools .colors button { min-height:22px; }
+  .duel-tools .row { gap:2px; }
+  .duel-tools .row :is(button,select) { font-size:12px; padding:2px 5px; min-height:26px; }
+  .duel:has(.duel-tools) .mission { margin:3px auto; }
+}

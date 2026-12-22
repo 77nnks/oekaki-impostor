@@ -6,6 +6,7 @@ import { getServerUrl } from "./net";
 import { drawStroke, forgetArt, loadArt, ring } from "./paint";
 import { panel } from "./panel";
 import { portrait } from "./portrait";
+import { sendText } from "./share";
 import { setScene, sfx } from "./sound";
 import { findSeconds, memorizeSeconds, reach, spotStroke } from "./spot";
 import { DAILY_KEY, dayOf, face, finished, FULL_MARKS, lastDays, longest, parseDays, QUESTIONS, questions, shareText, shortDay, streak, total } from "./today";
@@ -189,23 +190,7 @@ export function daily() {
     setScene("palette");
   });
 
-  share.onclick = async () => {
-    const text = shareText(day, days, `${getServerUrl()}/`);
-    try {
-      if (navigator.share) await navigator.share({ text });
-      else {
-        await navigator.clipboard.writeText(text);
-        message.textContent = "結果をコピーしました。友達に貼り付けて送ろう！";
-      }
-    } catch (e) {
-      if ((e as Error).name === "AbortError") return;
-      const box = document.createElement("textarea");
-      box.readOnly = true;
-      box.value = text;
-      message.replaceChildren("長押しか Ctrl+C でコピーしてね", box);
-      box.select();
-    }
-  };
+  share.onclick = () => void sendText(shareText(day, days, `${getServerUrl()}/`), message, "結果をコピーしました。友達に貼り付けて送ろう！");
 
   setScene("clue");
   marks.fillStyle = "#fff4d3";
