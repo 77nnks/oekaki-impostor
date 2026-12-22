@@ -57,6 +57,7 @@ export async function run() {
     check((await p.textContent(".to-daily")).includes("あと3問"), "途中でやめても、終えた問題は残る");
     await open();
     await start();
+    await tap(2, true);
     await p.evaluate(() => {
       Object.defineProperty(document, "hidden", { value: true, configurable: true });
       document.dispatchEvent(new Event("visibilitychange"));
@@ -65,6 +66,7 @@ export async function run() {
     await p.clock.fastForward(30000);
     check((await next.textContent()) === "この問題をやり直す", "画面を離れると止まり、時間切れにならない");
     await start();
+    check((await mission.textContent()).includes("あと1回"), "やり直しても、外した1回は戻らない");
     await p.clock.fastForward(15000);
     await p.waitForSelector(".daily .mission:text('正解は')");
     check(true, "時間切れは0点");

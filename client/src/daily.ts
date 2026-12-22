@@ -3,7 +3,7 @@ import { ART_WIDTH as W, ART_HEIGHT as H } from "../../shared/src/art";
 import { icon } from "./artwork";
 import { bond } from "./bond";
 import { getServerUrl } from "./net";
-import { drawStroke, loadArt, ring } from "./paint";
+import { drawStroke, forgetArt, loadArt, ring } from "./paint";
 import { panel } from "./panel";
 import { portrait } from "./portrait";
 import { setScene, sfx } from "./sound";
@@ -96,11 +96,12 @@ export function daily() {
     next.hidden = true;
     card.hidden = true;
     message.textContent = "絵を準備しています…";
-    // 先読み扱いにすると、失敗した代わりの絵が残らず、押し直したときに読み込み直せる
-    const img = await loadArt(entry.id, entry.palette, true);
+    const img = await loadArt(entry.id, entry.palette);
     if (!dialog.open) return;
     // 代わりの絵で遊ぶと、ほかの人と違う問題になってしまう
     if (!(img instanceof HTMLImageElement)) {
+      // ほかの遊び方で失敗したときの代わりの絵が残っていることもあるので、捨ててから読み込み直してもらう
+      forgetArt(entry.id);
       message.textContent = "絵を読み込めませんでした。通信を確かめてね。";
       next.textContent = "もう一度読み込む";
       next.hidden = false;
@@ -163,7 +164,7 @@ export function daily() {
       ink.classList.add("tappable");
       sfx.step();
       deadline = performance.now() + 1000 * findSeconds(spot.difficulty);
-      countdown(findSeconds(spot.difficulty), "増えた印をタップ！", () => result(0));
+      countdown(findSeconds(spot.difficulty), misses ? "増えた印をタップ！ あと1回" : "増えた印をタップ！", () => result(0));
     });
   }
 
@@ -176,7 +177,8 @@ export function daily() {
     art.fillStyle = "#fff4d3";
     art.fillRect(0, 0, W, H);
     marks.clearRect(0, 0, W, H);
-    message.textContent = "画面を離れたので止めました。";
+    // 外した1回は戻さない(場所の手がかりを得てから2回タップできてしまうため)
+    message.textContent = `画面を離れたので止めました。${misses ? "タップはあと1回のままです。" : ""}`;
     next.textContent = "この問題をやり直す";
     next.hidden = false;
   };

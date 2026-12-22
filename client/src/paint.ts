@@ -10,9 +10,13 @@ import type { Spot } from "./spot";
 
 const cache = new Map<string, Promise<CanvasImageSource>>();
 
+const artUrl = (id: string) => `${getServerUrl()}/art/${id}.webp`;
+/** 覚えている絵を捨てて、次に loadArt を呼んだときに読み込み直す */
+export const forgetArt = (id: string) => cache.delete(artUrl(id));
+
 /** お題の絵を読み込む。試しの絵はその場で描く。読み込めなければ試しの絵で代わりにする */
 export function loadArt(id: string, palette: readonly string[], prefetch = false): Promise<CanvasImageSource> {
-  const url = `${getServerUrl()}/art/${id}.webp`;
+  const url = artUrl(id);
   let p = cache.get(url);
   cache.delete(url);
   if (!p) {
