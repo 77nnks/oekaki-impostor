@@ -85,7 +85,9 @@ export async function run() {
     await p.waitForSelector(".playing.finder.step-reveal");
     await p.click("canvas.ink");
     await p.waitForSelector(".playing.finder.step-judge .judge-title");
-    check(["見破った!", "はずれ…"].includes(await p.textContent(".judge-title")), "ボタンを押さなくても丸を時間切れで採点する");
+    // CPUの加筆の場所は毎回変わる。1回目に見破った加筆がここまで伸びていれば「発見済み」になる
+    const result = await p.textContent(".judge-title");
+    check(["見破った!", "はずれ…", "発見済み"].includes(result), `ボタンを押さなくても丸を時間切れで採点する (${result})`);
     await p.waitForSelector('.step-roundEnd [data-view="answer"][aria-pressed="true"]', { timeout: 30000 });
     check(true, "再生が終わると縁取りを表示する");
     // 1ラウンド目はスキップを確認したので、最後は時間切れで結果に進むことを確認。
