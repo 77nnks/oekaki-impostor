@@ -2,9 +2,11 @@
 // タイトル → 部屋(待合室・対戦中・結果)。対戦中の画面は play.ts。
 // PC とスマホで共通。スマホ用の並びは layout.ts が <html> に付ける .mobile で切り替える(ゲームの中身と通信は共通)。
 import "./style.css";
-import { bindWorkshop, chooseGame, MORE_GAMES, waitNext, workshopHtml } from "./workshop";
+import { bindWorkshop, chooseGame, LETTER, MORE_GAMES, waitNext, workshopHtml } from "./workshop";
 import { challenge } from "./challenge";
 import { daily, dailyButton } from "./daily";
+import { openLetter, writeLetter } from "./duel";
+import { letterCode } from "./letter";
 import { bond, level } from "./bond";
 import { loadArt } from "./paint";
 import { ART, attachColorMaps, findArt, stagePool } from "../../shared/src/art";
@@ -170,6 +172,7 @@ function titleHtml(): string {
 function bindTitle() {
   ui.querySelector(".choose-game")?.addEventListener("click",()=>chooseGame(mode=>{
     localStorage.setItem(NAME_KEY,myName());
+    if(mode===LETTER) return void writeLetter(myName());
     pickInRoom=mode===MORE_GAMES;
     newRoomMode=pickInRoom?0:mode;
     state.titleView="online";
@@ -919,6 +922,18 @@ function renderSoft() {
 // 残り秒数だけを書き換える(入力中の欄を消さないよう、画面全体は描き直さない)
 setInterval(renderSoft, 250);
 
+/** 挑戦状のリンク(#duel=…)で開いたら、タイトルの上に出す。部屋にいる間は、遊びを中断しないよう開かない */
+function receiveLetter() {
+  const code = letterCode(location.hash);
+  if (code === null || state.screen !== "title") return;
+  document.querySelector<HTMLDialogElement>("dialog.duel[open]")?.close();
+  openLetter(code, () => writeLetter(myName())).addEventListener("close", () => {
+    // 同じ挑戦状がまた開かないよう、アドレスから外す(別の挑戦状に替わっていたら残す)
+    if (letterCode(location.hash) === code) history.replaceState(null, "", location.pathname + location.search);
+  });
+}
+window.addEventListener("hashchange", receiveLetter);
+
 // メニューの決定音はミュート設定に従う。対戦中の操作音はplay側で鳴らす。
 document.addEventListener("click", (ev) => {
   if (!(ev.target instanceof Element)) return;
@@ -932,6 +947,7 @@ setupLayout();
 setupAudio();
 setupMenu(() => setHowto(true), () => setHowto(false));
 render();
+receiveLetter();
 void checkForUpdate();
 // 採点用の縮小色データ(約1.5MB)は1人モードの採点にだけ使うので、最初の画面を出してから別に読み込む
 void loadArtColors().catch(() => {});

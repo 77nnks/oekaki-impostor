@@ -56,6 +56,12 @@ export async function run() {
     await p.waitForSelector(".daily", { state: "detached" });
     check((await p.textContent(".to-daily")).includes("あと3問"), "途中でやめても、終えた問題は残る");
     await open();
+    // 絵の読み込み中に画面を離れた場合
+    await p.evaluate(() => Object.defineProperty(document, "hidden", { value: true, configurable: true }));
+    await p.click(".daily .advance");
+    await p.waitForSelector(".daily .mission:text('止めました')");
+    await p.evaluate(() => Object.defineProperty(document, "hidden", { value: false, configurable: true }));
+    check(true, "読み込み中に画面を離れていたら、始めずに止まる");
     await start();
     await tap(2, true);
     await p.evaluate(() => {

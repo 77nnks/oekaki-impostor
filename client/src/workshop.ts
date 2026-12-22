@@ -19,12 +19,15 @@ const escapeText = (text:string) => {
 
 /** 部屋の「パーティー」から選ぶ、ほかの種目 */
 export const MORE_GAMES=-2;
+/** リンクで送る挑戦状 */
+export const LETTER=-3;
 export function chooseGame(start:(mode:number)=>void) {
   const choices=[
     [0,"インポスター","加筆を見破ろう"],
     [3,"お絵描き大喜利","お題で笑わせよう"],
     [4,"リレーお絵描き","絵を回して合作"],
     [-1,"自由お絵描き","ひとりで気ままに"],
+    [LETTER,"挑戦状を送る","加筆をリンクで友達へ。部屋はいらないよ"],
     [MORE_GAMES,"ほかの12種目","しりとり・ワードウルフ・うろ覚えなど"]
   ];
   const dialog=panel("game-choices","遊び方を選ぼう",`<div class="workshop-art"></div><div class="choices-grid">${choices.map(([mode,name,hint])=>

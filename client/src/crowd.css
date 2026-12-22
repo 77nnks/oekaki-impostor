@@ -61,7 +61,8 @@
 @media (orientation: landscape) and (max-height: 500px) {
   .title.title:has(.join-invite) .title-menu { font-size: 13px; gap: .7em; margin-block: 14px; }
 }
-.choices-grid button[data-game="-2"] { grid-column: 1 / -1; padding-block: .6em; background: #d9c8f3; }
+.choices-grid button:is([data-game="-2"], [data-game="-3"]) { grid-column: span 2; padding-block: .6em; background: #d9c8f3; }
+.choices-grid button[data-game="-3"] { background: #ffd9a0; }
 @media (max-width: 360px) { .room .lobby-go .turn-page { font-size: .85rem; } }
 @media (max-height: 340px) { .room .lobby-go button { margin-block: 0 3px; } }
 
