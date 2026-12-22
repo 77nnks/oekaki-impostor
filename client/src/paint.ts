@@ -6,12 +6,17 @@ import { getServerUrl } from "./net";
 import { GRID_W, GRID_H, newGrid, paintStroke } from "../../server/src/game/paint";
 import { regions } from "../../server/src/game/scoring";
 import { drawSampleArt } from "./sampleArt";
+import type { Spot } from "./spot";
 
 const cache = new Map<string, Promise<CanvasImageSource>>();
 
+const artUrl = (id: string) => `${getServerUrl()}/art/${id}.webp`;
+/** 覚えている絵を捨てて、次に loadArt を呼んだときに読み込み直す */
+export const forgetArt = (id: string) => cache.delete(artUrl(id));
+
 /** お題の絵を読み込む。試しの絵はその場で描く。読み込めなければ試しの絵で代わりにする */
 export function loadArt(id: string, palette: readonly string[], prefetch = false): Promise<CanvasImageSource> {
-  const url = `${getServerUrl()}/art/${id}.webp`;
+  const url = artUrl(id);
   let p = cache.get(url);
   cache.delete(url);
   if (!p) {
@@ -249,4 +254,12 @@ export function drawStroke(g: CanvasRenderingContext2D, s: Stroke) {
     }
   }
   g.restore();
+}
+
+/** 答えの場所に丸を付ける */
+export function ring(g: CanvasRenderingContext2D, { x, y, radius }: Spot, color: string) {
+  g.beginPath();
+  g.arc(x, y, radius + 30, 0, Math.PI * 2);
+  g.lineWidth = 14; g.strokeStyle = "white"; g.stroke();
+  g.lineWidth = 8; g.strokeStyle = color; g.stroke();
 }

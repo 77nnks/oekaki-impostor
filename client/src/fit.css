@@ -548,3 +548,31 @@
   .party-panel.panel section {margin-top:4px}
   .party-panel.panel :is(button,input,select) {min-height:26px;padding:3px}
 }
+
+/* 今日の挑戦 */
+.title .menu-tools .to-daily { grid-column:1/-1; display:flex; align-items:center; gap:.5em; padding:.3em .8em; background:#ffe18b; color:#733820; font-weight:bold; font-size:max(12px,.95em); white-space:nowrap; }
+.title .menu-tools .to-daily.done { background:#fffdf2; }
+.title .menu-tools .to-daily .art-icon { width:1.6em; height:1.6em; margin:0; }
+.title .menu-tools .to-daily small { margin-left:auto; font-size:.88em; opacity:1; }
+/* 横持ちのスマホは縦の余裕がないので、ほかのボタンと同じ大きさで並べる */
+@media (orientation:landscape) and (max-height:540px) {
+  .title .title-menu .menu-tools { grid-template-columns:repeat(6,minmax(0,1fr)); }
+  .title .menu-tools .to-daily { grid-column:auto; display:grid; gap:0; padding:.3em .15em; font-size:10px; font-weight:normal; white-space:normal; }
+  .title .menu-tools .to-daily .art-icon { width:22px; height:22px; margin-bottom:.22em; }
+  .title .menu-tools .to-daily small { display:none; }
+}
+.daily .viewport canvas { display:block; }
+.daily-marks { letter-spacing:.12em; }
+.daily-card { position:absolute; inset:0; z-index:4; container-type:size; border-radius:12px; background:#fff4d3; color:#683820; }
+.daily-card > div { box-sizing:border-box; height:100%; display:grid; justify-items:center; align-content:center; gap:1.6cqw; padding:2cqw; font-size:max(10px,3cqw); line-height:1.4; }
+.daily .dismiss { white-space:nowrap; }
+.daily-card[hidden] { display:none; }
+.daily-card .portrait { width:20cqw; height:auto; }
+.daily-card strong { font-family:var(--pop); font-size:1.5em; line-height:1.5; }
+.daily-card p { margin:0; }
+.daily-card ol { display:grid; grid-template-columns:repeat(7,1fr); gap:1cqw; width:min(100%,82cqw); margin:0; padding:0; list-style:none; }
+.daily-card li { display:grid; justify-items:center; border:2px dashed #cfa46f; border-radius:10px; line-height:1.3; padding:.15em 0; }
+.daily-card li.done { border:2px solid #15876e; background:#c9f0dc; }
+.daily-card li.today { outline:2px solid #ef634e; }
+.daily-card small { font-size:.78em; opacity:1; }
+.daily .mission textarea { display:block; width:min(90%,420px); height:5.5em; margin:4px auto 0; font-size:12px; }

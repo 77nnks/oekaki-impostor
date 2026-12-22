@@ -3,6 +3,7 @@ import { best, xp } from "./bond";
 import { catalog as items, type Totals } from "../../shared/src/avatar";
 import type { FinalScore } from "../../shared/src/protocol";
 import { panel } from "./panel";
+import { DAILY_KEY, longest, parseDays } from "./today";
 
 export const awardHints: Record<string, string> = {
   完全犯罪: "描いて得点し、一度も見破られなかった",
@@ -49,7 +50,7 @@ export function totals(): Totals {
   const games = solo.games + online.games;
   const wins = solo.wins + online.wins;
   return {
-    challenge: best(), friendship: Math.max(...items.filter(i=>i.slot==="body").map(i=>xp(i.id))),
+    challenge: best(), daily: longest(parseDays(localStorage.getItem(DAILY_KEY))), friendship: Math.max(...items.filter(i=>i.slot==="body").map(i=>xp(i.id))),
     games, wins, online: online.games, hits: solo.hits + online.hits,
     score: solo.positiveScore + online.positiveScore,
     awards: [...new Set([...solo.awards, ...online.awards])],

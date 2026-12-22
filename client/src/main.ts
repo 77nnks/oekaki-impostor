@@ -4,6 +4,7 @@
 import "./style.css";
 import { bindWorkshop, chooseGame, MORE_GAMES, waitNext, workshopHtml } from "./workshop";
 import { challenge } from "./challenge";
+import { daily, dailyButton } from "./daily";
 import { bond, level } from "./bond";
 import { loadArt } from "./paint";
 import { ART, attachColorMaps, findArt, stagePool } from "../../shared/src/art";
@@ -152,7 +153,7 @@ function titleHtml(): string {
     ${lr ? `<button class="rejoin">ゲームに戻る（部屋 ${esc(lr.code)}）</button>` : ""}
     <button class="to-solo mode">${icon("solo")}<span>1人で遊ぶ<small>CPUと対戦</small></span></button>
     <button class="to-online mode">${icon("group")}<span>みんなで遊ぶ<small>オンライン ・ 2〜4人</small></span></button>
-    <div class="menu-tools"><button class="choose-game">${icon("palette")}お絵描き</button>
+    <div class="menu-tools">${dailyButton()}<button class="choose-game">${icon("palette")}お絵描き</button>
       <button class="to-challenge">${icon("trophy")}見破り挑戦</button>
       <button class="open-practice">${icon("paint")}おためし練習</button>
       <button class="open-howto howto-btn">${icon("book")}遊び方</button>
@@ -174,6 +175,7 @@ function bindTitle() {
     state.titleView="online";
     render();
   }));
+  ui.querySelector(".to-daily")?.addEventListener("click", () => daily().addEventListener("close", () => render(), { once: true }));
   ui.querySelector(".to-challenge")?.addEventListener("click", () => challenge().addEventListener("close", () => render(), { once:true }));
   ui.querySelector(".name")?.addEventListener("change", () => localStorage.setItem(NAME_KEY, myName()));
   const playSolo = () => {
