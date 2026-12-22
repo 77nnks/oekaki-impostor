@@ -6,6 +6,7 @@ import type { ServerMsg, Stroke } from "../../shared/src/protocol";
 import { DEFAULT_RULES, FAST_RULES, Game, AWAY_MS, type LobbyMemo, MAX_PLAYERS, MAX_WATCHERS, type GameIO } from "../src/game/game";
 import { startSolo } from "../src/game/solo";
 import { seededRng } from "../src/game/rng";
+import { MODE } from "../../shared/src/modes";
 
 /** 時間を手で進められる GameIO */
 function fakeIO() {
@@ -110,6 +111,22 @@ describe("部屋の進行", () => {
     expect(g.phaseKind).toBe("lobby");
     f.advance(AWAY_MS);
     expect(room().players.map((p) => p.id)).toEqual([b]);
+  });
+
+  it("待合室に戻った人も投票できるように、種目の投票をやり直す", () => {
+    const f = fakeIO();
+    const g = new Game("ABCD", f.io, FAST_RULES);
+    const [a, b, c] = ["あ", "い", "う"].map((n) => g.join(n) as string);
+    const ballot = () => {
+      const m = f.last(c, "room");
+      return m?.t === "room" ? m.party?.ballot : undefined;
+    };
+    g.leave(c);
+    for (const id of [a, b]) g.handle(id, { t: "ballot", mode: MODE.oogiri });
+    g.join("う", c);
+    expect(ballot()).toMatchObject({ count: 0, finalists: undefined });
+    g.handle(c, { t: "ballot", mode: MODE.oogiri });
+    expect(ballot()).toMatchObject({ count: 1, mine: MODE.oogiri });
   });
 
   it("切れたままの人は外して始め、満員なら新しい人に席をゆずる", () => {

@@ -188,6 +188,7 @@ export class Game {
     const avatar = cleanAvatar(outfit);
     const known = playerId ? this.players.find((p) => p.id === playerId) : undefined;
     if (known) {
+      if (!known.connected && this.phase.kind === "lobby") this.resetBallot(); // 人数が変わるので投票はやり直す
       known.connected = true;
       known.left = false;
       this.away.get(known.id)?.();
