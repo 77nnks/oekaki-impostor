@@ -13,6 +13,12 @@ export async function run() {
     await p.evaluate(() => document.fonts.ready);
     await p.waitForFunction(() => document.querySelector(".masthead").getAnimations().length === 0);
     await shot(p, "01-title");
+    const card = await p.evaluate(async () => {
+      const image = document.querySelector('meta[property="og:image"]').content;
+      const res = await fetch(new URL(image).pathname);
+      return res.ok && res.headers.get("content-type") === "image/jpeg" && image.startsWith("https://");
+    });
+    check(card, "リンクを送ったときに出るカードの画像がある");
     await p.click(".title-sound");
     check(await p.getAttribute(".title-sound", "aria-pressed") === "false", "タイトルから効果音を消せる");
     await p.reload();

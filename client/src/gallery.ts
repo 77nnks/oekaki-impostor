@@ -4,6 +4,7 @@ import {moment} from "../../shared/src/moments";
 import {panel as openPanel} from "./panel";
 import type { Phase, RoundAnswer } from "../../shared/src/protocol";
 import { compare } from "./compare";
+import { makeMovie, movieType } from "./movie";
 import { drawAnswerLayer, loadArt } from "./paint";
 
 type Entry = { artId: string; palette: string[]; answer: RoundAnswer };
@@ -121,19 +122,26 @@ export function openGallery() {
   const share = panel.querySelector<HTMLButtonElement>(".share-png")!;
   const buttons = panel.querySelectorAll<HTMLButtonElement>("[data-mode]");
   const toggle = panel.querySelector<HTMLButtonElement>(".compare-gallery")!;
+  // 動画は作れるブラウザでだけ出す
+  const movie = document.createElement("button");
+  movie.className = "make-movie";
+  movie.textContent = "▶ 動画";
+  if (movieType()) panel.querySelector(".gallery-modes")!.append(movie);
+  let recording: AbortController | undefined;
   let split = false;
   let mode: Mode = "finished";
   let file: File | undefined;
   let url = "";
   let revision = 0;
 
-  const update = async () => {
-    const current = ++revision;
-    panel.querySelector(".compare-sheet")?.remove();
-    preview.hidden = split;
-    toggle.setAttribute("aria-pressed",String(split));
-    const entry = entries.get(Number(select.value))!;
-    buttons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
+  /** 前の表示を片付けて、新しく作り始める */
+  const begin = () => {
+    recording?.abort();
+    recording = undefined;
+    panel.querySelectorAll(".compare-sheet, .gallery-preview :is(canvas, video)").forEach((el) => el.remove());
+    movie.setAttribute("aria-pressed", "false");
+    save.textContent = "PNGで保存";
+    share.textContent = "画像を共有";
     share.hidden = true;
     save.disabled = true;
     file = undefined;
@@ -141,6 +149,14 @@ export function openGallery() {
     preview.alt = "";
     if (url) URL.revokeObjectURL(url);
     url = "";
+    return ++revision;
+  };
+  const update = async () => {
+    const current = begin();
+    preview.hidden = split;
+    toggle.setAttribute("aria-pressed",String(split));
+    const entry = entries.get(Number(select.value))!;
+    buttons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
     status.textContent = "画像を準備中…";
     try {
       if (split) {
@@ -159,6 +175,40 @@ export function openGallery() {
       status.textContent = split ? "左が元の絵、右が完成。保存は完成絵です。" : mode === "pair" ? "左が元の絵、右が完成した絵です。" : "名前や部屋コードは画像に入りません。";
     } catch {
       if (revision === current) status.textContent = "画像を作れませんでした。もう一度選んでください。";
+    }
+  };
+  movie.onclick = async () => {
+    const current = begin();
+    const entry = entries.get(Number(select.value))!;
+    split = false;
+    toggle.setAttribute("aria-pressed", "false");
+    buttons.forEach((b) => b.setAttribute("aria-pressed", "false"));
+    movie.setAttribute("aria-pressed", "true");
+    save.textContent = "動画を保存";
+    share.textContent = "動画を共有";
+    preview.hidden = true;
+    const canvas = document.createElement("canvas");
+    preview.after(canvas);
+    status.textContent = "動画を準備中…";
+    const control = recording = new AbortController();
+    try {
+      const image = await loadArt(entry.artId, entry.palette);
+      const blob = await makeMovie(canvas, image, entry.answer, control.signal, (ratio) => {
+        status.textContent = `描いた順に録画しています… ${Math.floor(ratio * 100)}%`;
+      });
+      if (revision !== current || !panel.open) return;
+      file = new File([blob], `oekaki-${entry.answer.round + 1}-${entry.artId}.${blob.type.endsWith("mp4") ? "mp4" : "webm"}`, { type: blob.type });
+      url = URL.createObjectURL(file);
+      const video = document.createElement("video");
+      Object.assign(video, { src: url, controls: true, loop: true, muted: true, playsInline: true, autoplay: true });
+      canvas.replaceWith(video);
+      save.disabled = false;
+      share.hidden = !navigator.canShare?.({ files: [file] });
+      status.textContent = "名前や部屋コードは動画に入りません。";
+    } catch {
+      if (revision === current && panel.open) status.textContent = "動画を作れませんでした。録画中は画面を開いたまま、もう一度「動画」を押してください。";
+    } finally {
+      control.abort(); // 画面を離れたかどうかの見張りも、ここで外れる
     }
   };
   toggle.onclick = () => {
@@ -185,11 +235,12 @@ export function openGallery() {
     try {
       await navigator.share({ files: [file] });
     } catch (e) {
-      if (!(e instanceof DOMException && e.name === "AbortError")) status.textContent = "共有できませんでした。PNGで保存できます。";
+      if (!(e instanceof DOMException && e.name === "AbortError")) status.textContent = "共有できませんでした。保存はできます。";
     }
   };
   panel.querySelector<HTMLButtonElement>(".close-gallery")!.onclick = () => panel.close();
   panel.onclose = () => {
+    recording?.abort();
     if (url) URL.revokeObjectURL(url);
     panel.remove();
     if (dialog === panel) dialog = undefined;
