@@ -52,6 +52,27 @@ export async function run() {
     await host.waitForFunction(() => document.querySelectorAll(".player").length === 1);
     check(true, "自分で退出した人の席はすぐ空く");
 
+    // --- 対戦中に描く人がいなくなったら、その番を飛ばす ---
+    const more = [];
+    for (const name of ["とも", "なかま"]) {
+      const p = await open(name, `${URL}?room=${code}`);
+      await p.fill(".name", name);
+      await p.click(".join-invite");
+      await p.waitForSelector(".lobby .player");
+      more.push(p);
+    }
+    await host.waitForFunction(() => document.querySelectorAll(".player").length === 3);
+    await host.click(".turn-page");
+    await host.selectOption('[data-k="memorizeSec"]', "30");
+    await host.waitForSelector('[data-k="memorizeSec"] option[value="30"][selected]', { state: "attached" });
+    await host.click(".start");
+    await more[1].waitForSelector(".step-memorize.finder");
+    await host.click(".leave-game");
+    await host.click(".exit-game .confirm");
+    await more[0].waitForSelector(".step-memorize.drawer", { timeout: 6000 });
+    await shot(more[1], "skipped");
+    check(true, "描く人が退出したら、待たずに次の人の番になる");
+
     // --- 1人モードの一時停止 ---
     const solo = await open("solo");
     await solo.click(".to-solo");
