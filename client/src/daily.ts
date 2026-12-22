@@ -167,6 +167,7 @@ export function daily() {
       deadline = performance.now() + 1000 * findSeconds(spot.difficulty);
       countdown(findSeconds(spot.difficulty), misses ? "増えた印をタップ！ あと1回" : "増えた印をタップ！", () => result(0));
     });
+    pause(); // 読み込みを待つ間に画面を離れていたら、始めずに止めておく
   }
 
   // 1日1回なので、電話などで画面を離れた問題は時間切れにせず、同じ問題をやり直せるようにする

@@ -253,6 +253,7 @@ export function openLetter(code: string, reply: () => void) {
       sfx.step();
       seek(FIND);
     });
+    pause(); // 読み込みを待つ間に画面を離れていたら、始めずに止めておく
   }
   ink.onpointerdown = (e) => {
     if (step !== "find" || !e.isPrimary) return;

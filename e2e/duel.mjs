@@ -112,6 +112,12 @@ export async function run() {
     // 開いたままのページで、もう一度リンクを開く
     await b.evaluate((h) => { location.hash = h; }, hash);
     await b.waitForSelector(".duel .daily-card");
+    // 絵の読み込み中に画面を離れた場合
+    await b.evaluate(() => Object.defineProperty(document, "hidden", { value: true, configurable: true }));
+    await b.click(".duel .advance");
+    await b.waitForSelector(".duel .mission:text('止めました')");
+    await b.evaluate(() => Object.defineProperty(document, "hidden", { value: false, configurable: true }));
+    check(true, "読み込み中に画面を離れていたら、始めずに止まる");
     await start();
     for (const x of [.03, .95, .5]) await tap(b, x, .97);
     check((await mission()).includes("2か所中0か所"), "3回はずすと答えが出る");
