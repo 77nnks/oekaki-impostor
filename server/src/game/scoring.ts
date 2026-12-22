@@ -50,12 +50,17 @@ export class Ink {
   }
 
   weight(i: number) {
+    return .1 + this.stand(i);
+  }
+
+  /** その升の目立ち方。元の絵と同じ色なら0 */
+  stand(i: number) {
     const j = 3*i;
     const dr = this.colors[j] - this.original[j];
     const dg = this.colors[j+1] - this.original[j+1];
     const db = this.colors[j+2] - this.original[j+2];
     const contrast = Math.sqrt(.3*dr*dr + .59*dg*dg + .11*db*db);
-    return .1 + 1.1 * contrast / 160;
+    return 1.1 * contrast / 160;
   }
 }
 

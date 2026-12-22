@@ -98,6 +98,28 @@ describe("CPUの強さ", () => {
   });
 });
 
+it("CPUは、同じ広さでも元の絵となじむ色は見逃しやすく、目立つ色はよく見破る", async () => {
+  const { cpuFind } = await import("../src/game/cpu");
+  const { Ink, background } = await import("../src/game/scoring");
+  const { seededRng } = await import("../src/game/rng");
+  const hits = (color: string) => {
+    const g = newGrid();
+    const ink = new Ink(background()); // 一面の灰色 #808080
+    ink.draw(g, { ...s([300, 300, 700, 300], 1), color }, 0);
+    const rng = seededRng(11);
+    let n = 0;
+    for (let t = 0; t < 500; t++) {
+      const tap = cpuFind(rng, g, 0, new Set(), 1, ink);
+      if (tap && hitCycle(g, tap.x, tap.y, 4, new Set()) === 0) n++;
+    }
+    return n;
+  };
+  const [same, near, far] = ["#808080", "#a08070", "#ffff00"].map(hits);
+  expect(same).toBeLessThan(25); // 見えない線には、当てずっぽうでしか当たらない
+  expect(same).toBeLessThan(near);
+  expect(near).toBeLessThan(far);
+});
+
 describe("CPUの落書き", () => {
   it("どの形も、大きさや傾きが変わっても1つの加筆として数えられる", async () => {
     const { DOODLES, placeDoodle } = await import("../src/game/doodles");

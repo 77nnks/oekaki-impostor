@@ -870,7 +870,7 @@ export class Game {
         const visible = r.grid.map((cycle, i) => r.found.has(r.ids[i]) ? -1 : cycle);
         const taps: Tap[] = [];
         for (let n = 0; n < this.rules.tapLimit; n++) {
-          const tap = cpuFind(this.io.rng, visible, r.info.cycle, new Set(), this.rules.cpuLevel);
+          const tap = cpuFind(this.io.rng, visible, r.info.cycle, new Set(), this.rules.cpuLevel, r.ink);
           if (!tap) break;
           taps.push(tap);
           const part = hitCycle(r.ids, tap.x, tap.y, this.rules.hitRadiusCells, r.found);
