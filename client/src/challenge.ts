@@ -1,13 +1,14 @@
 import { ART, ART_WIDTH as W, ART_HEIGHT as H, pickArt } from "../../shared/src/art";
 import { onHand } from "./offline";
-import { drawStroke, loadArt, ring } from "./paint";
+import { bookButton, collect, swapButton } from "./doodle-book";
+import { drawStroke, loadArt } from "./paint";
 import { panel } from "./panel";
 import { myAvatar } from "./wardrobe";
 import { best, bond } from "./bond";
 import { sfx, setScene } from "./sound";
 import { bindZoom, zoomButtons } from "./zoom";
 import { portrait } from "./portrait";
-import { findSeconds, memorizeSeconds, planSpot, reach, spotStroke } from "./spot";
+import { doodleOf, findSeconds, memorizeSeconds, planSpot, reach, spotStrokes } from "./spot";
 
 const themes = [
   ["すべて", /./], ["海・水辺", /海|港|水|川|河|釣|湖|池|船|渓流/],
@@ -35,6 +36,8 @@ export function challenge() {
   const stats = get(".run-stats");
   const focus = bindZoom(ink)!;
   const theme = get<HTMLSelectElement>("select");
+  const book = bookButton(next);
+  const swap = swapButton(next,art,marks);
   let pool = ART;
   theme.onchange = () => {
     pool = ART.filter(a => themes[Number(theme.value)][1].test(a.theme));
@@ -64,6 +67,8 @@ export function challenge() {
     update();
     active=false;
     next.hidden=theme.hidden=true;
+    swap.hide();
+    book(false);
     message.textContent="絵を準備しています…";
     const entry = pickArt(Math.random,used,new Set(), onHand(pool));
     const img = await loadArt(entry.id,entry.palette);
@@ -74,24 +79,27 @@ export function challenge() {
     art.drawImage(img,0,0,W,H);
     const difficulty = Math.min(8,Math.floor(combo/2));
     const spot = planSpot(Math.random,difficulty);
-    const stroke = spotStroke(spot,art.getImageData(spot.x,spot.y,1,1).data,entry.palette);
+    const name = doodleOf(spot);
+    const strokes = spotStrokes(spot,art.getImageData(spot.x,spot.y,1,1).data,entry.palette);
     function result(hit:boolean) {
       if (!active) return;
       active=false;
       clearInterval(timer);
       ink.classList.remove("tappable");
       const old = best();
+      let extra = "";
       const reward = hit ? 100+20*combo : 0;
-      if (hit) { combo++; score+=reward; bond(avatar,10); sfx.good(); }
+      if (hit) { combo++; score+=reward; bond(avatar,10); extra=collect(name); sfx.good(); }
       else { lives--; combo=0; sfx.bad(); }
       if (score>old) localStorage.setItem("oi.challenge",String(score));
       focus(1);
-      ring(marks,spot,hit?"#15876e":"#d54032");
+      swap.show(img,strokes,spot,hit?"#15876e":"#d54032");
       update();
       const bonus = old<600 && score>=600 ? "星探しのマント解放！" : old<300 && score>=300 ? "称号「星の目」解放！" : "";
-      message.textContent = !lives ? "終了！ "+round+"問で "+score+"点" : hit ? "正解！ ＋"+reward+"点　"+bonus : "正解は赤い丸の中！";
+      message.textContent = !lives ? `終了！ ${round}問で ${score}点　正解は「${name}」` : hit ? `「${name}」発見！ ＋${reward}点${extra}　${bonus}` : `正解は赤い丸の「${name}」！`;
       next.textContent=lives?"次の絵へ":"もう一度";
       theme.hidden=lives>0;
+      book(!lives);
       next.hidden=false;
     }
     ink.onpointerdown=e=>{
@@ -101,15 +109,16 @@ export function challenge() {
     };
     countdown(memorizeSeconds(difficulty),"元の絵を覚えよう",()=>{
       focus(1);
-      drawStroke(art,stroke);
+      for (const s of strokes) drawStroke(art,s);
       active=true;
       ink.classList.add("tappable");
       sfx.step();
-      countdown(findSeconds(difficulty),"増えた印をタップ！",()=>result(false));
+      countdown(findSeconds(difficulty),"増えた落書きをタップ！",()=>result(false));
     });
   }
   update();
-  message.textContent="加筆を1つ探そう。3ミスで終了。連続正解で難しくなるよ！";
+  book(true);
+  message.textContent="増えた落書きを1つ探そう。3ミスで終了。連続正解で難しくなるよ！";
   next.textContent="挑戦する";
   next.onclick=play;
   marks.fillStyle="#fff4d3"; marks.fillRect(0,0,W,H);

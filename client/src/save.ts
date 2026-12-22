@@ -2,6 +2,7 @@
 // 受け取る文字列は誰でも作れるので、読むときは形と範囲をすべて確かめる。
 import { byId, catalog, cleanAvatar, medals, type Avatar, type Totals } from "../../shared/src/avatar";
 import { STAMPS } from "../../shared/src/protocol";
+import { DOODLE_NAMES } from "./spot";
 import { DAILY_KEY, lastDays, longest, parseDays, type Days } from "./today";
 
 export interface Match { at: number; score: number; rank: number; players: number; hits: number }
@@ -21,6 +22,8 @@ export interface Save {
   online: Records;
   daily: Days;
   challenge: number;
+  /** 落書き図鑑: 名前ごとの見つけた回数 */
+  doodles: Record<string, number>;
   /** キャラごとの仲良し度 */
   bond: Record<string, number>;
   avatar: Avatar;
@@ -37,8 +40,9 @@ interface Store {
 const VERSION = 1;
 const MAX_CODE = 20000;
 const BEFORE_KEY = "oi.before";
+export const DOODLE_KEY = "oi.doodles";
 const bodies = catalog.filter((i) => i.slot === "body").map((i) => i.id);
-const KEYS = ["oi.name", "oi.records.solo", "oi.records.online", DAILY_KEY, "oi.challenge", "oi.atelier", "oi.faves",
+const KEYS = ["oi.name", "oi.records.solo", "oi.records.online", DAILY_KEY, "oi.challenge", DOODLE_KEY, "oi.atelier", "oi.faves",
   "oi.howtoSeen", "oi.tutorial", ...bodies.map((id) => `oi.bond.${id}`)];
 
 export function parseRecords(raw: string | null): Records {
@@ -64,6 +68,16 @@ const count = (value: unknown) => {
 const list = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
 const parse = (raw: string | null): any => JSON.parse(raw ?? "null") ?? {};
 
+/** 保存した図鑑を読む。知らない名前や壊れた値は捨てる */
+export function parseDoodles(raw: string | null): Record<string, number> {
+  try {
+    const data = parse(raw);
+    return Object.fromEntries(DOODLE_NAMES.map((name) => [name, count(data[name])] as const).filter(([, n]) => n));
+  } catch {
+    return {};
+  }
+}
+
 export function readSave(store: Pick<Store, "getItem">): Save {
   const look = parse(store.getItem("oi.atelier"));
   return {
@@ -72,6 +86,7 @@ export function readSave(store: Pick<Store, "getItem">): Save {
     online: parseRecords(store.getItem("oi.records.online")),
     daily: parseDays(store.getItem(DAILY_KEY)),
     challenge: count(store.getItem("oi.challenge")),
+    doodles: parseDoodles(store.getItem(DOODLE_KEY)),
     bond: Object.fromEntries(bodies.map((id) => [id, count(store.getItem(`oi.bond.${id}`))]).filter(([, n]) => n)),
     avatar: cleanAvatar(look.avatar),
     purchases: list(look.purchases).filter((id): id is string => typeof id === "string" && !!byId.get(id)?.price),
@@ -79,11 +94,11 @@ export function readSave(store: Pick<Store, "getItem">): Save {
   };
 }
 
-export function totalsOf({ solo, online, challenge, daily, bond }: Save): Totals {
+export function totalsOf({ solo, online, challenge, daily, doodles, bond }: Save): Totals {
   const games = solo.games + online.games;
   const wins = solo.wins + online.wins;
   return {
-    challenge, daily: longest(daily), friendship: Math.max(0, ...Object.values(bond)),
+    challenge, daily: longest(daily), doodles: Object.keys(doodles).length, friendship: Math.max(0, ...Object.values(bond)),
     games, wins, online: online.games, hits: solo.hits + online.hits,
     score: solo.positiveScore + online.positiveScore,
     awards: [...new Set([...solo.awards, ...online.awards])],
@@ -145,6 +160,7 @@ export async function decodeSave(code: string): Promise<Save | "newer" | null> {
       "oi.name": [...data.name as string].slice(0, 12).join(""),
       "oi.records.solo": "", "oi.records.online": "",
       "oi.challenge": String(count(data.challenge)),
+      [DOODLE_KEY]: JSON.stringify(data.doodles ?? {}),
       "oi.atelier": JSON.stringify({ avatar: data.avatar, purchases: data.purchases }),
       "oi.faves": JSON.stringify(list(data.faves)),
       ...Object.fromEntries(bodies.map((id) => [`oi.bond.${id}`, String(count(data.bond?.[id]))])),
@@ -183,6 +199,7 @@ export function applySave(store: Store, save: Save, now: number) {
     "oi.records.online": save.online.games ? JSON.stringify(save.online) : null,
     [DAILY_KEY]: JSON.stringify(save.daily),
     "oi.challenge": save.challenge ? String(save.challenge) : null,
+    [DOODLE_KEY]: Object.keys(save.doodles).length ? JSON.stringify(save.doodles) : null,
     "oi.atelier": JSON.stringify({ avatar: save.avatar, purchases: save.purchases }),
     "oi.faves": save.faves.length ? JSON.stringify(save.faves) : null,
     // 遊んだことのある人には、最初の案内を出さない

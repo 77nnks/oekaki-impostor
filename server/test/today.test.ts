@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { dayOf, lastDays, longest, parseDays, questions, shareText, streak, type Days } from "../../client/src/today";
-import { reach } from "../../client/src/spot";
+import { DOODLE_NAMES, planSpot, reach, spotStrokes } from "../../client/src/spot";
 import { ART_HEIGHT, ART_WIDTH } from "../../shared/src/art";
 
 const full = [2, 2, 1, 0, 2];
@@ -29,6 +29,18 @@ describe("今日の挑戦", () => {
       expect(spot.y - spot.radius).toBeGreaterThan(0);
       expect(spot.y + spot.radius).toBeLessThan(ART_HEIGHT);
       expect(reach(spot)).toBeGreaterThan(50);
+    }
+  });
+
+  it("落書きは、どの種類もタップの届く範囲に収まり、同じ問題なら同じ形になる", () => {
+    const colors = ["#ff0000", "#00ff00", "#0000ff"];
+    for (let style = 0; style < DOODLE_NAMES.length; style++) for (let difficulty = 0; difficulty <= 8; difficulty++) {
+      const spot = { ...planSpot(() => (style * 9 + difficulty) / 200, difficulty), style };
+      const strokes = spotStrokes(spot, [0, 0, 0], colors);
+      expect(spotStrokes(spot, [0, 0, 0], colors)).toEqual(strokes);
+      for (const { points } of strokes) for (let i = 0; i < points.length; i += 2) {
+        expect(Math.hypot(points[i] - spot.x, points[i + 1] - spot.y)).toBeLessThan(reach(spot));
+      }
     }
   });
 

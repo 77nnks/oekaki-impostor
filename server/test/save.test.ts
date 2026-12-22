@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applySave, decodeSave, encodeSave, hasRecord, readSave, savedBefore, saveCode, saveUrl, totalsOf, undoSave } from "../../client/src/save";
+import { DOODLE_NAMES } from "../../client/src/spot";
 import { lastDays } from "../../client/src/today";
 
 class Memory {
@@ -22,7 +23,7 @@ const records = (games: number) => JSON.stringify({
 const days = Object.fromEntries(lastDays("2026-12-22", 400).map((d, i) => [d, [i % 3, 2, 1, 0, i % 2]]));
 const phone = () => new Memory({
   "oi.name": "のん🎨", "oi.records.solo": records(12), "oi.records.online": records(5), "oi.daily": JSON.stringify(days),
-  "oi.challenge": "640", "oi.atelier": JSON.stringify({ avatar: { body: "panda", hat: "bow" }, purchases: ["bow"] }),
+  "oi.challenge": "640", "oi.doodles": JSON.stringify(Object.fromEntries(DOODLE_NAMES.map((name, i) => [name, i + 1]))), "oi.atelier": JSON.stringify({ avatar: { body: "panda", hat: "bow" }, purchases: ["bow"] }),
   "oi.faves": "[3,1]", "oi.bond.panda": "250", "oi.muted": "1",
 });
 
@@ -36,7 +37,7 @@ describe("記録の引き継ぎ", () => {
     const pc = new Memory({ "oi.muted": "0", "oi.bond.cat": "50" });
     applySave(pc, (await decodeSave(code)) as typeof save, 1);
     expect(readSave(pc)).toEqual(save);
-    expect(totalsOf(readSave(pc))).toMatchObject({ games: 17, wins: 6, earned: 17 * 100 + 6 * 30 + 80, daily: 400, friendship: 250 });
+    expect(totalsOf(readSave(pc))).toMatchObject({ games: 17, wins: 6, earned: 17 * 100 + 6 * 30 + 80, daily: 400, doodles: 22, friendship: 250 });
     expect(pc.getItem("oi.muted")).toBe("0"); // 音量など端末ごとの設定は変えない
     expect(pc.getItem("oi.tutorial")).toBe("skip");
   });
@@ -77,8 +78,8 @@ describe("記録の引き継ぎ", () => {
     expect(await bad({ solo: { ...save.solo, wins: 99 } })).toBeNull();
     expect(await bad({ solo: { ...save.solo, recent: [{ at: "<img>" }] } })).toBeNull();
     expect(await bad({ solo: null })).toBeNull();
-    expect(await bad({ avatar: { body: "<b>" }, purchases: ["none", 3], faves: [999, "x"], bond: { panda: -4, evil: 9 }, challenge: 1e99, name: "あ".repeat(50) }))
-      .toMatchObject({ avatar: { body: "cat" }, purchases: [], faves: [], bond: {}, challenge: 0, name: "あ".repeat(12) });
+    expect(await bad({ avatar: { body: "<b>" }, purchases: ["none", 3], faves: [999, "x"], bond: { panda: -4, evil: 9 }, doodles: { 星: -1, evil: 3, 花: 2 }, challenge: 1e99, name: "あ".repeat(50) }))
+      .toMatchObject({ avatar: { body: "cat" }, purchases: [], faves: [], bond: {}, doodles: { 花: 2 }, challenge: 0, name: "あ".repeat(12) });
   });
 
   it("遊んでいない端末と、離れた日付の記録を扱える", async () => {

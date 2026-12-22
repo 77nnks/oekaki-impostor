@@ -12,6 +12,8 @@ export interface Totals {
   challenge?: number;
   /** 今日の挑戦を続けて完走した最長の日数 */
   daily?: number;
+  /** 落書き図鑑で見つけた種類の数 */
+  doodles?: number;
   friendship?: number;
   games: number;
   online: number;
@@ -85,6 +87,7 @@ export const catalog: Item[] = [
     ["eagle", "星の目", { goal: t => (t.challenge ?? 0)>=300, hint: "見破り挑戦で300点" }],
     ...([["daily3", "三日坊主やぶり", 3], ["daily7", "目利きの常連", 7], ["daily30", "毎日名探偵", 30]] as const).map(([id, name, n]): [string, string, { goal: (t: Totals) => boolean; hint: string }] =>
       [id, name, { goal: t => (t.daily ?? 0) >= n, hint: `今日の挑戦を${n}日続ける` }]),
+    ["doodler", "落書き博士", { goal: t => (t.doodles ?? 0)>=22, hint: "落書き図鑑を22種類そろえる" }],
     ["soulmate", "名コンビ", { goal: t => (t.friendship ?? 0)>=200, hint: "仲良し度をLv.3にする" }],
     ["rookie", "はじめの一筆", 1], ["champ", "アトリエの王者", win], ["partner", "みんなの相棒", friends],
     ["hawk", "千里眼", sleuth], ["pro", "色彩の達人", gold], ["artist", "伝説の画家", 100],
