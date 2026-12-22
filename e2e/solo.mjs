@@ -114,6 +114,20 @@ export async function run() {
         download.suggestedFilename().endsWith(`-${mode}.png`), `${mode} のPNGを正しい大きさで保存できる`);
     }
     await shot(p, "07-gallery");
+    // 録画の途中でほかの表示に切り替えても、後から動画に置き換わらない
+    await p.click(".gallery .make-movie");
+    await p.waitForSelector(".gallery p:text('録画しています')");
+    await p.click('.gallery [data-mode="finished"]');
+    await p.waitForSelector(".save-png:enabled");
+    check(await p.locator(".gallery-preview :is(canvas, video)").count() === 0, "動画づくりを途中でやめられる");
+    await p.click(".gallery .make-movie");
+    await p.waitForSelector(".gallery video", { timeout: 40000 });
+    const [clip] = await Promise.all([p.waitForEvent("download"), p.click(".save-png")]);
+    const head = (await readFile(await clip.path())).subarray(0, 12);
+    check(/\.(mp4|webm)$/.test(clip.suggestedFilename()) && (head.toString("latin1").includes("ftyp") || head.toString("hex").startsWith("1a45dfa3")), "描いた順の動画を保存できる");
+    await p.waitForFunction(() => document.querySelector(".gallery video").videoWidth === 1152);
+    await clip.saveAs(`e2e/out/${clip.suggestedFilename().replace(/^.*\./, "movie.")}`);
+    await shot(p, "08-movie");
     await p.selectOption(".gallery select", "1");
     await p.waitForSelector('.gallery img[alt*="ラウンド 2"]');
     await p.keyboard.press("Escape");
