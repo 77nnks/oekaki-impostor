@@ -1,4 +1,5 @@
 import { ART, ART_WIDTH as W, ART_HEIGHT as H, pickArt } from "../../shared/src/art";
+import { onHand } from "./offline";
 import { drawStroke, loadArt, ring } from "./paint";
 import { panel } from "./panel";
 import { myAvatar } from "./wardrobe";
@@ -64,7 +65,7 @@ export function challenge() {
     active=false;
     next.hidden=theme.hidden=true;
     message.textContent="絵を準備しています…";
-    const entry = pickArt(Math.random,used,new Set(), pool);
+    const entry = pickArt(Math.random,used,new Set(), onHand(pool));
     const img = await loadArt(entry.id,entry.palette);
     if (!dialog.open) return;
     round++;

@@ -4,6 +4,7 @@ import { PAINT_BRUSHES, type BrushSize, type Stroke } from "../../shared/src/pro
 import { hitCycle, MAX_POINTS } from "../../server/src/game/paint";
 import { decodeLetter, letterBytes, letterUrl, MAX_BYTES, MAX_SPOTS, spotsOf, tidy, type Letter } from "./letter";
 import { getServerUrl } from "./net";
+import { onHand } from "./offline";
 import { drawStroke, forgetArt, loadArt } from "./paint";
 import { panel } from "./panel";
 import { portrait } from "./portrait";
@@ -153,7 +154,7 @@ export function writeLetter(name: string) {
   };
   dialog.querySelectorAll<HTMLButtonElement>("[data-size]").forEach((b) => b.onclick = () => pickSize(Number(b.dataset.size) as BrushSize));
   const random = () => {
-    const pool = ART.filter((a) => a.id !== draft?.art);
+    const pool = onHand(ART.filter((a) => a.id !== draft?.art));
     return pool[Math.floor(Math.random() * pool.length)].id;
   };
   other.onclick = () => {

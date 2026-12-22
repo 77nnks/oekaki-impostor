@@ -9,6 +9,7 @@
 - イラストはアプリに同梱せず R2 から読み込む。パレットはストック時に事前抽出し、ゲーム中に外部APIを使わない。
 - わずかな差の早い者勝ちは作らない(中継通信の遅れで不公平になるため)。時間は「加筆20秒・公開10秒」のようにサーバーが区切る。
 - 画面は PC 用とスマホ用で分ける前提。ゲームの中身・通信・線のデータは共通部品に置き、画面だけを差し替えられる形を保つ。
+- ブラウザ版は `client/sw.js` が本体を端末に控える(ビルドしたときだけ)。ページは必ず通信を先に見て、控えは通信がないときだけ使う(古い版のまま部屋に入れなくなるのを防ぐ)。
 - 変更後は `npm run typecheck` と `npm test` を通す。通しの確認は `npm run dev:server`(速い進行で起動する)を起動して `node server/scripts/smoke.mjs http://localhost:8787 3` と `node e2e/run.mjs`。
 
 ## 作業の流れ
@@ -29,6 +30,6 @@
 
 ## ブラウザ自動プレイ
 
-- `npm run dev:server` と `npm run dev:client` を起動してから `node e2e/run.mjs`(個別に `node e2e/run.mjs multiplayer` なども可)。画面は `e2e/out/` に保存される。
+- `npm run dev:server` と `npm run dev:client` を起動してから `node e2e/run.mjs`(個別に `node e2e/run.mjs multiplayer` なども可。`offline` と `updates` はビルド済みの `client/dist` を見る)。画面は `e2e/out/` に保存される。
 - 画面の操作手順を変えたら `e2e/` の手順も合わせる。
 - 実行中にクライアントのファイルを編集すると vite が再読込して止まるので、編集してから実行する。

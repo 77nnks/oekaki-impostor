@@ -40,6 +40,7 @@ import "./stamps.css";
 import "./crowd.css";
 import {bindPins,nightBoard,showPin} from "./reactions";
 import { openParty, updatePark } from "./party";
+import { onHand, setupOffline } from "./offline";
 import { menuButton, setupMenu } from "./settings";
 import { MODE } from "../../shared/src/modes";
 import { needsArtPerPlayer, needsThree as modeNeedsThree } from "../../server/src/game/modes";
@@ -158,7 +159,7 @@ function titleHtml(): string {
     ${err}
     ${lr ? `<button class="rejoin">ゲームに戻る（部屋 ${esc(lr.code)}）</button>` : ""}
     <button class="to-solo mode">${icon("solo")}<span>1人で遊ぶ<small>CPUと対戦</small></span></button>
-    <button class="to-online mode">${icon("group")}<span>みんなで遊ぶ<small>オンライン ・ 2〜4人</small></span></button>
+    <button class="to-online mode">${icon("group")}<span>みんなで遊ぶ<small class="when-online">オンライン ・ 2〜4人</small><small class="when-offline">今は通信がありません</small></span></button>
     <div class="menu-tools"><div class="today-row">${dailyButton()}${diaryButton()}</div><button class="choose-game">${icon("palette")}お絵描き</button>
       <button class="to-challenge">${icon("trophy")}見破り<wbr>挑戦</button>
       <button class="open-practice">${icon("paint")}おためし<wbr>練習</button>
@@ -239,7 +240,8 @@ function bindTitle() {
       if (create.isConnected) enterRoom(code, myName(),newRoomMode);
     } catch {
       if (!create.isConnected) return;
-      state.error = "部屋を作れませんでした。通信状況とサーバー設定を確認してください。";
+      state.error = navigator.onLine ? "部屋を作れませんでした。通信状況とサーバー設定を確認してください。"
+        : "通信がないので部屋を作れません。1人で遊ぶ・今日の挑戦・お絵描きは、このまま遊べます。";
       render();
     }
   });
@@ -318,6 +320,7 @@ function enterSolo(name: string) {
   const clock = pausableClock();
   const solo = startSolo({
     usedArt,
+    narrow: onHand,
     humanName: name,
     avatar: myAvatar(),
     onHuman: msg => {
@@ -979,6 +982,7 @@ document.addEventListener("click", (ev) => {
   }
 }, true);
 setupLayout();
+setupOffline();
 setupAudio();
 setupMenu(() => setHowto(true), () => setHowto(false));
 render();

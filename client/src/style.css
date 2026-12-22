@@ -116,6 +116,7 @@ input { font: inherit; padding: 0.4em 0.6em; border-radius: 8px; border: 2px sol
 .score-row .breakdown { flex-basis: 100%; font-size: 0.8rem; color: var(--muted); padding-left: 3em; }
 .copy-code { font-size: 0.85rem; }
 .conn-bar { position: fixed; top: 0; left: 0; right: 0; padding: 0.5em; text-align: center; background: #fde2e2; border-bottom: 2px solid #c0392b; z-index: 20; font-weight: 700; }
+html:not(.offline) .when-offline,.offline .when-online { display: none !important; }
 .conn-bar[hidden] { display: none; }
 
 /* 待合室の時間と回数 */

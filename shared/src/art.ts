@@ -91,7 +91,7 @@ export function stagePool(world: number, difficulty: number) {
   return ART.filter(a => (!world || a.world === world) && (!difficulty || a.difficulty === difficulty));
 }
 
-export function pickArt(rng: () => number, used: Set<string>, inMatch: ReadonlySet<string>, pool = ART.length ? ART : SAMPLE_ART): ArtEntry {
+export function pickArt(rng: () => number, used: Set<string>, inMatch: ReadonlySet<string>, pool: readonly ArtEntry[] = ART.length ? ART : SAMPLE_ART): ArtEntry {
   if (!pool.length) pool = SAMPLE_ART;
   let fresh = pool.filter(a => !used.has(a.id));
   // 絞り込みを切り替えても、別のワールドの履歴を消さない。

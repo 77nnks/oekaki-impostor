@@ -463,6 +463,18 @@ function paletteOf(f: ReturnType<typeof fakeIO>, pid: string): string[] {
 }
 
 describe("1人モードのCPU", () => {
+  it("1人モードは、渡された絞り込みで残った絵だけを出す(通信がないとき用)", () => {
+    const f = fakeIO();
+    const got: ServerMsg[] = [];
+    const kept = ART.slice(5, 7);
+    const solo = startSolo({ humanName: "ひとり", onHuman: (m) => got.push(m), now: f.now, setTimer: f.setTimer, rng: seededRng(3), newId: f.io.newId, narrow: (pool) => pool.filter((a) => kept.includes(a)) });
+    solo.send({ t: "start" });
+    f.advance(60_000);
+    const ids = got.flatMap((m) => m.t === "room" && m.phase.kind === "playing" && m.phase.artId ? [m.phase.artId] : []);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(ids.every((id) => kept.some((a) => a.id === id))).toBe(true);
+  });
+
   it("CPUが描く番では線を描き、人が見つける番として公開で線が届く", () => {
     const f = fakeIO();
     const got: ServerMsg[] = [];

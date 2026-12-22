@@ -1,5 +1,5 @@
 // 今日のお題: 描くと自動で保存され、絵日記のカレンダーで見返せる。日付が変わった後と、各画面の大きさも確かめる。
-import { openBrowser, newPlayer, check, shooter, URL } from "./lib.mjs";
+import { openBrowser, newPlayer, check, shooter, URL, until } from "./lib.mjs";
 
 const SIZES = [[320, 568], [568, 320], [390, 844], [844, 390], [768, 1024], [1280, 720]];
 
@@ -65,12 +65,12 @@ export async function run() {
     await p.waitForSelector(".diary", { state: "detached" });
     await p.waitForSelector(".to-diary.done:has-text('描いた！')");
     // 「描いた！」は1本目の保存で出ている。2本目が端末に書き終わってから読み込み直す
-    await p.waitForFunction(() => new Promise((ok) => {
+    await until(p, () => new Promise((ok) => {
       indexedDB.open("oi-diary").onsuccess = (e) => {
         const db = e.target.result;
         db.transaction("pages").objectStore("pages").get("2026-12-22").onsuccess = (r) => { db.close(); ok(r.target.result?.lines.length === 2); };
       };
-    }));
+    }), "2本目の線の保存");
     await p.reload();
     await p.waitForSelector(".to-diary.done:has-text('描いた！')");
     await p.click(".to-diary");
