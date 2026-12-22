@@ -1,7 +1,9 @@
-// CPU の動き。描く番ではパレットの色で少しずつ描き足し、見つける番では
+// CPU の動き。描く番ではパレットの色で小さな落書きを描き足し、見つける番では
 // 加筆の多さに応じた確率で指摘する(多く塗るほど見つかりやすい)。
-import { PAINT_BRUSHES, type Stroke } from "../../../shared/src/protocol";
+import type { Stroke } from "../../../shared/src/protocol";
 import { ART_HEIGHT, ART_WIDTH } from "../../../shared/src/art";
+import { DOODLES, placeDoodle } from "./doodles";
+import type { Ink } from "./scoring";
 import { cellCenter, type Grid } from "./paint";
 import { pick, randInt, type Rng } from "./rng";
 
@@ -9,32 +11,42 @@ import { pick, randInt, type Rng } from "./rng";
  * 強さごとの動き。かんたん: 控えめに描き、あまり見破らない / むずかしい: 大胆に描き、よく見破る
  */
 const LEVELS = [
-  { strokes: [1, 1], steps: [4, 10], thick: 0.1, findScale: 0.5, cap: 0.5, oldChance: 0.05, guess: 0.3 },
-  { strokes: [1, 2], steps: [6, 16], thick: 0.3, findScale: 1, cap: 0.8, oldChance: 0.15, guess: 0.2 },
-  { strokes: [2, 3], steps: [10, 20], thick: 0.5, findScale: 1.5, cap: 0.95, oldChance: 0.3, guess: 0.1 },
+  { doodles: [1, 1], radius: [26, 38], thick: 0, findScale: 0.5, cap: 0.5, oldChance: 0.05, guess: 0.3 },
+  { doodles: [1, 2], radius: [30, 52], thick: 0.4, findScale: 1, cap: 0.8, oldChance: 0.15, guess: 0.2 },
+  { doodles: [2, 3], radius: [38, 62], thick: 0.4, findScale: 1.5, cap: 0.95, oldChance: 0.3, guess: 0.1 },
 ] as const;
 
 function level(n: number) {
   return LEVELS[Math.max(0, Math.min(LEVELS.length - 1, Math.round(n)))];
 }
 
-/** 加筆1回分の線(強さに応じて1〜3本の短い線) */
-export function cpuStrokes(rng: Rng, palette: readonly string[], lv = 1): Stroke[] {
+const DRAW_BRUSHES = ["pen", "pen", "marker", "watercolor", "pencil"] as const; // 粒のスプレーは形が分からないので使わない
+const LEAST_CONTRAST = 30; // これより元の絵に近い色は、描いてもほとんど見えない
+
+/** 加筆1回分の線(強さに応じて1〜3個の落書き)。ink を渡すと、その場所の元の絵に溶けて見えなくなる色を避ける */
+export function cpuStrokes(rng: Rng, palette: readonly string[], lv = 1, ink?: Ink): Stroke[] {
   const L = level(lv);
-  const n = randInt(rng, L.strokes[0], L.strokes[1]);
   const out: Stroke[] = [];
-  for (let k = 0; k < n; k++) {
-    let x = randInt(rng, 120, ART_WIDTH - 120);
-    let y = randInt(rng, 120, ART_HEIGHT - 120);
-    let angle = rng() * Math.PI * 2;
-    const points = [x, y];
-    for (let i = randInt(rng, L.steps[0], L.steps[1]); i > 0; i--) {
-      angle += (rng() - 0.5) * 1.2;
-      x = Math.round(Math.min(ART_WIDTH - 1, Math.max(1, x + Math.cos(angle) * 18)));
-      y = Math.round(Math.min(ART_HEIGHT - 1, Math.max(1, y + Math.sin(angle) * 18)));
-      points.push(x, y);
+  const kinds = Object.values(DOODLES);
+  const placed: { x: number; y: number; radius: number }[] = [];
+  for (let k = randInt(rng, L.doodles[0], L.doodles[1]); k > 0; k--) {
+    const radius = randInt(rng, L.radius[0], L.radius[1]);
+    // 同じ回の落書きが重なると1つに数えられるので、離れた場所を探す
+    let x = 0, y = 0;
+    for (let tries = 0; tries < 12; tries++) {
+      x = randInt(rng, 120, ART_WIDTH - 120);
+      y = randInt(rng, 120, ART_HEIGHT - 120);
+      if (placed.every((p) => Math.hypot(p.x - x, p.y - y) > 1.6 * (p.radius + radius))) break;
     }
-    out.push({ color: pick(rng, palette), brush: pick(rng, PAINT_BRUSHES), size: rng() < L.thick ? 1 : 0, points });
+    placed.push({ x, y, radius });
+    const seen = ink ? palette.filter((c) => ink.contrast(c, x, y) >= LEAST_CONTRAST) : palette;
+    const colors = seen.length ? seen : palette;
+    const [color, second] = [pick(rng, colors), pick(rng, colors)];
+    const brush = pick(rng, DRAW_BRUSHES);
+    const size = radius >= 44 && rng() < L.thick ? 1 : 0; // 小さい落書きを太い筆で描くと、潰れて形が分からない
+    const { main, accent } = placeDoodle(rng, pick(rng, kinds), x, y, radius);
+    for (const points of main) out.push({ color, brush, size, points });
+    for (const points of accent) out.push({ color: second, brush, size, points });
   }
   return out;
 }
