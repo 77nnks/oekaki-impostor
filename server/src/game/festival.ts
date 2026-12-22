@@ -88,8 +88,13 @@ export class Festival {
     this.works=Array.from({length:mode===MODE.chain?length:ids.length},()=>blank(mode===MODE.battle?art:""));
   }
   get complete(){
-    if(this.stage==="guess" || this.mode===MODE.chain)return this.ready.size===1;
-    return this.ready.size===this.ids.length;
+    return this.waiting.every(id=>this.ready.has(id));
+  }
+  /** この段階を進めるのに提出が要る人 */
+  get waiting(){
+    if(this.stage==="guess")return [this.ids[this.wolf]];
+    if(this.mode===MODE.chain)return [this.ids[this.turn%this.ids.length]];
+    return this.ids;
   }
   duration(draw:number,reveal:number){
     switch(this.stage){

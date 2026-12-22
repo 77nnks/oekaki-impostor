@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ART } from "../../shared/src/art";
 import { awardsFor, emptyStats } from "../src/game/awards";
 import type { ServerMsg, Stroke } from "../../shared/src/protocol";
-import { DEFAULT_RULES, FAST_RULES, Game, AWAY_MS, type LobbyMemo, MAX_PLAYERS, MAX_WATCHERS, type GameIO } from "../src/game/game";
+import { DEFAULT_RULES, FAST_RULES, Game, AWAY_MS, GONE_MS, type LobbyMemo, MAX_PLAYERS, MAX_WATCHERS, type GameIO } from "../src/game/game";
 import { startSolo } from "../src/game/solo";
 import { seededRng } from "../src/game/rng";
 import { MODE } from "../../shared/src/modes";
@@ -874,6 +874,104 @@ describe("進行設定と再戦", () => {
     expect(awardsFor(a, all)).toEqual(["名探偵", "百発百中"]);
     expect(awardsFor(b, all)).toEqual(["名探偵"]);
     expect(awardsFor(c, all)).toEqual([]);
+  });
+});
+
+describe("対戦中にいなくなった人", () => {
+  const setup = (mode = 0, n = 3) => {
+    const f = fakeIO();
+    const g = new Game("ABCD", f.io, { ...DEFAULT_RULES, cycles: 2 });
+    const ids = Array.from({ length: n }, (_, i) => g.join(`p${i}`) as string);
+    if (mode) g.handle(ids[0], { t: "settings", settings: { mode } });
+    g.handle(ids[0], { t: "start" });
+    const phase = () => {
+      const m = f.last(ids[n - 1], "room");
+      if (m?.t !== "room" || m.phase.kind !== "playing") throw new Error("試合中ではない");
+      return m.phase;
+    };
+    return { f, g, ids, phase };
+  };
+
+  it("描く人が戻らなければ、10秒後にその番を飛ばす", () => {
+    const { f, g, ids, phase } = setup();
+    g.leave(ids[0]);
+    f.advance(GONE_MS - 1);
+    expect(phase()).toMatchObject({ round: 0, step: "memorize" });
+    f.advance(1);
+    expect(phase()).toMatchObject({ round: 1, step: "memorize", drawerId: ids[1] });
+  });
+
+  it("すぐ戻れば番はそのまま", () => {
+    const { f, g, ids, phase } = setup();
+    g.leave(ids[0]);
+    f.advance(GONE_MS - 1);
+    g.join("p0", ids[0]);
+    f.advance(2_000);
+    expect(phase()).toMatchObject({ round: 0, step: "memorize" });
+  });
+
+  it("描きかけでいなくなったら、そこまでの加筆を公開してから答え合わせに進む", () => {
+    const { f, g, ids, phase } = setup();
+    f.advance(DEFAULT_RULES.memorizeMs);
+    g.handle(ids[0], { t: "stroke", stroke: line(10, 10, 300, 300, phase().palette[0]) });
+    g.leave(ids[0], true); // 自分で退出したら待たない
+    f.advance(0);
+    expect(phase().step).toBe("reveal");
+    g.handle(ids[1], { t: "pass" });
+    g.handle(ids[2], { t: "pass" });
+    expect(phase().step).toBe("judge");
+    f.advance(DEFAULT_RULES.judgeMs);
+    expect(phase()).toMatchObject({ round: 0, step: "roundEnd" });
+  });
+
+  it("探す人がいなくなったら、残りの人の指摘がそろったところで進む", () => {
+    const { f, g, ids, phase } = setup();
+    f.advance(DEFAULT_RULES.memorizeMs);
+    g.handle(ids[0], { t: "finishDraw", round: 0, cycle: 0 });
+    g.handle(ids[2], { t: "pass" });
+    g.leave(ids[1]);
+    expect(phase().step).toBe("reveal");
+    f.advance(GONE_MS);
+    expect(phase().step).toBe("judge");
+  });
+
+  it("答え合わせで最後の1人が抜けて次へ進んだときも、その人の番を待たない", () => {
+    const { f, g, ids, phase } = setup();
+    f.advance(DEFAULT_RULES.memorizeMs);
+    g.handle(ids[0], { t: "stroke", stroke: line(10, 10, 300, 300, phase().palette[0]) });
+    while (phase().step !== "roundEnd") f.advance(1_000);
+    for (const id of [ids[0], ids[2]]) g.handle(id, { t: "skipAnswer", round: 0 });
+    g.leave(ids[1], true);
+    f.advance(0);
+    expect(phase()).toMatchObject({ round: 2, drawerId: ids[2] });
+  });
+
+  it("全員が切れているあいだは早送りしない", () => {
+    const { f, g, ids, phase } = setup();
+    for (const id of ids) g.leave(id);
+    f.advance(GONE_MS);
+    expect(phase()).toMatchObject({ round: 0, step: "memorize" });
+  });
+
+  it.each([MODE.together, MODE.oogiri, MODE.chain, MODE.memory, MODE.wolf])("種目%dでも、いない人を待たずに最後まで進む", (mode) => {
+    const { f, g, ids } = setup(mode);
+    g.leave(ids[1], true);
+    f.advance(0);
+    const before = g.phaseKind;
+    expect(before).toBe("playing");
+    f.advance(600_000);
+    g.join("p1", ids[1]);
+    const m = f.last(ids[1], "room");
+    expect(m?.t === "room" && (m.phase.kind === "finale" || (m.phase.kind === "playing" && m.phase.studio?.stage === "results"))).toBe(true);
+  });
+
+  it("しりとりは、いない人の番をすぐ次へ回す", () => {
+    const { f, g, ids, phase } = setup(MODE.chain);
+    const absent = phase().drawerId;
+    g.leave(absent, true);
+    f.advance(0);
+    if (absent !== ids[2]) expect(phase()).toMatchObject({ round: 1 });
+    expect(phase().drawerId).not.toBe(absent);
   });
 });
 
