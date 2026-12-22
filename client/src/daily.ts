@@ -1,6 +1,7 @@
 // 今日の挑戦: 毎日0時(日本時間)に変わる5問。全員が同じ問題で、記録できるのは1日1回。
 import { ART_WIDTH as W, ART_HEIGHT as H } from "../../shared/src/art";
 import { icon } from "./artwork";
+import { drawnToday, openDiary } from "./diary";
 import { bond } from "./bond";
 import { getServerUrl } from "./net";
 import { drawStroke, forgetArt, loadArt, ring } from "./paint";
@@ -76,8 +77,13 @@ export function daily() {
     message.textContent = `今日は${total(days[day])}点！ 次の問題は日本時間の0時に届くよ。`;
     share.hidden = false;
     next.hidden = false;
-    next.textContent = "閉じる";
-    next.onclick = () => dialog.close();
+    // 次に遊べるものへつなぐ。閉じるボタンは右上にある
+    const draw = !drawnToday();
+    next.textContent = draw ? "今日のお題を描く" : "閉じる";
+    next.onclick = () => {
+      dialog.close();
+      if (draw) openDiary();
+    };
   }
 
   function countdown(seconds: number, title: string, done: () => void) {

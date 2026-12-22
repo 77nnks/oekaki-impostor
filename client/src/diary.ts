@@ -1,6 +1,7 @@
 // 今日のお題: 毎日0時(日本時間)に変わるお題で1枚描き、絵日記のカレンダーに残す。
 // 絵は線のまま、この端末の IndexedDB に入れる(localStorage だと、絵で容量を使い切って戦績を保存できなくなるため)。
 import type { SketchLine } from "../../shared/src/protocol";
+import { icon } from "./artwork";
 import { panel } from "./panel";
 import { easel, sketch, toolbox } from "./sketch";
 import { setScene } from "./sound";
@@ -69,6 +70,21 @@ async function picture(canvas: HTMLCanvasElement, page: Pick<Page, "day" | "topi
   const blob = await new Promise<Blob | null>((ok) => out.toBlob(ok, "image/png"));
   if (!blob) throw new Error("PNGを作成できません");
   return new File([blob], `oekaki-${page.day}.png`, { type: blob.type });
+}
+
+/** 最後に描いた日。タイトルのボタンをすぐ出せるよう、日付だけを手前に控える */
+const DRAWN_KEY = "oi.diary";
+export const drawnToday = () => localStorage.getItem(DRAWN_KEY) === dayOf(Date.now());
+const buttonNote = () => drawnToday() ? "描いた！" : `「${topicOf(dayOf(Date.now()))}」`;
+export const diaryButton = () =>
+  `<button class="to-diary${drawnToday() ? " done" : ""}">${icon("palette")}<span>今日のお題</span><small>${buttonNote()}</small></button>`;
+function mark(day: string, drawn: boolean) {
+  if (drawn) localStorage.setItem(DRAWN_KEY, day);
+  else if (localStorage.getItem(DRAWN_KEY) === day) localStorage.removeItem(DRAWN_KEY);
+  // 閉じた後に保存が終わることもあるので、出ているボタンをその場で直す
+  const b = document.querySelector(".to-diary");
+  b?.classList.toggle("done", drawnToday());
+  if (b) b.querySelector("small")!.textContent = buttonNote();
 }
 
 export function openDiary() {
@@ -149,6 +165,7 @@ export function openDiary() {
       dirty = false;
       try {
         await save({ day, topic, lines, thumb: thumbnail(dialog.querySelector(".sheet canvas")!) });
+        mark(day, lines.length > 0);
         if (!dirty) note.textContent = lines.length ? "保存しました" : "";
       } catch {
         dirty = true;

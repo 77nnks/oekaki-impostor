@@ -44,13 +44,14 @@ export async function run() {
     // 日本時間の2026年12月22日 正午。0時をまたいだ後も同じ端末で開く
     await p.clock.install({ time: new Date("2026-12-22T03:00:00Z") });
     await p.goto(URL);
+    const button = await p.textContent(".to-diary small");
     await p.click(".choose-game");
     const hint = await p.textContent('[data-game="-4"] small');
     await fits(p, shot, "choose", "dialog.game-choices");
     await p.keyboard.press("Escape");
     await open(p);
     const topic = await p.textContent(".diary .prompt");
-    check(hint.startsWith(topic), `選ぶ画面と同じお題が出る ${topic}`);
+    check(hint.startsWith(topic) && button === topic, `タイトルと選ぶ画面と同じお題が出る ${topic}`);
     check(await p.isDisabled(".send-picture"), "描く前は送れない");
     await line(p, [.2, .3], [.6, .7]);
     await p.waitForSelector(".diary [role=status]:has-text('保存しました')");
@@ -58,8 +59,12 @@ export async function run() {
     const drawn = await pixels(p);
     await p.keyboard.press("Escape"); // 自動保存を待たずに閉じる
     await p.waitForSelector(".diary", { state: "detached" });
+    await p.waitForSelector(".to-diary.done:has-text('描いた！')");
     await p.reload();
-    await open(p);
+    await p.waitForSelector(".to-diary.done:has-text('描いた！')");
+    await p.click(".to-diary");
+    await p.waitForSelector(".diary .movie:enabled");
+    await p.waitForFunction((was) => document.querySelector(".sheet canvas").toDataURL() === was, drawn);
     check(await pixels(p) === drawn, "すぐ閉じても、最後の線まで残っている");
     await fits(p, shot, "draw");
     const [download] = await Promise.all([p.waitForEvent("download"), p.click(".send-picture")]);
@@ -107,6 +112,7 @@ export async function run() {
     check(await p.isDisabled(".send-picture"), "開いたまま次の日に戻ると、新しいお題の白紙になる");
     await p.click(".to-calendar");
     await p.waitForSelector("[data-day='2027-01-02']");
+    check(await p.locator(".to-diary.done").count() === 0, "日が変わると、タイトルの「描いた！」が消える");
     check(await p.locator("[data-day='2027-01-03']").count() === 0, "描きかけは、描いた日の絵として残る");
     check(!errors.length, `画面のエラーなし ${errors.join(" / ")}`);
   } finally { await browser.close(); }

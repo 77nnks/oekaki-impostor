@@ -75,13 +75,18 @@ export function writeLetter(name: string) {
     marks.drawImage(done, 0, 0);
     if (active) drawStroke(marks, active);
   }
+  /** 絵と名前の分を除いて数え、描く前を100%にする */
+  function inkLeft() {
+    const base = letterBytes(letter([]));
+    return Math.max(0, Math.floor(100 * (MAX_BYTES - letterBytes(letter())) / (MAX_BYTES - base)));
+  }
   function update() {
     kept.clearRect(0, 0, W, H);
     for (const s of draft!.strokes) drawStroke(kept, s);
     show();
     const { count } = spotsOf(draft!.strokes);
     get(".count").textContent = `加筆 ${count} / ${MAX_SPOTS}か所`;
-    get(".gauge").textContent = `インク 残り${Math.max(0, Math.floor(100 - letterBytes(letter()) * 100 / MAX_BYTES))}%`;
+    get(".gauge").textContent = `インク 残り${inkLeft()}%`;
     send.disabled = !ready || !count;
     undo.disabled = !draft!.strokes.length;
   }

@@ -7,7 +7,7 @@ export async function run() {
     const p = await newPlayer(browser, errors, "初回");
     await p.goto(URL);
     async function sizes(selector) {
-      for (const [width,height] of [[320,568],[568,320],[390,844],[844,390],[768,1024],[1024,600],[1280,720],[1920,1080]]) {
+      for (const [width,height] of [[320,568],[568,320],[390,844],[844,390],[768,1024],[1024,600],[1280,720],[360,640],[390,760],[844,340],[1920,1080]]) {
         await p.setViewportSize({width,height});
         const overflow = await p.locator(selector).evaluate(async el => {
           await document.fonts.ready;
@@ -25,6 +25,9 @@ export async function run() {
       await sizes("dialog"+dialog);
       await p.click(dialog+" .dismiss");
     }
+    await p.click(".open-howto");
+    await sizes(".howto");
+    await p.keyboard.press("Escape");
     await p.click(".to-solo");
     await sizes(".practice");
     await p.click(".practice canvas");
