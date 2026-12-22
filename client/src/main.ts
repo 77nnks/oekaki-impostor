@@ -2,7 +2,7 @@
 // タイトル → 部屋(待合室・対戦中・結果)。対戦中の画面は play.ts。
 // PC とスマホで共通。スマホ用の並びは layout.ts が <html> に付ける .mobile で切り替える(ゲームの中身と通信は共通)。
 import "./style.css";
-import { bindWorkshop, chooseGame, waitNext, workshopHtml } from "./workshop";
+import { bindWorkshop, chooseGame, MORE_GAMES, waitNext, workshopHtml } from "./workshop";
 import { challenge } from "./challenge";
 import { bond, level } from "./bond";
 import { loadArt } from "./paint";
@@ -94,6 +94,8 @@ function setHowto(open: boolean) {
 }
 
 let newRoomMode=0;
+/** 部屋に入ったら、すぐに種目の一覧を開く(タイトルの「ほかの種目」から来たとき) */
+let pickInRoom=false;
 const NAME_KEY = "oi.name";
 const ui = document.getElementById("app")!;
 
@@ -127,16 +129,23 @@ function titleHtml(): string {
     </form>
     <details class="server-box"><summary>サーバー設定</summary><div class="row"><input class="server-url" aria-label="サーバーURL" value="${esc(getServerUrl())}"><button class="server-save">保存</button></div></details>
     <button class="to-menu back">← もどる</button>`;
-  const menu = `<div class="profile-row">
+  const profile = `<div class="profile-row">
       <button class="open-atelier">${studioLabel(myAvatar())}</button>
       <div class="player-info">
         <label class="name-row"><span>プレイヤー名</span>
           <input class="name" maxlength="12" value="${saved}" placeholder="えかき">${icon("pencil")}</label>
         ${progress ? `<div class="wallet">${icon("palette")}<b>${progress.balance.toLocaleString("ja-JP")}</b> pt ・ Lv.${level(progress.avatar.body)}</div>` : ""}
       </div>
-    </div>
+    </div>`;
+  // 招待で来た人には、名前を決めて参加することだけを見せる
+  const invited = `<h2>部屋 ${esc(state.invite)} への招待</h2>
+    ${profile}
     ${err}
-    ${state.invite ? `<button class="join-invite mode">${icon("group")}<span>${esc(state.invite)} に参加する<small>招待された部屋</small></span></button>` : ""}
+    <button class="join-invite mode">${icon("group")}<span>${esc(state.invite)} に参加する<small>名前を決めて押してね</small></span></button>
+    <button class="open-howto howto-btn">${icon("book")}どんなゲーム？</button>
+    <button class="skip-invite back">参加せずにメニューへ</button>`;
+  const menu = `${profile}
+    ${err}
     ${lr ? `<button class="rejoin">ゲームに戻る（部屋 ${esc(lr.code)}）</button>` : ""}
     <button class="to-solo mode">${icon("solo")}<span>1人で遊ぶ<small>CPUと対戦</small></span></button>
     <button class="to-online mode">${icon("group")}<span>みんなで遊ぶ<small>オンライン ・ 2〜4人</small></span></button>
@@ -149,7 +158,7 @@ function titleHtml(): string {
   return `<div class="title${online ? " online" : ""}">
     <div class="studio-scene">${logo()}${sparkles()}</div>
     ${menuButton}<button class="title-sound" aria-label="すべての音" aria-pressed="${!isMuted()}">${icon(isMuted() ? "silent" : "sound")}</button>
-    <div class="title-menu paper">${online ? join : menu}</div>
+    <div class="title-menu paper">${online ? join : state.invite ? invited : menu}</div>
     <div class="title-foot">${esc(APP_BUILD)}</div>
   </div>`;
 }
@@ -157,7 +166,8 @@ function titleHtml(): string {
 function bindTitle() {
   ui.querySelector(".choose-game")?.addEventListener("click",()=>chooseGame(mode=>{
     localStorage.setItem(NAME_KEY,myName());
-    newRoomMode=mode;
+    pickInRoom=mode===MORE_GAMES;
+    newRoomMode=pickInRoom?0:mode;
     state.titleView="online";
     render();
   }));
@@ -173,6 +183,12 @@ function bindTitle() {
   });
   ui.querySelector(".open-practice")?.addEventListener("click", () => openPractice(playSolo));
   ui.querySelector(".open-records")?.addEventListener("click", () => openRecords());
+  ui.querySelector(".skip-invite")?.addEventListener("click", () => {
+    localStorage.setItem(NAME_KEY, myName());
+    state.invite = "";
+    history.replaceState(null, "", location.pathname);
+    render();
+  });
   ui.querySelector(".join-invite")?.addEventListener("click", () => {
     localStorage.setItem(NAME_KEY, myName());
     const code = state.invite;
@@ -190,6 +206,7 @@ function bindTitle() {
   });
   ui.querySelector(".to-menu")?.addEventListener("click", () => {
     newRoomMode=0;
+    pickInRoom=false;
     state.titleView = "menu";
     state.error = "";
     render();
@@ -492,7 +509,7 @@ const { memorizeSec, drawSec, revealSec, cycles } = DEFAULT_SETTINGS;
 const presets = [
   { label: "サクッと", values: { memorizeSec: 10, drawSec: 15, revealSec: 10, cycles: 3 } },
   { label: "スタンダード", values: { memorizeSec, drawSec, revealSec, cycles } },
-  { label: "はじめて", values: { memorizeSec: 30, drawSec: 30, revealSec: 30, cycles: 3 } },
+  { label: "初心者向け", values: { memorizeSec: 30, drawSec: 30, revealSec: 30, cycles: 3 } },
   { label: "じっくり", values: { memorizeSec: 30, drawSec: 45, revealSec: 30, cycles: 5 } },
 ];
 
@@ -805,6 +822,7 @@ function render(force = false) {
     ui.querySelector(".film-actions, .workshop > nav:last-child, .workshop > nav:only-of-type")?.append(stats);
   }
   bindRoom();
+  if (room) openPickedGames(room);
   if (ph?.kind === "playing" && state.room) {
     if(ph.studio) {
       bindWorkshop(ui.querySelector<HTMLElement>(".workshop")!,state.room,m=>state.conn?.send(m));
@@ -813,6 +831,15 @@ function render(force = false) {
     if(state.code!=="1人")bindPins(ui,state.room,m=>state.conn?.send(m));
   }
   afterRender();
+}
+
+/** 種目の一覧を一度だけ開く */
+function openPickedGames(room: Room) {
+  if (!pickInRoom || room.phase.kind !== "lobby" || !state.playerId) return;
+  pickInRoom = false;
+  if (!room.players.some((p) => p.id === state.playerId && p.isHost)) return;
+  openParty(room, state.playerId, (m) => state.conn?.send(m));
+  document.querySelector<HTMLButtonElement>(".party-panel [data-tab=games]")?.click();
 }
 
 /** 画面を作り直した後: 遊び方のボタンをつなぎ、開いていれば重ね直す */

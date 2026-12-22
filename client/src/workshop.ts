@@ -17,26 +17,29 @@ const escapeText = (text:string) => {
   return node.innerHTML;
 };
 
+/** 部屋の「パーティー」から選ぶ、ほかの種目 */
+export const MORE_GAMES=-2;
 export function chooseGame(start:(mode:number)=>void) {
   const choices=[
     [0,"インポスター","加筆を見破ろう"],
     [3,"お絵描き大喜利","お題で笑わせよう"],
     [4,"リレーお絵描き","絵を回して合作"],
-    [-1,"アトリエ","ひとりで自由に"]
+    [-1,"自由お絵描き","ひとりで気ままに"],
+    [MORE_GAMES,"ほかの12種目","しりとり・ワードウルフ・うろ覚えなど"]
   ];
   const dialog=panel("game-choices","遊び方を選ぼう",`<div class="workshop-art"></div><div class="choices-grid">${choices.map(([mode,name,hint])=>
     `<button data-game="${mode}">${name}<small>${hint}</small></button>`).join("")}</div>`);
   dialog.querySelectorAll<HTMLButtonElement>("[data-game]").forEach(b=>b.onclick=()=>{
     dialog.close();
     const mode=Number(b.dataset.game);
-    if(mode<0) freeDraw();
+    if(mode===-1) freeDraw();
     else start(mode);
   });
 }
 
 const saveKey="oi.sketch.";
 function freeDraw() {
-  const dialog=panel("free-draw","アトリエ",`<div class="desk">
+  const dialog=panel("free-draw","自由お絵描き",`<div class="desk">
     <nav><select aria-label="背景"><option value="">白紙</option>${ART.map((a,i)=>`<option value="${a.id}">${i+1}. ${escapeText(a.theme)}</option>`).join("")}</select>
     <select aria-label="保存先">${[1,2,3,4,5].map(i=>`<option value="${i}">作品 ${i}</option>`).join("")}</select>
     <button class="save">保存</button><button class="load">読込</button><button class="png">PNG</button><button class="movie">再生</button>

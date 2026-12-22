@@ -46,7 +46,21 @@ export function bookTabs(root: HTMLElement, second: boolean, game = "") {
   advance.className = "turn-page primary";
   advance.textContent = lobby ? (game ? game + " ・ ルール  ›" : "ルールを確認する  ›") : "報酬・アルバムへ  ›";
   advance.onclick = () => { turn(true); last.focus(); };
-  root.querySelector(".paper")!.append(advance);
+  // 待合室では、設定のページを開かなくてもそのまま始められるようにする
+  const start = lobby ? root.querySelector<HTMLButtonElement>(".start") : null;
+  if (start) {
+    const quick = document.createElement("button");
+    quick.className = "quick-start primary";
+    quick.textContent = start.textContent === "はじめる" && start.disabled ? "2人から開始" : start.textContent;
+    quick.disabled = start.disabled;
+    quick.onclick = () => start.click();
+    advance.classList.remove("primary");
+    advance.textContent = game ? game + " ・ 設定 ›" : "設定を変える ›";
+    const row = document.createElement("div");
+    row.className = "lobby-go";
+    row.append(advance, quick);
+    root.querySelector(".paper")!.append(row);
+  } else root.querySelector(".paper")!.append(advance);
   turn(second);
 
   const scores = root.querySelector(".scores");

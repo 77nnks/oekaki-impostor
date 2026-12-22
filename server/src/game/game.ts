@@ -177,7 +177,6 @@ export class Game {
       this.broadcastRoom();
       return known.id;
     }
-    const clean = name.trim().slice(0, 12) || "えかき";
     const watcher = playerId ? this.watchers.find((w) => w.id === playerId) : undefined;
     if (watcher) {
       watcher.connected = true;
@@ -186,6 +185,7 @@ export class Game {
       this.broadcastRoom();
       return watcher.id;
     }
+    const clean = this.freeName(name.trim().slice(0, 12) || "えかき");
     if (this.phase.kind !== "lobby" && !cpu) {
       // 始まった部屋には観戦として入り、次の試合から参加する
       if (this.watchers.length >= MAX_WATCHERS) this.watchers = this.watchers.filter((w) => w.connected); // 切れたままの席を空ける
@@ -202,6 +202,14 @@ export class Game {
     this.players.push(p);
     this.broadcastRoom();
     return p.id;
+  }
+
+  /** 同じ名前の人がいると投票や得点で見分けられないので、後から来た人に番号を付ける */
+  private freeName(name: string): string {
+    const used = new Set([...this.players, ...this.watchers].map((p) => p.name));
+    let free = name;
+    for (let n = 2; used.has(free); n++) free = Array.from(name).slice(0, 12 - String(n).length).join("") + n;
+    return free;
   }
 
   leave(playerId: string) {

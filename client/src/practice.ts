@@ -173,7 +173,7 @@ export function openPractice(startSolo: () => void, first = false) {
       next.textContent = "覚えた！";
     } else if (step === "find") {
       task.textContent = "新しく描き足されたところはどこ？";
-      feedback.textContent = "絵をタップするか、矢印キーで印を付けよう。";
+      feedback.textContent = matchMedia("(pointer: coarse)").matches ? "怪しい所をタップして印を付けよう。" : "絵をクリックするか、矢印キーで印を付けよう。";
       next.textContent = "ここを指摘";
       next.disabled = true;
       hint.textContent = "ヒント";

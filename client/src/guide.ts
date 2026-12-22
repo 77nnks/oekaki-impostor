@@ -19,7 +19,7 @@ const STEPS: { img: string; title: string; body: string }[] = [
   {
     img: stepMemorize,
     title: "1. 覚える",
-    body: "はじめにAIが描いた絵を数秒だけ見せます。見つける人は、どこに何があるかよく覚えておきます。",
+    body: "AIが描いた元の絵を少しの間だけ見せます。見つける人は、どこに何があるかよく覚えておきます。",
   },
   {
     img: stepDraw,
@@ -29,7 +29,7 @@ const STEPS: { img: string; title: string; body: string }[] = [
   {
     img: stepFind,
     title: "3. 見つける",
-    body: "タップで最大5か所（変更可）。○を再タップで解除。最後の5秒も修正でき、時間切れで一括判定。",
+    body: "描き足した絵を見て、前と変わった所をタップします。最大5か所（変更可）。○をもう一度押すと取り消せます。",
   },
   {
     img: stepAnswer,

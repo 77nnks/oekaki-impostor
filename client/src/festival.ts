@@ -270,9 +270,12 @@ export function bindFestival(root:HTMLElement,room:Room,send:(m:ClientMsg)=>void
     slotButtons.forEach((b,i)=>b.onclick=()=>{slot=i;refresh()});
     pieces.forEach((el,i)=>{
       el.classList.add(i===own?"own":"votable");
+      let from:[number,number]|undefined;
+      el.addEventListener("pointerdown",e=>{from=[e.clientX,e.clientY]},true);
       el.addEventListener("click",e=>{
-        // 拡大ボタンと、拡大した絵の移動では選ばない
-        if((e.target as Element).closest("button") || el.querySelector(".sheet.moving"))return;
+        // 拡大ボタンと、拡大した絵の移動(スペースキーを押しながらのドラッグも)では選ばない
+        const dragged=from && Math.hypot(e.clientX-from[0],e.clientY-from[1])>8;
+        if(dragged || (e.target as Element).closest("button") || el.querySelector(".sheet.moving"))return;
         choose(i);
       });
       const canvas=el.querySelector("canvas")!;
