@@ -7,8 +7,8 @@ const empty: Totals = { games: 0, online: 0, wins: 0, hits: 0, score: 0, awards:
 describe("マイアトリエ", () => {
   it("パーツのIDが重複せず、全部に解放方法がある", () => {
     expect(byId.size).toBe(catalog.length);
-    expect(keys.map((key) => catalog.filter((i) => i.slot === key).length)).toEqual([12,12,8,9,8,10,5,17]);
-    const veteran = progress({ challenge: 600, daily: 30, friendship: 200, games: 100, online: 10, wins: 1, hits: 30, score: 1000, awards: medals, earned: 10000 });
+    expect(keys.map((key) => catalog.filter((i) => i.slot === key).length)).toEqual([12,12,8,9,8,10,5,18]);
+    const veteran = progress({ challenge: 600, daily: 30, doodles: 22, friendship: 200, games: 100, online: 10, wins: 1, hits: 30, score: 1000, awards: medals, earned: 10000 });
     expect(catalog.every((i) => i.price || veteran.owned.has(i.id))).toBe(true);
     expect(nextGift(veteran)).toBeUndefined();
   });

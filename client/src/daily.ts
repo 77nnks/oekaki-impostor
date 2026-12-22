@@ -1,16 +1,17 @@
 // 今日の挑戦: 毎日0時(日本時間)に変わる5問。全員が同じ問題で、記録できるのは1日1回。
 import { ART_WIDTH as W, ART_HEIGHT as H } from "../../shared/src/art";
 import { icon } from "./artwork";
+import { bookButton, collect, swapButton } from "./doodle-book";
 import { drawnToday, openDiary } from "./diary";
 import { bond } from "./bond";
 import { getServerUrl } from "./net";
-import { drawStroke, forgetArt, loadArt, ring } from "./paint";
+import { drawStroke, forgetArt, loadArt } from "./paint";
 import { askToKeep } from "./offline";
 import { panel } from "./panel";
 import { portrait } from "./portrait";
 import { sendText } from "./share";
 import { setScene, sfx } from "./sound";
-import { findSeconds, memorizeSeconds, reach, spotStroke } from "./spot";
+import { findSeconds, memorizeSeconds, doodleOf, reach, spotStrokes } from "./spot";
 import { DAILY_KEY, dayOf, face, finished, FULL_MARKS, lastDays, longest, parseDays, QUESTIONS, questions, shareText, shortDay, streak, total } from "./today";
 import { myAvatar } from "./wardrobe";
 import { zoomButtons, bindZoom } from "./zoom";
@@ -50,6 +51,8 @@ export function daily() {
   const share = get<HTMLButtonElement>(".share");
   const card = get(".daily-card");
   const focus = bindZoom(ink)!;
+  const book = bookButton(next);
+  const swap = swapButton(next, art, marks);
   let days = load();
   let timer = 0;
   let step: "rest" | "memorize" | "find" = "rest";
@@ -76,6 +79,8 @@ export function daily() {
     askToKeep();
     step = "rest";
     showCard();
+    swap.hide();
+    book(true);
     message.textContent = `今日は${total(days[day])}点！ 次の問題は日本時間の0時に届くよ。`;
     share.hidden = false;
     next.hidden = false;
@@ -104,6 +109,8 @@ export function daily() {
     const { art: entry, spot } = list[index];
     next.hidden = true;
     card.hidden = true;
+    swap.hide();
+    book(false);
     message.textContent = "絵を準備しています…";
     const img = await loadArt(entry.id, entry.palette);
     if (!dialog.open) return;
@@ -119,28 +126,34 @@ export function daily() {
     focus(1);
     marks.clearRect(0, 0, W, H);
     art.drawImage(img, 0, 0, W, H);
-    const stroke = spotStroke(spot, art.getImageData(spot.x, spot.y, 1, 1).data, entry.palette);
+    const strokes = spotStrokes(spot, art.getImageData(spot.x, spot.y, 1, 1).data, entry.palette);
+
+    const name = doodleOf(spot);
 
     function result(mark: number) {
       step = "rest";
       clearInterval(timer);
       ink.classList.remove("tappable");
       misses = 0;
+      let extra = "";
       const old = longest(days);
       // 別のタブで先に進めていたら、そちらの記録を残す
       const saved = load();
       if ((saved[day]?.length ?? 0) === index) {
         saved[day] = [...(saved[day] ?? []), mark];
         localStorage.setItem(DAILY_KEY, JSON.stringify(saved));
-        if (mark) bond(avatar, 10);
+        if (mark) {
+          bond(avatar, 10);
+          extra = collect(name);
+        }
       }
       days = saved;
       if (mark) sfx.good(); else sfx.bad();
       focus(1);
-      ring(marks, spot, mark ? "#15876e" : "#d54032");
+      swap.show(img, strokes, spot, mark ? "#15876e" : "#d54032");
       update();
       const gift = gifts.find(([n]) => old < n && longest(days) >= n);
-      message.textContent = (mark === 2 ? "お見事！ ＋2点" : mark ? "見つけた！ ＋1点" : "正解は赤い丸の中！") + (gift ? `　称号「${gift[1]}」解放！` : "");
+      message.textContent = (mark === 2 ? `お見事！「${name}」発見 ＋2点` : mark ? `「${name}」を見つけた！ ＋1点` : `正解は赤い丸の「${name}」！`) + extra + (gift ? `　称号「${gift[1]}」解放！` : "");
       const done = finished(days[day]);
       next.textContent = done ? "結果を見る" : `次の絵へ（${days[day].length + 1}/${QUESTIONS}）`;
       next.onclick = done ? finish : play;
@@ -168,12 +181,12 @@ export function daily() {
     step = "memorize";
     countdown(memorizeSeconds(spot.difficulty), "元の絵を覚えよう", () => {
       focus(1);
-      drawStroke(art, stroke);
+      for (const s of strokes) drawStroke(art, s);
       step = "find";
       ink.classList.add("tappable");
       sfx.step();
       deadline = performance.now() + 1000 * findSeconds(spot.difficulty);
-      countdown(findSeconds(spot.difficulty), misses ? "増えた印をタップ！ あと1回" : "増えた印をタップ！", () => result(0));
+      countdown(findSeconds(spot.difficulty), misses ? "増えた落書きをタップ！ あと1回" : "増えた落書きをタップ！", () => result(0));
     });
     pause(); // 読み込みを待つ間に画面を離れていたら、始めずに止めておく
   }
@@ -209,7 +222,8 @@ export function daily() {
   if (finished(days[day])) finish();
   else {
     showCard();
-    message.textContent = "増えた印を探そう。1問につきタップは2回まで！";
+    book(true);
+    message.textContent = "増えた落書きを探そう。1問につきタップは2回まで！";
     next.textContent = days[day]?.length ? `つづきから（${days[day].length + 1}/${QUESTIONS}）` : "挑戦する";
     next.onclick = play;
   }
