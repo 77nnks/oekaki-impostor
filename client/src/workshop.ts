@@ -8,6 +8,9 @@ import { myAvatar } from "./wardrobe";
 import { setScene, sfx } from "./sound";
 import { menuButton } from "./settings";
 import "./workshop.css";
+import { openDiary } from "./diary";
+import { dayOf } from "./today";
+import { topicOf } from "./topics";
 import { MODE } from "../../shared/src/modes";
 
 type Room = Extract<ServerMsg,{t:"room"}>;
@@ -21,8 +24,11 @@ const escapeText = (text:string) => {
 export const MORE_GAMES=-2;
 /** リンクで送る挑戦状 */
 export const LETTER=-3;
+/** 毎日変わるお題で描く絵日記 */
+const DIARY=-4;
 export function chooseGame(start:(mode:number)=>void) {
   const choices=[
+    [DIARY,"今日のお題","「"+topicOf(dayOf(Date.now()))+"」を描いて絵日記に残そう"],
     [0,"インポスター","加筆を見破ろう"],
     [3,"お絵描き大喜利","お題で笑わせよう"],
     [4,"リレーお絵描き","絵を回して合作"],
@@ -36,6 +42,7 @@ export function chooseGame(start:(mode:number)=>void) {
     dialog.close();
     const mode=Number(b.dataset.game);
     if(mode===-1) freeDraw();
+    else if(mode===DIARY) openDiary();
     else start(mode);
   });
 }
