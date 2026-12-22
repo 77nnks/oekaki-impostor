@@ -935,6 +935,17 @@ describe("対戦中にいなくなった人", () => {
     expect(phase().step).toBe("judge");
   });
 
+  it("答え合わせで最後の1人が抜けて次へ進んだときも、その人の番を待たない", () => {
+    const { f, g, ids, phase } = setup();
+    f.advance(DEFAULT_RULES.memorizeMs);
+    g.handle(ids[0], { t: "stroke", stroke: line(10, 10, 300, 300, phase().palette[0]) });
+    while (phase().step !== "roundEnd") f.advance(1_000);
+    for (const id of [ids[0], ids[2]]) g.handle(id, { t: "skipAnswer", round: 0 });
+    g.leave(ids[1], true);
+    f.advance(0);
+    expect(phase()).toMatchObject({ round: 2, drawerId: ids[2] });
+  });
+
   it("全員が切れているあいだは早送りしない", () => {
     const { f, g, ids, phase } = setup();
     for (const id of ids) g.leave(id);

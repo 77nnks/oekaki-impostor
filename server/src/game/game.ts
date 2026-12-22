@@ -263,10 +263,6 @@ export class Game {
       else this.keepSeat(p.id);
       this.promoteWatchers();
     } else {
-      if(this.round?.info.step==="roundEnd" && this.phase.kind==="playing" && this.allSkipped()){
-        this.afterAnswer();
-        return;
-      }
       this.away.get(p.id)?.();
       this.away.set(p.id, this.io.setTimer(left ? 0 : GONE_MS, () => {
         this.away.delete(p.id);
@@ -274,6 +270,10 @@ export class Game {
         p.gone = true;
         this.passAbsent();
       }));
+      if(this.round?.info.step==="roundEnd" && this.phase.kind==="playing" && this.allSkipped()){
+        this.afterAnswer();
+        return;
+      }
     }
     this.broadcastRoom();
   }
