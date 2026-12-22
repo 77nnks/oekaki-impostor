@@ -5,6 +5,7 @@ import { drawnToday, openDiary } from "./diary";
 import { bond } from "./bond";
 import { getServerUrl } from "./net";
 import { drawStroke, forgetArt, loadArt, ring } from "./paint";
+import { askToKeep } from "./offline";
 import { panel } from "./panel";
 import { portrait } from "./portrait";
 import { sendText } from "./share";
@@ -72,6 +73,7 @@ export function daily() {
   }
 
   function finish() {
+    askToKeep();
     step = "rest";
     showCard();
     message.textContent = `今日は${total(days[day])}点！ 次の問題は日本時間の0時に届くよ。`;

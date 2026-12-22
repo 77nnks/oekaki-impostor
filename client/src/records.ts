@@ -1,3 +1,4 @@
+import { askToKeep } from "./offline";
 import { paginate } from "./pages";
 import type { Totals } from "../../shared/src/avatar";
 import type { FinalScore } from "../../shared/src/protocol";
@@ -37,6 +38,7 @@ export function recordMatch(mode: Mode, scores: FinalScore[], id: string | null)
     data.recent.unshift({ at: Date.now(), score: me.score, rank, players: scores.length, hits: me.hits });
     data.recent = data.recent.slice(0, 10);
     localStorage.setItem(`oi.records.${mode}`, JSON.stringify(data));
+    askToKeep();
     return isBest ? "自己ベスト更新！" : "";
   } catch {
     return "この端末に戦績を保存できませんでした。";

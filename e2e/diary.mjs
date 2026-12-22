@@ -125,6 +125,31 @@ export async function run() {
     await p.waitForSelector("[data-day='2027-01-02']");
     check(await p.locator(".to-diary.done").count() === 0, "日が変わると、タイトルの「描いた！」が消える");
     check(await p.locator("[data-day='2027-01-03']").count() === 0, "描きかけは、描いた日の絵として残る");
+    // 控え: 書き出して、別の端末で読み込む。今ある絵は置き換えない
+    await p.click(".to-backup");
+    const [backup] = await Promise.all([p.waitForEvent("download"), p.click(".save-pages")]);
+    const file = `${process.env.SHOTDIR || "e2e/out"}/diary-backup.txt`;
+    await backup.saveAs(file);
+    await fits(p, shot, "backup", "dialog.diary-backup");
+    const q = await newPlayer(browser, errors, "別の端末");
+    await q.clock.install({ time: new Date("2027-01-03T03:00:00Z") });
+    await q.goto(URL);
+    await open(q);
+    await q.click(".to-calendar");
+    await q.click(".to-backup");
+    check(await q.isDisabled(".save-pages"), "絵がないときは書き出せない");
+    await q.setInputFiles(".diary-backup input", { name: "x.txt", mimeType: "text/plain", buffer: Buffer.from("こんにちは") });
+    await q.waitForSelector(".diary-backup .note:has-text('控えではないようです')");
+    await q.setInputFiles(".diary-backup input", file);
+    await q.waitForSelector(".diary-backup .note:has-text('2枚を足しました')");
+    await q.setInputFiles(".diary-backup input", file);
+    await q.waitForSelector(".diary-backup .note:has-text('0枚を足しました。2枚は、同じ日の絵がある')");
+    check(true, "控えを読み込むと絵が増え、もう一度読み込んでも変わらない");
+    await q.keyboard.press("Escape");
+    await q.click(".month-back");
+    await q.click("[data-day='2026-12-22']");
+    await q.waitForFunction((was) => document.querySelector(".sheet canvas")?.toDataURL() === was, drawn);
+    check(await q.textContent(".diary .prompt") === topic, "別の端末でも、同じ絵とお題を見返せる");
     check(!errors.length, `画面のエラーなし ${errors.join(" / ")}`);
   } finally { await browser.close(); }
 }
