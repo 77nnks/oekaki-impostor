@@ -1,5 +1,5 @@
 // CPU の動き。描く番ではパレットの色で小さな落書きを描き足し、見つける番では
-// 加筆の多さに応じた確率で指摘する(多く塗るほど見つかりやすい)。
+// 加筆の多さと、元の絵との色の差に応じた確率で指摘する(広く目立つほど見つかりやすい)。
 import type { Stroke } from "../../../shared/src/protocol";
 import { ART_HEIGHT, ART_WIDTH } from "../../../shared/src/art";
 import { DOODLES, placeDoodle } from "./doodles";
@@ -51,8 +51,14 @@ export function cpuStrokes(rng: Rng, palette: readonly string[], lv = 1, ink?: I
   return out;
 }
 
-/** 見つける番の CPU の指摘。null なら指摘しない */
-export function cpuFind(rng: Rng, grid: Grid, cycle: number, found: ReadonlySet<number>, lv = 1): { x: number; y: number } | null {
+/** パレットから無作為に選んだ色で塗ったときの、1升の目立ち方の平均(全部の絵で測った値) */
+const USUAL = 0.39;
+
+/**
+ * 見つける番の CPU の指摘。null なら指摘しない。
+ * ink を渡すと色も見る。同じ広さでも、絵になじむ色は見つかりにくく、目立つ色は見つかりやすい
+ */
+export function cpuFind(rng: Rng, grid: Grid, cycle: number, found: ReadonlySet<number>, lv = 1, ink?: Ink): { x: number; y: number } | null {
   const L = level(lv);
   const fresh: number[] = [];
   const older: number[] = [];
@@ -60,9 +66,16 @@ export function cpuFind(rng: Rng, grid: Grid, cycle: number, found: ReadonlySet<
     if (v === cycle) fresh.push(i);
     else if (v >= 0 && !found.has(v)) older.push(i);
   });
-  // 今回塗った量が多いほど気づきやすい(升目600個ほどで8割)
-  const chance = Math.min(L.cap, (0.1 + fresh.length / 850) * L.findScale);
-  if (fresh.length && rng() < chance) return jitter(rng, cellCenter(pick(rng, fresh)));
+  // 今回塗った量が多いほど気づきやすい(ふつうの目立ち方なら、升目600個ほどで8割)
+  const eye = fresh.map((i) => ink ? ink.stand(i) / USUAL : 1);
+  const seen = eye.reduce((a, b) => a + b, 0);
+  const chance = Math.min(L.cap, (0.1 + seen / 850) * L.findScale);
+  if (seen > 0 && rng() < chance) {
+    // 目立つ所から先に目に入る
+    let at = rng() * seen;
+    const k = eye.findIndex((v) => (at -= v) < 0);
+    return jitter(rng, cellCenter(fresh[k < 0 ? fresh.length - 1 : k]));
+  }
   if (older.length && rng() < L.oldChance) return jitter(rng, cellCenter(pick(rng, older)));
   if (rng() < L.guess) return { x: randInt(rng, 40, ART_WIDTH - 40), y: randInt(rng, 40, ART_HEIGHT - 40) }; // 当てずっぽう
   return null;
