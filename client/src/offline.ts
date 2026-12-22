@@ -51,6 +51,14 @@ async function keepToday() {
   }
 }
 
+/** 端末の空きが減ったときなどに、ブラウザが記録や絵日記を勝手に消さないよう頼む。残したい記録ができてから呼ぶ(確認を出すブラウザがあるため) */
+let asked = false;
+export function askToKeep() {
+  if (asked || IS_APP || !navigator.storage?.persist) return;
+  asked = true;
+  void navigator.storage.persisted().then((kept) => kept || navigator.storage.persist()).catch(() => {});
+}
+
 export function setupOffline() {
   mark();
   addEventListener("online", mark);

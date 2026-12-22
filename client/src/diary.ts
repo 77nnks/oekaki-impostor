@@ -1,15 +1,14 @@
 // 今日のお題: 毎日0時(日本時間)に変わるお題で1枚描き、絵日記のカレンダーに残す。
 // 絵は線のまま、この端末の IndexedDB に入れる(localStorage だと、絵で容量を使い切って戦績を保存できなくなるため)。
-import type { SketchLine } from "../../shared/src/protocol";
 import { icon } from "./artwork";
+import { readPages, writePages, type Page } from "./diary-file";
+import { askToKeep } from "./offline";
 import { panel } from "./panel";
 import { easel, sketch, toolbox } from "./sketch";
 import { setScene } from "./sound";
 import { dayOf, shortDay } from "./today";
 import { monthDays, moveMonth, topicOf } from "./topics";
 import "./diary.css";
-
-interface Page { day: string; topic: string; lines: SketchLine[]; thumb: string }
 
 const wait = <T>(req: IDBRequest<T>) => new Promise<T>((ok, no) => {
   req.onsuccess = () => ok(req.result);
@@ -42,6 +41,90 @@ async function save(page: Page) {
   if (page.lines.length) store.put(page);
   else store.delete(page.day);
   await done;
+}
+
+/** 控えのページを足す。同じ日の絵がこの端末にあれば、そちらを残す。足した日を返す */
+async function add(list: readonly Page[]): Promise<string[]> {
+  const store = await pages("readwrite");
+  const done = new Promise<void>((ok, no) => {
+    store.transaction.oncomplete = () => ok();
+    store.transaction.onabort = () => no(store.transaction.error);
+  });
+  const have = new Set(await wait(store.getAllKeys()));
+  const fresh = list.filter((p) => !have.has(p.day) && have.add(p.day));
+  for (const p of fresh) store.put(p);
+  await done;
+  return fresh.map((p) => p.day);
+}
+
+/** 絵日記をファイルに控える・控えを読み込む画面。changed は絵が増えたときに呼ぶ */
+function openBackup(list: Page[], changed: () => void) {
+  const dialog = panel("diary-backup", "絵日記の控え", `
+    <section><h3>ファイルに書き出す</h3>
+      <p>全部の絵を1つのファイルにします。機種変更の前や、念のための控えに。</p>
+      <button class="save-pages primary">書き出す</button></section>
+    <section><h3>控えを読み込む</h3>
+      <p>この端末にない日の絵だけを足します。今ある絵は変わりません。</p>
+      <button class="load-pages">ファイルを選ぶ</button><input type="file" accept=".txt,text/plain" hidden></section>
+    <div class="note" role="status"></div>`);
+  dialog.classList.add("transfer");
+  const note = dialog.querySelector<HTMLElement>(".note")!;
+  const write = dialog.querySelector<HTMLButtonElement>(".save-pages")!;
+  const input = dialog.querySelector("input")!;
+  const show = () => {
+    write.textContent = `書き出す（${list.length}枚）`;
+    write.disabled = !list.length;
+  };
+  show();
+  write.onclick = async () => {
+    // 共有できる種類が限られているので、文字のファイルにする
+    const file = new File([writePages(list)], `oekaki-diary-${dayOf(Date.now())}.txt`, { type: "text/plain" });
+    try {
+      if (await sendFile(file)) note.textContent = "書き出しました。別の端末ではこの画面で読み込めます。";
+    } catch {
+      note.textContent = "書き出せませんでした。";
+    }
+  };
+  dialog.querySelector<HTMLButtonElement>(".load-pages")!.onclick = () => input.click();
+  input.onchange = async () => {
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    note.textContent = "読み込んでいます…";
+    try {
+      const got = readPages(await file.text(), dayOf(Date.now()));
+      if (!got || got === "newer") {
+        note.textContent = got ? "新しい版で作られた控えです。ゲームを最新版にしてから読み込んでください。" : "絵日記の控えではないようです。";
+        return;
+      }
+      const days = await add(got.pages);
+      const kept = got.pages.length - days.length;
+      note.textContent = `${days.length}枚を足しました。${kept ? `${kept}枚は、同じ日の絵があるのでそのままです。` : ""}${got.broken ? `${got.broken}枚は壊れていて読めませんでした。` : ""}`;
+      if (!days.length) return;
+      list = await all();
+      show();
+      const today = dayOf(Date.now());
+      if (days.includes(today)) mark(today, true);
+      askToKeep();
+      changed();
+    } catch {
+      note.textContent = "読み込めませんでした。今ある絵はそのままです。";
+    }
+  };
+}
+
+/** ファイルを渡す。共有の画面があれば出し、なければ保存する。保存したときだけ true */
+async function sendFile(file: File): Promise<boolean> {
+  if (navigator.canShare?.({ files: [file] })) {
+    await navigator.share({ files: [file] }).catch((e: Error) => { if (e.name !== "AbortError") throw e; });
+    return false;
+  }
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(file);
+  link.download = file.name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  return true;
 }
 
 function thumbnail(canvas: HTMLCanvasElement) {
@@ -102,6 +185,7 @@ export function openDiary() {
   /** 後から始めた切り替えだけを画面に出す */
   let view = 0;
   let editing = false;
+  let drew = false;
 
   function button(text: string, onclick: () => void, className = "") {
     const b = document.createElement("button");
@@ -124,16 +208,9 @@ export function openDiary() {
   };
   async function send(api: ReturnType<typeof sketch>, page: Pick<Page, "day" | "topic">, note: HTMLElement) {
     try {
-      const file = await picture(api.still(), page);
-      if (navigator.canShare?.({ files: [file] })) return await navigator.share({ files: [file] });
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(file);
-      link.download = file.name;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-      note.textContent = "画像を保存しました";
-    } catch (e) {
-      if ((e as Error).name !== "AbortError") note.textContent = "画像を作れませんでした";
+      if (await sendFile(await picture(api.still(), page))) note.textContent = "画像を保存しました";
+    } catch {
+      note.textContent = "画像を作れませんでした";
     }
   }
 
@@ -149,7 +226,9 @@ export function openDiary() {
     const topic = page?.topic ?? topicOf(day);
     clear();
     title.textContent = editable ? "今日のお題" : `${shortDay(day)} のお題`;
-    body.innerHTML = `<p class="prompt">「${topic}」</p><div class="paper-area">${easel}${editable ? toolbox : ""}</div>`;
+    body.innerHTML = `<p class="prompt"></p><div class="paper-area">${easel}${editable ? toolbox : ""}</div>`;
+    // 控えから読んだお題は誰でも書けるので、HTMLにせず文字として入れる
+    body.querySelector(".prompt")!.textContent = `「${topic}」`;
     button("絵日記", () => void calendar(day.slice(0, 7)), "to-calendar");
     const replay = button("再生", () => void flush().then(api.replay), "movie");
     const share = button("画像を送る", () => void send(api, { day, topic }, note), "send-picture primary");
@@ -174,7 +253,7 @@ export function openDiary() {
     };
     const api = sketch(dialog, { art: "", layers: [lines] }, editable ? (next) => {
       lines = next;
-      dirty = true;
+      dirty = drew = true;
       refresh();
       clearTimeout(timer);
       timer = window.setTimeout(write, 400);
@@ -204,6 +283,8 @@ export function openDiary() {
     button("次の月 →", () => void calendar(moveMonth(month, 1)), "month-next").disabled = month >= today.slice(0, 7);
     status().textContent = broken ? "絵日記を読み込めませんでした" : `今月 ${list.filter((p) => p.day.startsWith(month)).length}枚 ・ 全部で ${list.length}枚`;
     button("今日のお題を描く", () => void show(), "to-today primary");
+    // 読み込めないときに控えを作ると、空のファイルになってしまう
+    button("控え", () => openBackup(list, () => void calendar(month)), "to-backup").disabled = broken;
     const grid = document.createElement("div");
     grid.className = "diary-month";
     for (const name of "日月火水木金土") {
@@ -246,6 +327,7 @@ export function openDiary() {
   dialog.addEventListener("close", () => {
     document.removeEventListener("visibilitychange", leave);
     setScene("palette");
+    if (drew) askToKeep();
   });
   dialog.addEventListener("close", () => void flush(), { capture: true });
   void show();
