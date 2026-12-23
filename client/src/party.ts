@@ -97,14 +97,14 @@ export function openParty(room:Room,id:string|null,send:(m:ClientMsg)=>void) {
   dialog.querySelectorAll<HTMLButtonElement>("[data-park]").forEach(b=>b.onclick=()=>send({t:"stamp",stamp:Number(b.dataset.park)}));
   dialog.querySelectorAll<HTMLButtonElement>(".party-game").forEach(b=>b.onclick=()=>{
     const mode=Number(b.dataset.mode);
-    send({t:"settings",settings:{mode,drawSec:mode===MODE.oneStroke?15:mode===MODE.orders?60:45,memorizeSec:10,revealSec:30}});
+    send({t:"settings",settings:{mode}});
     dialog.close();
   });
   const input=dialog.querySelector("input")!;
   input.value=room.party?.prompt??"";
   dialog.querySelector<HTMLButtonElement>(".prompt-save")!.onclick=()=>{
     send({t:"prompt",text:input.value});
-    send({t:"settings",settings:{mode:3,drawSec:60}});
+    send({t:"settings",settings:{mode:MODE.oogiri}});
     dialog.close();
   };
   const word=dialog.querySelector<HTMLInputElement>(".pack-word")!;

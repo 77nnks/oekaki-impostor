@@ -1113,10 +1113,10 @@ describe("お絵描き対戦の時間切れと再接続", () => {
     expect(studio(a).works[0].layers).toEqual([lines]);
     expect(studio(b).works[0].layers).toEqual([[]]);
     expect(studio(spectator).works).toEqual([]);
-    f.advance(FAST_RULES.drawMs);
+    f.advance(mode===3?90000:60000);
     if(mode===4) {
       expect(studio(b).works[0].layers).toEqual([lines,[]]);
-      f.advance(FAST_RULES.drawMs);
+      f.advance(60000);
     }
     expect(studio(spectator).stage).toBe("show");
     f.advance(14000);
@@ -1335,13 +1335,26 @@ describe("身内パーティー",()=>{
     g.handle(a,{t:"rematch"});
     g.handle(a,{t:"settings",settings:{mode:3}});
     g.handle(a,{t:"start"});
-    f.advance(100000);
+    f.advance(150000);
     expect(studio(a).stage).toBe("results");
     g.handle(b,{t:"rematch",again:true});
     expect(g.phaseKind).toBe("playing");
     expect(studio(a).stage).toBe("results");
     g.handle(a,{t:"rematch",again:true});
     expect(studio(a).stage).toBe("paint");
+  });
+  it("単発は投票でも直接選択でも種目別の時間を使う",()=>{
+    const {g,room,ids}=group(2);
+    const select=(mode:number)=>g.handle(ids[0],{t:"settings",settings:{mode}});
+    select(MODE.oneStroke);
+    expect(room().settings.drawSec).toBe(15);
+    for(const id of ids)g.handle(id,{t:"ballot",mode:MODE.orders});
+    expect(room().settings.drawSec).toBe(60);
+    g.handle(ids[0],{t:"settings",settings:{drawSec:75}});
+    select(MODE.telepathy);
+    expect(room().settings.drawSec).toBe(45);
+    select(MODE.orders);
+    expect(room().settings.drawSec).toBe(75);
   });
   it("次の種目は一人一票で変更可能。全員が投票したら最多票に決め、開始は部屋主に任せる",()=>{
     const {g,room,ids:[a,b,c]}=group(3);

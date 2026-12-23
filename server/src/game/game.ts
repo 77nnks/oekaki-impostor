@@ -1,3 +1,4 @@
+import { recommendedTimes } from "../../../shared/src/modes";
 import { Festival, FestivalDecks } from "./festival";
 import { Telephone,Hunt } from "./party";
 import { Workshop } from "./studio";
@@ -190,7 +191,11 @@ export class Game {
     private usedArt = new Set<string>(),
     /** 出題する絵をさらに絞る(1人モードで通信がないとき、端末にある絵だけにする) */
     private narrow: (pool: readonly ArtEntry[]) => readonly ArtEntry[] = (pool) => pool,
-  ) {}
+  ) {
+    // 通常対戦とその派生は部屋作成時の時間から始める（短縮進行にも対応）。
+    const {drawSec,memorizeSec,revealSec}=this.settings();
+    for(const mode of [MODE.classic,MODE.guessDrawer,MODE.together])this.times.set(mode,{drawSec,memorizeSec,revealSec});
+  }
 
   get inLobby() {
     return this.phase.kind === "lobby";
@@ -479,7 +484,8 @@ export class Game {
           for(const mode of this.votesForNext.values())counts.set(mode,(counts.get(mode)??0)+1);
           const best=Math.max(...counts.values());
           this.finalists=[...counts.keys()].filter(mode=>counts.get(mode)===best);
-          this.mode=this.finalists.length===1?this.finalists[0]:this.finalists[Math.floor(this.io.rng()*this.finalists.length)];
+          const winner=this.finalists.length===1?this.finalists[0]:this.finalists[Math.floor(this.io.rng()*this.finalists.length)];
+          this.applySettings(this.forMode(winner));
           this.lobbyReady.clear();
         }
         this.broadcastRoom();
@@ -531,7 +537,7 @@ export class Game {
       case "settings":
         if (this.phase.kind !== "lobby" || this.host()?.id !== p.id || !msg.settings || typeof msg.settings !== "object") return;
         {
-          const s = { ...this.settings() };
+          const s = this.forMode(msg.settings.mode??this.mode);
           // 送られた項目だけを、選べる値の中にあるか確かめて使う
           for (const k of Object.keys(SETTING_CHOICES) as (keyof GameSettings)[]) {
             const v = (msg.settings as Record<string, unknown>)[k];
@@ -1173,7 +1179,18 @@ export class Game {
     return Math.ceil(ms / 1000);
   }
 
+  private times=new Map<number,ReturnType<typeof recommendedTimes>>();
+  private forMode(mode:number):GameSettings{
+    const current=this.settings();
+    if(mode===current.mode)return current;
+    return {...current,mode,...(this.times.get(mode)??recommendedTimes(mode))};
+  }
+
   private applySettings(s: GameSettings) {
+    if(s.mode!==this.mode){
+      const {drawSec,memorizeSec,revealSec}=this.settings();
+      this.times.set(this.mode,{drawSec,memorizeSec,revealSec});
+    }
     this.extras = { chainLength:s.chainLength, lastBoost: s.lastBoost, rotateTools: s.rotateTools, secret: s.secret };
     this.mode = s.mode;
     this.world = s.world;

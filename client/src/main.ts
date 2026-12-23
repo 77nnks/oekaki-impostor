@@ -451,7 +451,7 @@ function onMessage(msg: ServerMsg) {
         document.querySelector<HTMLDialogElement>(".records[open]")?.close();
         clearGallery();
         if(pendingMode && msg.players.some(p=>p.id===state.playerId && p.isHost)){
-          state.conn?.send({t:"settings",settings:{mode:pendingMode,drawSec:pendingMode===3?90:60}});
+          state.conn?.send({t:"settings",settings:{mode:pendingMode}});
           pendingMode=0;
         }
         state.played = false;

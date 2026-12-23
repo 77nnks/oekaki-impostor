@@ -21,3 +21,10 @@ export const MODE = {
 } as const;
 
 export type ModeId = (typeof MODE)[keyof typeof MODE];
+
+/** 単発の初期時間。ツアーには専用の短い設定がある。 */
+export function recommendedTimes(mode:number){
+  const drawSec=mode<MODE.oogiri?20:mode===MODE.oneStroke?15:mode===MODE.oogiri?90:
+    mode===MODE.orders || mode===MODE.relay?60:45;
+  return {drawSec,memorizeSec:mode<MODE.oogiri?15:10,revealSec:30};
+}
