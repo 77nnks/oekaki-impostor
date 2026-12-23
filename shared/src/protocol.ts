@@ -13,7 +13,7 @@ import type { Avatar } from "./avatar";
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 32;
+export const PROTOCOL_VERSION = 33;
 export const REVIEW_MS = 5000;
 export type Tap = { x: number; y: number };
 
@@ -65,6 +65,7 @@ export interface GameSettings {
   rotateTools: number;
   secret: number;
   mode: number; // 0 通常、1 描き手推理、2 同時加筆、3 大喜利、4 リレー、5 一筆、6 伝言、7 協力、8 闇鍋、9 モンタージュ、10 追加注文、11 ウルフ、12 しりとり、13 うろ覚え、14 バトル
+  // 15 以心伝心お絵描き、16 お絵描き無茶振り対決。全種目の定義は modes.ts の MODE を参照。
   world: number;
   difficulty: number;
   memorizeSec: number; // 元の絵を覚える時間
@@ -223,6 +224,7 @@ export const STAMPS = ["えっ!", "うまい!", "あやしい…", "なるほど
 export const STAMP_INTERVAL_MS = 1500;
 
 export type ServerMsg =
+  | { t:"openBallot" }
   | { t: "welcome"; playerId: string; roomCode: string }
   | {
       t: "room";
@@ -269,7 +271,7 @@ export type ClientMsg =
   | { t: "hello"; name: string; playerId?: string; protocol?: number; avatar?: Avatar }
   | { t: "avatar"; avatar: Avatar }
   | { t: "start" } // 部屋主が始める(待合室のみ)
-  | { t: "rematch"; again?:boolean } // 結果から待合室に戻る(部屋主のみ)
+  | { t: "rematch"; again?:boolean; ballot?:boolean } // 結果から待合室に戻る(部屋主のみ)
   /** 時間と回数を変える(部屋主・待合室のみ)。変えた項目だけを送り、ほかは今の値のまま */
   | { t:"ballot"; mode:number }
   | { t: "settings"; settings: Partial<GameSettings> }

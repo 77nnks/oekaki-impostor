@@ -1,3 +1,4 @@
+import {pickGame} from "./lib.mjs";
 import {openBrowser,newPlayer,shooter,check,URL} from "./lib.mjs";
 export async function run(){
   const browser=await openBrowser(),errors=[],shot=shooter("festival");
@@ -30,7 +31,7 @@ export async function run(){
     for(const mode of [12,13,14,15,16,11]){
       await a.click(".party-open");await a.click("[data-tab=games]");
       if(mode===12)await shot(a,"menu");
-      await a.click('[data-mode="'+mode+'"]');
+      await pickGame(a,mode);
       await a.waitForSelector(".extras-open:has-text('"+({12:"しりとり",13:"うろ覚え",14:"バトル",15:"以心伝心",16:"無茶振り",11:"ウルフ"})[mode]+"')");
       if(mode===11){
         check(await a.isDisabled(".start"),"ウルフは3人から");
@@ -130,7 +131,14 @@ export async function run(){
       await shot(b,"result-"+mode);
       check(await b.locator(".piece:visible canvas").evaluateAll(list=>list.every(el=>el.clientHeight>0 && el.getBoundingClientRect().bottom<=innerHeight+1)),"種目"+mode+" スマホの作品表示");
       await a.waitForSelector(".instant-rematch");
-      await a.click(".rematch");await a.waitForSelector(".lobby");
+      if(mode===12){
+        await a.click(".next-ballot");
+        for(const p of group){
+          await p.waitForSelector(".ballot-choice select");
+          await p.click(".party-panel .dismiss");
+        }
+      }else await a.click(".rematch");
+      await a.waitForSelector(".lobby");
     }
     check(!errors.length,"新種目の画面エラーなし "+errors.join());
   }finally{await browser.close()}

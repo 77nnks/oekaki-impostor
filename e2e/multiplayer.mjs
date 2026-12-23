@@ -134,6 +134,14 @@ export async function run() {
     await A.waitForSelector('.podium [data-body="bunny"]');
     check(await D.locator(".reward").count() === 0, "観戦者には完走報酬が出ない");
     await shot(A, "05-finale");
+    await A.click(".open-night");
+    await A.click(".night-board button:has-text('今夜のベスト3')");
+    await A.waitForSelector(".moment-book p:has-text('ピンポイント賞')");
+    await shot(A,"05-best");
+    await A.click(".scene-tabs button:last-child");
+    check(await A.locator(".scene-tabs button:last-child").getAttribute("aria-pressed")==="true","ベスト3から珍プレー名鑑に切り替え");
+    await A.click(".moment-book .dismiss");
+    await A.click(".night-board .dismiss");
     check((await D.locator(".open-records").count()) === 0 && !await D.evaluate(() => localStorage.getItem("oi.records.online")), "観戦した試合は戦績に残らない");
     await B.click(".open-records");
     check((await B.textContent(".records .games")) === "1" && (await B.locator(".records .earned").allTextContents()).join("").includes("名探偵"), "オンラインで獲得した称号を確認できる");

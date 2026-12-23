@@ -106,3 +106,7 @@
   html:not(.still) .roulette {animation:ballot-spin 1.8s cubic-bezier(.17,.65,.25,1)}
 }
 @keyframes ballot-spin {from{transform:translateY(0)}to{transform:translateY(-36em)}}
+.souvenir.panel {width:min(850px,96vw);padding:clamp(5px,1.5vh,18px);text-align:center}
+.souvenir canvas {display:block;max-width:100%;max-height:64dvh;margin:6px auto;border-radius:12px}
+.souvenir label,.souvenir button,.night-board button {font-size:clamp(11px,2.6vmin,16px);padding:5px}
+@media(max-height:420px){.souvenir canvas{max-height:52dvh}.souvenir header{margin:0}}

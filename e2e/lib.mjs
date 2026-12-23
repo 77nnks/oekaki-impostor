@@ -71,3 +71,12 @@ export async function until(p, condition, label, ms = 20000) {
   for (const end = Date.now() + ms; Date.now() < end; await p.waitForTimeout(50)) if (await p.evaluate(condition)) return;
   throw new Error(`待っても成り立たない: ${label}`);
 }
+
+export async function pickGame(page,mode){
+  const choice=page.locator(".game-grid [data-mode='"+mode+"']");
+  for(const category of ["おすすめ","協力","対戦","お絵描き"]){
+    await page.selectOption(".shelf-bar select",category);
+    if(await choice.count())return choice.click();
+  }
+  throw Error("種目が見つかりません "+mode);
+}
