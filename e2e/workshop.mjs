@@ -126,6 +126,15 @@ export async function run(){
       await b.click(".open-night");
       const rows=b.locator(".night-board tbody tr");
       check(await rows.count()===2 && await rows.first().locator("td").nth(1).textContent()===(relay?"2":"1"),"今夜の戦績が再戦後も続く");
+      await b.click(".make-night");
+      await b.waitForSelector(".save-night:enabled");
+      check(!await b.isChecked(".souvenir input"),"記念画像の名前は初期状態で非表示");
+      await b.check(".souvenir input");
+      await b.waitForSelector(".save-night:enabled");
+      await shot(b,"souvenir");
+      const [download]=await Promise.all([b.waitForEvent("download"),b.click(".save-night")]);
+      check(download.suggestedFilename().endsWith(".png") && !await download.failure(),"記念画像をPNGで保存");
+      await b.click(".souvenir .dismiss");
       await b.click(".night-board .dismiss");
       await shot(a,"result-"+relay);
       await shot(b,"mobile-"+relay);
