@@ -24,17 +24,17 @@ function duration(mode:number,n:number){
   const seconds=mode===M.classic?n*(15+3*(20+35+4)+10):modeSeconds(mode,times,n,4);
   return Math.ceil(seconds/60);
 }
-export function gameShelf(root:HTMLElement,n:number,host:boolean,choose:(mode:number)=>void){
-  const recent=read("oi.recentModes");
+export function gameShelf(root:HTMLElement,n:number,host:boolean,current:number,choose:(mode:number)=>void){
+  const recent=read("oi.recentModes").slice(0,6);
   let stars=read("oi.starModes");
+  const recommendations=()=>n<3?[M.telepathy,M.chain,M.memory,M.dare,M.classic,M.montage]:[M.wolf,M.battle,M.dare,M.telephone,M.oogiri,M.telepathy];
   const groups:Record<string,number[]>={
-    "おすすめ":n<3?[M.telepathy,M.chain,M.memory,M.dare,M.classic,M.montage]:[M.wolf,M.battle,M.dare,M.telephone,M.oogiri,M.telepathy],
+    "おすすめ":recommendations(),
     "対戦":[M.classic,M.guessDrawer,M.together,M.wolf,M.battle],
     "協力":[M.telephone,M.relay,M.hunt,M.montage,M.chain,M.yaminabe],
     "お絵描き":[M.oogiri,M.oneStroke,M.orders,M.memory,M.telepathy,M.dare],
     "お気に入り":stars,"最近選んだ":recent
   };
-  const available=Object.values(M).filter(m=>n>=3||!needsThree(m));
   root.innerHTML=`<div class="shelf-bar"><select aria-label="種目の分類">${Object.keys(groups).map(g=>`<option>${g}</option>`).join("")}</select>
     <button class="shuffle" ${host?"":"disabled"}>🎲 おまかせ</button></div>
     <div class="game-grid"></div><div class="shelf-foot"><button>前へ</button><small></small><button>次へ</button></div>`;
@@ -70,6 +70,20 @@ export function gameShelf(root:HTMLElement,n:number,host:boolean,choose:(mode:nu
   }
   filter.onchange=()=>{page=0;draw()};
   prev.onclick=()=>{page--;draw()};next.onclick=()=>{page++;draw()};
-  root.querySelector<HTMLButtonElement>(".shuffle")!.onclick=()=>select(available[Math.floor(Math.random()*available.length)]);
+  const shuffle=root.querySelector<HTMLButtonElement>(".shuffle")!;
+  shuffle.title="今の種目と最近選んだ6種目を除いて選びます";
+  shuffle.onclick=()=>{
+    const choices=Object.values(M).filter(m=>m!==current && !recent.includes(m) && (n>=3||!needsThree(m)));
+    if(choices.length)select(choices[Math.floor(Math.random()*choices.length)]);
+  };
   draw();
+  return (count:number,isHost:boolean,mode:number)=>{
+    current=mode;
+    if(n===count && host===isHost)return;
+    n=count;
+    host=isHost;
+    shuffle.disabled=!host;
+    groups["おすすめ"]=recommendations();
+    draw();
+  };
 }

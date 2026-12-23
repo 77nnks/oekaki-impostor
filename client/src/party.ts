@@ -18,6 +18,8 @@ export function favorites():number[] {
   return [];
 }
 
+const refreshShelf=new WeakMap<HTMLDialogElement,(room:Room)=>void>();
+
 export function openParty(room:Room,id:string|null,send:(m:ClientMsg)=>void) {
   const host=room.players.some(p=>p.id===id && p.isHost);
   const n=Math.max(2,room.players.filter(p=>p.connected).length);
@@ -93,10 +95,14 @@ export function openParty(room:Room,id:string|null,send:(m:ClientMsg)=>void) {
     send({t:"move",x:100*(e.clientX-rect.x)/rect.width});
   };
   dialog.querySelectorAll<HTMLButtonElement>("[data-park]").forEach(b=>b.onclick=()=>send({t:"stamp",stamp:Number(b.dataset.park)}));
-  gameShelf(dialog.querySelector<HTMLElement>("[data-page=games]")!,n,host,mode=>{
+  const updateShelf=gameShelf(dialog.querySelector<HTMLElement>("[data-page=games]")!,n,host,room.settings.mode,mode=>{
     send({t:"settings",settings:{mode}});
     dialog.close();
   });
+  refreshShelf.set(dialog,next=>updateShelf(
+    Math.max(2,next.players.filter(p=>p.connected).length),
+    next.players.some(p=>p.id===id && p.isHost),next.settings.mode
+  ));
   const input=dialog.querySelector("input")!;
   input.value=room.party?.prompt??"";
   dialog.querySelector<HTMLButtonElement>(".prompt-save")!.onclick=()=>{
@@ -174,6 +180,8 @@ function updateBallot(room:Room){
 }
 
 export function updatePark(room:Room){
+  const dialog=document.querySelector<HTMLDialogElement>(".party-panel[open]");
+  if(dialog)refreshShelf.get(dialog)?.(room);
   updateBallot(room);
   const count=document.querySelector(".pack-count");
   if(count)count.textContent=String(room.party?.packCount??0);
