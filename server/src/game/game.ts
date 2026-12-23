@@ -11,7 +11,7 @@ import type { ArtworkPin, NightStats, ClientMsg, FinaleResult, JudgeResult, Phas
 import { ballotModes, MEDALS, REVIEW_MS, type Tap, cycleBrushes, DEFAULT_SETTINGS, SETTING_CHOICES, STAMPS, STAMP_INTERVAL_MS, type GameSettings } from "../../../shared/src/protocol";
 import { HIT_CELLS, ART_WIDTH, ART_HEIGHT, findArt, pickArt, stagePool, type ArtEntry } from "../../../shared/src/art";
 import { awardsFor, emptyStats } from "./awards";
-import { cpuFind, cpuStrokes } from "./cpu";
+import { cpuFind, cpuStrokes, type Temper } from "./cpu";
 import { background, Ink, regions, type Region } from "./scoring";
 import { countByCycle, hitCycle, newGrid, validStroke, type Grid } from "./paint";
 import type { Rng } from "./rng";
@@ -77,6 +77,9 @@ export const FAST_RULES: Rules = {
   cycles: 2,
 };
 
+/** 一緒に探すCPUが増えたときに、1人あたりの見破る割合を下げる強さ(0なら下げない、1なら合計が1人分) */
+const SHARE = 0.75;
+
 export const MAX_PLAYERS = 4;
 /** 観戦できる人数 */
 export const MAX_WATCHERS = 4;
@@ -102,6 +105,7 @@ interface Player extends ReturnType<typeof emptyStats> {
   /** 対戦中に切れたまま GONE_MS たった人。この人の番や回答は待たない */
   gone?: boolean;
   cpu: boolean;
+  temper?: Temper;
   avatar: Avatar;
 }
 
@@ -188,10 +192,14 @@ export class Game {
     private narrow: (pool: readonly ArtEntry[]) => readonly ArtEntry[] = (pool) => pool,
   ) {}
 
+  get inLobby() {
+    return this.phase.kind === "lobby";
+  }
+
   // --- 参加と退出 ---
 
   /** 参加する。戻り値はプレイヤーID、または断る理由 */
-  join(name: string, playerId?: string, cpu = false, outfit?: Avatar): string | { error: string } {
+  join(name: string, playerId?: string, cpu = false, outfit?: Avatar, temper?: Temper): string | { error: string } {
     const avatar = cleanAvatar(outfit);
     const known = playerId ? this.players.find((p) => p.id === playerId) : undefined;
     if (known) {
@@ -227,7 +235,7 @@ export class Game {
     if (this.players.length >= MAX_PLAYERS) this.giveUpSeat();
     if (this.players.length >= MAX_PLAYERS) return { error: `この部屋は満員です(${MAX_PLAYERS}人まで)` };
     const wasHost = !cpu && !!playerId && playerId === this.formerHost;
-    const p: Player = { id: wasHost ? playerId : this.io.newId(), name: clean, avatar, connected: true, cpu, ...emptyStats() };
+    const p: Player = { id: wasHost ? playerId : this.io.newId(), name: clean, avatar, connected: true, cpu, temper, ...emptyStats() };
     this.resetBallot();
     if (wasHost) {
       this.formerHost = "";
@@ -847,7 +855,7 @@ export class Game {
     this.setStep("draw", ms, () => this.startReveal());
     if (drawer?.cpu) {
       const brushes = cycleBrushes(this.extras.rotateTools, r.info.cycle);
-      for (const s of cpuStrokes(this.io.rng, r.info.palette, this.rules.cpuLevel, r.ink)) {
+      for (const s of cpuStrokes(this.io.rng, r.info.palette, this.rules.cpuLevel + (drawer.temper?.draw ?? 0), r.ink)) {
         this.addStroke(r, brushes.includes(s.brush) ? s : { ...s, brush: brushes[0] });
       }
     } else this.sendDrawn(r);
@@ -865,12 +873,15 @@ export class Game {
     this.setStep("reveal", ms, () => this.judge());
     const strokes = this.strokesMsg(r);
     for (const id of this.audience()) this.io.send(id, strokes);
+    const finders = this.players.filter((p) => p.cpu && p.id !== r.info.drawerId).length;
     for (const p of this.players) {
       if (p.cpu && p.id !== r.info.drawerId) {
         const visible = r.grid.map((cycle, i) => r.found.has(r.ids[i]) ? -1 : cycle);
+        // CPUが何人もで探すときは1人あたりを下げ、描く番が苦しくなりすぎないようにする
+        const keen = (p.temper?.find ?? 1) / finders ** SHARE;
         const taps: Tap[] = [];
         for (let n = 0; n < this.rules.tapLimit; n++) {
-          const tap = cpuFind(this.io.rng, visible, r.info.cycle, new Set(), this.rules.cpuLevel, r.ink);
+          const tap = cpuFind(this.io.rng, visible, r.info.cycle, new Set(), this.rules.cpuLevel, r.ink, keen);
           if (!tap) break;
           taps.push(tap);
           const part = hitCycle(r.ids, tap.x, tap.y, this.rules.hitRadiusCells, r.found);

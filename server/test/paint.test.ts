@@ -84,17 +84,18 @@ describe("CPUの強さ", () => {
     // 同じ加筆に対して、何回指摘して当てられるか
     const g = newGrid();
     paintStroke(g, s([300, 300, 700, 300], 1), 0);
-    const hits = (lv: number) => {
+    const hits = (lv: number, keen = 1) => {
       const rng = seededRng(11);
       let n = 0;
       for (let t = 0; t < 500; t++) {
-        const tap = cpuFind(rng, g, 0, new Set(), lv);
+        const tap = cpuFind(rng, g, 0, new Set(), lv, undefined, keen);
         if (tap && hitCycle(g, tap.x, tap.y, 4, new Set()) === 0) n++;
       }
       return n;
     };
     expect(hits(0)).toBeLessThan(hits(1));
     expect(hits(1)).toBeLessThan(hits(2));
+    expect(hits(1, .6)).toBeLessThan(hits(1)); // 性格や人数による倍率
   });
 });
 

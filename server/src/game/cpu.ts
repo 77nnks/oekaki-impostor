@@ -16,6 +16,9 @@ const LEVELS = [
   { doodles: [2, 3], radius: [38, 62], thick: 0.4, findScale: 1.5, cap: 0.95, oldChance: 0.3, guess: 0.1 },
 ] as const;
 
+/** CPUごとの性格。draw は部屋で選んだ強さから上下させる段階、find は見破る割合に掛ける倍率 */
+export interface Temper { draw: number; find: number }
+
 function level(n: number) {
   return LEVELS[Math.max(0, Math.min(LEVELS.length - 1, Math.round(n)))];
 }
@@ -56,9 +59,10 @@ const USUAL = 0.39;
 
 /**
  * 見つける番の CPU の指摘。null なら指摘しない。
- * ink を渡すと色も見る。同じ広さでも、絵になじむ色は見つかりにくく、目立つ色は見つかりやすい
+ * ink を渡すと色も見る。同じ広さでも、絵になじむ色は見つかりにくく、目立つ色は見つかりやすい。
+ * keen は見破る割合に掛ける倍率(CPUの性格や人数で変える)
  */
-export function cpuFind(rng: Rng, grid: Grid, cycle: number, found: ReadonlySet<number>, lv = 1, ink?: Ink): { x: number; y: number } | null {
+export function cpuFind(rng: Rng, grid: Grid, cycle: number, found: ReadonlySet<number>, lv = 1, ink?: Ink, keen = 1): { x: number; y: number } | null {
   const L = level(lv);
   const fresh: number[] = [];
   const older: number[] = [];
@@ -69,14 +73,14 @@ export function cpuFind(rng: Rng, grid: Grid, cycle: number, found: ReadonlySet<
   // 今回塗った量が多いほど気づきやすい(ふつうの目立ち方なら、升目600個ほどで8割)
   const eye = fresh.map((i) => ink ? ink.stand(i) / USUAL : 1);
   const seen = eye.reduce((a, b) => a + b, 0);
-  const chance = Math.min(L.cap, (0.1 + seen / 850) * L.findScale);
+  const chance = Math.min(L.cap, (0.1 + seen / 850) * L.findScale) * keen;
   if (seen > 0 && rng() < chance) {
     // 目立つ所から先に目に入る
     let at = rng() * seen;
     const k = eye.findIndex((v) => (at -= v) < 0);
     return jitter(rng, cellCenter(fresh[k < 0 ? fresh.length - 1 : k]));
   }
-  if (older.length && rng() < L.oldChance) return jitter(rng, cellCenter(pick(rng, older)));
+  if (older.length && rng() < L.oldChance * keen) return jitter(rng, cellCenter(pick(rng, older)));
   if (rng() < L.guess) return { x: randInt(rng, 40, ART_WIDTH - 40), y: randInt(rng, 40, ART_HEIGHT - 40) }; // 当てずっぽう
   return null;
 }
