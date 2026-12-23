@@ -260,6 +260,53 @@ describe("1人モード", () => {
   });
 });
 
+describe("1人モードのCPUの人数", () => {
+  function solo3() {
+    const f = fakeIO();
+    const got: ServerMsg[] = [];
+    const solo = startSolo({ humanName: "ひとり", rivals: 3, avatar: { ...initial, body: "bear" }, onHuman: (m) => got.push(m), now: f.now, setTimer: f.setTimer, rng: seededRng(5), newId: f.io.newId });
+    const room = () => {
+      f.advance(0);
+      const m = [...got].reverse().find((m) => m.t === "room");
+      if (m?.t !== "room") throw new Error("部屋がありません");
+      return m;
+    };
+    return { f, got, solo, room };
+  }
+
+  it("待合室で1〜3人に変えられ、自分と同じキャラは出ない", () => {
+    const { solo, room } = solo3();
+    expect(room().players.map((p) => p.name)).toEqual(["ひとり", "CPU", "ガハク", "ハカセ"]);
+    expect(new Set(room().players.map((p) => p.avatar.body)).size).toBe(4);
+    const long = room().matchSeconds;
+    solo.setRivals(1);
+    expect(room().players.map((p) => p.name)).toEqual(["ひとり", "CPU"]);
+    expect(room().matchSeconds).toBeLessThan(long);
+    solo.setRivals(99);
+    expect(room().players).toHaveLength(4);
+    expect(room().players[0].isHost).toBe(true);
+    solo.stop();
+  });
+
+  it("3人相手でも全員が1回ずつ描いて結果まで進み、試合中は人数が変わらない", () => {
+    const { f, got, solo, room } = solo3();
+    room();
+    solo.send({ t: "start" });
+    f.advance(1000);
+    solo.setRivals(1);
+    expect(room().players).toHaveLength(4);
+    f.advance(ROUND_MS(DEFAULT_RULES) * 4);
+    const drawers = new Set(got.flatMap((m) => m.t === "answer" ? [m.answer.drawerId] : []));
+    expect(drawers.size).toBe(4);
+    const finale = got.find((m) => m.t === "finale");
+    expect(finale?.t === "finale" && finale.result.scores).toHaveLength(4);
+    solo.send({ t: "rematch" });
+    solo.setRivals(2);
+    expect(room().players).toHaveLength(3);
+    solo.stop();
+  });
+});
+
 /** 2人の部屋を始めて、最初の加筆まで進める */
 function twoPlayers(rules = DEFAULT_RULES) {
   const f = fakeIO();

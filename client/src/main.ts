@@ -20,7 +20,7 @@ import { APP_BUILD, IS_APP, Connection, createRoom, forgetLastRoom, getServerUrl
 import { clearMoments, highlights, clearGallery, galleryButton, openGallery, rememberAnswer } from "./gallery";
 import { pausableClock } from "./clock";
 import { setupLayout } from "./layout";
-import { startSolo } from "../../server/src/game/solo";
+import { RIVALS, startSolo } from "../../server/src/game/solo";
 import { DEFAULT_RULES, FAST_RULES } from "../../server/src/game/game";
 import { bindPlay, enterStep, onPlayMsg, playHtml, playKey, resetPlay, setSoloMode, showStamp, updatePlay } from "./play";
 import { checkForUpdate } from "./updater";
@@ -308,6 +308,18 @@ function loadArtColors(): Promise<void> {
   });
 }
 
+const RIVALS_KEY = "oi.rivals";
+const rivalCount = () => Math.max(1, Math.min(RIVALS.length, Math.trunc(Number(localStorage.getItem(RIVALS_KEY))) || 1));
+let setRivals = (_count: number) => {};
+
+/** 1人モードの待合室で、相手にするCPUの人数を選ぶ */
+function rivalsHtml(count: number) {
+  const last = RIVALS[count - 1];
+  return `<div class="solo-lobby"><div class="rivals" role="group" aria-label="CPUの人数"><span>あいて</span>${RIVALS.map((_, i) =>
+    `<button data-rivals="${i + 1}" aria-pressed="${i + 1 === count}">${i + 1}人</button>`).join("")}</div>
+    <p>${count === 1 ? "CPUと交代で描いて、変化を探そう！" : `${last.name}: ${last.about}`}</p></div>`;
+}
+
 /** 1人モード: 中継サーバーを使わず、手元で Game と CPU を動かす */
 function enterSolo(name: string) {
   state.code = "1人";
@@ -320,6 +332,7 @@ function enterSolo(name: string) {
   const clock = pausableClock();
   const solo = startSolo({
     usedArt,
+    rivals: rivalCount(),
     narrow: onHand,
     humanName: name,
     avatar: myAvatar(),
@@ -336,6 +349,10 @@ function enterSolo(name: string) {
     // ?fast=1 でも、再生と比較を確認する答え合わせだけは通常の時間を使う
     rules: new URLSearchParams(location.search).has("fast") ? { ...FAST_RULES, roundEndMs: DEFAULT_RULES.roundEndMs } : DEFAULT_RULES,
   });
+  setRivals = (count) => {
+    localStorage.setItem(RIVALS_KEY, String(count));
+    solo.setRivals(count);
+  };
   // 色データがないと採点の背景が灰色になるので、読み込み終わるまで試合を始めない
   const send: typeof solo.send = msg => {
     if (msg.t !== "start") return solo.send(msg);
@@ -610,7 +627,7 @@ function roomHtml(): string {
     return `<div class="room lobby">
       <section class="paper gathering">
         <h2>${solo ? icon("solo")+"1人で遊ぶ" : `<button class="party-open">🎉 パーティー</button><button class="party-ready" aria-pressed="${room.party?.ready.includes(me?.id??"")}" ${me?"":"disabled"}>${room.party?.ready.includes(me?.id??"")?"準備OK ✓":"準備完了"}</button>`}</h2>
-        ${solo ? `<p class="solo-lobby">CPUと交代で描いて、変化を探そう！</p>` : `<div class="invite-slip"><span>部屋コード</span><b class="big-code">${esc(state.code)}</b><button class="copy-code">コピー</button></div>
+        ${solo ? rivalsHtml(Math.max(1, room.players.length - 1)) : `<div class="invite-slip"><span>部屋コード</span><b class="big-code">${esc(state.code)}</b><button class="copy-code">コピー</button></div>
         <button class="share-link">招待リンクを送る</button>`}
         ${playersHtml(room)}
         ${studioButton()}
@@ -754,6 +771,8 @@ function bindRoom() {
   });
   ui.querySelector(".leave-game")?.addEventListener("click", confirmExit);
   ui.querySelector(".open-records")?.addEventListener("click", () => openRecords(state.code === "1人" ? "solo" : "online"));
+  ui.querySelectorAll<HTMLButtonElement>("[data-rivals]").forEach((button) =>
+    button.addEventListener("click", () => setRivals(Number(button.dataset.rivals))));
   ui.querySelector(".start")?.addEventListener("click", () => state.conn?.send({ t: "start" }));
   ui.querySelectorAll<HTMLButtonElement>("[data-preset]").forEach((button) =>
     button.addEventListener("click", () =>

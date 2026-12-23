@@ -633,3 +633,13 @@
 @media (max-width:500px) and (max-height:660px) {
   .howto .howto-step img { max-height:7dvh; }
 }
+
+/* 1人モードの相手の人数 */
+.solo-lobby p { margin:4px 0 0; }
+.rivals { display:flex; justify-content:center; align-items:center; gap:6px; }
+.rivals button { min-height:36px; padding:3px 14px; border:2px solid #a5754e; border-radius:12px; background:#fffaea; color:#582f1a; font:inherit; }
+.rivals [aria-pressed=true] { background:#206e67; color:white; }
+@media(max-width:600px) and (max-height:480px) {
+  .solo-lobby p { margin:2px 0 0; font-size:11px; white-space:nowrap; }
+  .rivals button { min-height:30px; padding:1px 12px; }
+}
