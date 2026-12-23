@@ -60,7 +60,7 @@
   .phase-results .piece:nth-child(4){animation-delay:.3s}
 }
 
-.show-banner,.showing :is(.prompt,.rematch,.instant-rematch,.show-replay,.piece footer,.piece:not(.featured)) {display:none}
+.show-banner,.showing :is(.prompt,.rematch,.instant-rematch,.next-ballot,.show-replay,.piece footer,.piece:not(.featured)) {display:none}
 .festival.showing {background:radial-gradient(ellipse at top,#fff5c1,#ffd295)}
 .festival.showing .works {grid-template-columns:minmax(0,1fr)}
 .festival.showing .piece.featured {background:#fff7df;box-shadow:inset 0 0 0 3px #ad592b;animation:none}

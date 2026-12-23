@@ -1356,6 +1356,17 @@ describe("身内パーティー",()=>{
     select(MODE.orders);
     expect(room().settings.drawSec).toBe(75);
   });
+  it("部屋主だけが結果から全員の投票を開ける",()=>{
+    const {g,room,f,ids:[a,b]}=group(2);
+    g.handle(a,{t:"settings",settings:{mode:MODE.telepathy}});
+    g.handle(a,{t:"start"});
+    f.advance(60000);
+    g.handle(b,{t:"rematch",ballot:true});
+    expect(f.last(a,"openBallot")).toBeUndefined();
+    g.handle(a,{t:"rematch",ballot:true});
+    expect(room().phase.kind).toBe("lobby");
+    for(const id of [a,b])expect(f.last(id,"openBallot")).toBeDefined();
+  });
   it("次の種目は一人一票で変更可能。全員が投票したら最多票に決め、開始は部屋主に任せる",()=>{
     const {g,room,ids:[a,b,c]}=group(3);
     const vote=(id:string,mode:number)=>g.handle(id,{t:"ballot",mode});

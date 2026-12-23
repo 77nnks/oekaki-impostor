@@ -430,6 +430,12 @@ function leaveRoom(opts: { keepRejoin?: boolean } = {}) {
 
 function onMessage(msg: ServerMsg) {
   switch (msg.t) {
+    case "openBallot":
+      if(state.room?.phase.kind==="lobby" && !document.querySelector(".party-panel[open]")){
+        openParty(state.room,state.playerId,m=>state.conn?.send(m));
+        document.querySelector<HTMLButtonElement>(".party-panel [data-tab=ballot]")?.click();
+      }
+      return;
     case "welcome":
       // 同じ工程に再接続しても次の room で入力欄や提出状態を作り直す。
       if(state.room?.phase.kind==="playing" && state.room.phase.studio) shownKey="";
@@ -835,6 +841,14 @@ function render(force = false) {
   ui.innerHTML = roomHtml();
   const room=state.room;
   const back=ui.querySelector<HTMLButtonElement>(".rematch");
+  if(back && room && state.code!=="1人" && room.players.filter(p=>p.connected).length>=2 &&
+      (!room.tour || room.tour.index===room.tour.modes.length-1)){
+    const vote=document.createElement("button");
+    vote.className="next-ballot";
+    vote.textContent="次を投票";
+    vote.onclick=()=>state.conn?.send({t:"rematch",ballot:true});
+    back.before(vote);
+  }
   if(back && room && !room.tour && state.code!=="1人" && !room.watchers.length && room.players.every(p=>p.connected)){
     const again=document.createElement("button");
     again.className="instant-rematch";

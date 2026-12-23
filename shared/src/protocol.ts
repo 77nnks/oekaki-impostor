@@ -13,7 +13,7 @@ import type { Avatar } from "./avatar";
  * このファイルのメッセージの形を変えたら1つ上げる
  * (CI が、このファイルを変えたのに番号が同じままだと止める)。
  */
-export const PROTOCOL_VERSION = 32;
+export const PROTOCOL_VERSION = 33;
 export const REVIEW_MS = 5000;
 export type Tap = { x: number; y: number };
 
@@ -224,6 +224,7 @@ export const STAMPS = ["えっ!", "うまい!", "あやしい…", "なるほど
 export const STAMP_INTERVAL_MS = 1500;
 
 export type ServerMsg =
+  | { t:"openBallot" }
   | { t: "welcome"; playerId: string; roomCode: string }
   | {
       t: "room";
@@ -270,7 +271,7 @@ export type ClientMsg =
   | { t: "hello"; name: string; playerId?: string; protocol?: number; avatar?: Avatar }
   | { t: "avatar"; avatar: Avatar }
   | { t: "start" } // 部屋主が始める(待合室のみ)
-  | { t: "rematch"; again?:boolean } // 結果から待合室に戻る(部屋主のみ)
+  | { t: "rematch"; again?:boolean; ballot?:boolean } // 結果から待合室に戻る(部屋主のみ)
   /** 時間と回数を変える(部屋主・待合室のみ)。変えた項目だけを送り、ほかは今の値のまま */
   | { t:"ballot"; mode:number }
   | { t: "settings"; settings: Partial<GameSettings> }

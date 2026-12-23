@@ -442,7 +442,7 @@ export class Game {
     const w=this.workshop;
     if (w) {
       if (!p.connected) return;
-      if (msg.t==="rematch" && w.stage==="results" && this.host()?.id===p.id) return this.backToLobby(msg.again===true);
+      if (msg.t==="rematch" && w.stage==="results" && this.host()?.id===p.id) return this.backToLobby(msg.again===true,msg.ballot===true);
       if (msg.t==="stamp") return this.stamp(p.id,msg.stamp,msg.pin);
       if(w instanceof Festival){
         const changed=msg.t==="sketch"?w.update(p.id,msg.turn,msg.lines,msg.done):msg.t==="festival" && w.act(p.id,msg);
@@ -555,7 +555,7 @@ export class Game {
         }
         return;
       case "rematch":
-        if (this.phase.kind === "finale" && this.host()?.id === p.id) this.backToLobby(msg.again===true);
+        if (this.phase.kind === "finale" && this.host()?.id === p.id) this.backToLobby(msg.again===true,msg.ballot===true);
         return;
       case "stroke":
         if (r && r.info.step === "draw" && r.info.drawerId === p.id) this.addStroke(r, msg.stroke);
@@ -1114,7 +1114,7 @@ export class Game {
     for (const id of this.audience()) this.io.send(id, { t: "finale", result: this.finale });
   }
 
-  private backToLobby(again=false) {
+  private backToLobby(again=false,ballot=false) {
     const repeat=again && !this.course.length && this.players.every(p=>p.connected) &&
       !this.watchers.some(w=>w.connected);
     this.workshop=undefined;
@@ -1145,6 +1145,9 @@ export class Game {
     for(const id of this.pack.keys())if(!this.players.some(p=>p.id===id))this.pack.delete(id);
     this.broadcastRoom();
     if(repeat)this.start();
+    else if(ballot && this.hereCount()>=2 && !this.players.some(p=>p.cpu)){
+      for(const p of this.players)if(p.connected)this.io.send(p.id,{t:"openBallot"});
+    }
   }
 
   private schedule(ms: number, fn: () => void) {

@@ -131,7 +131,14 @@ export async function run(){
       await shot(b,"result-"+mode);
       check(await b.locator(".piece:visible canvas").evaluateAll(list=>list.every(el=>el.clientHeight>0 && el.getBoundingClientRect().bottom<=innerHeight+1)),"種目"+mode+" スマホの作品表示");
       await a.waitForSelector(".instant-rematch");
-      await a.click(".rematch");await a.waitForSelector(".lobby");
+      if(mode===12){
+        await a.click(".next-ballot");
+        for(const p of group){
+          await p.waitForSelector(".ballot-choice select");
+          await p.click(".party-panel .dismiss");
+        }
+      }else await a.click(".rematch");
+      await a.waitForSelector(".lobby");
     }
     check(!errors.length,"新種目の画面エラーなし "+errors.join());
   }finally{await browser.close()}
