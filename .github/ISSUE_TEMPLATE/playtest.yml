@@ -1,0 +1,81 @@
+name: 遊んだ感想
+description: 楽しかった瞬間、待ち時間、ルールや得点で迷った場面を伝える
+title: "【試遊】"
+labels: ["要望"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ひとつの場面だけでも大丈夫です。投稿は他の人にも見えます。
+        **本名・部屋コード・招待リンク・引き継ぎリンクは書かないでください。**
+  - type: dropdown
+    id: players
+    attributes:
+      label: 遊んだ人数
+      options:
+        - 1人（CPU対戦を含む）
+        - 2人
+        - 3人
+        - 4人
+        - 観戦
+    validations:
+      required: true
+  - type: dropdown
+    id: game
+    attributes:
+      label: どこで遊びましたか？
+      options:
+        - 通常
+        - 描き手推理
+        - 同時加筆
+        - お絵描き大喜利
+        - リレーお絵描き
+        - 一筆入魂
+        - お絵描き伝言
+        - 協力探索
+        - 闇鍋お絵描き
+        - お絵描きモンタージュ
+        - 注文の多いお絵描き
+        - お絵描きワードウルフ
+        - お絵描きしりとり
+        - うろ覚え選手権
+        - 間違い探しバトルロイヤル
+        - 以心伝心お絵描き
+        - お絵描き無茶振り対決
+        - ツアー全体
+        - タイトル・待合室
+        - 今日の挑戦・見破り挑戦
+        - 今日のお題・絵日記
+        - その他・名前が分からない
+    validations:
+      required: true
+  - type: textarea
+    id: moment
+    attributes:
+      label: いちばん印象に残った瞬間は？
+      description: 楽しかったことや、手が止まったときの状況を教えてください。
+      placeholder: 例）3人でしりとり。前の絵の予想が全員違って、答え合わせでもう一度笑えた。
+    validations:
+      required: true
+  - type: dropdown
+    id: pace
+    attributes:
+      label: 時間の感じ方（複数選択可）
+      multiple: true
+      options:
+        - ちょうどよかった
+        - 描く時間が足りなかった
+        - 探す時間が足りなかった
+        - 他の人を待つ時間が長かった
+        - 投票や答え合わせが速すぎた
+        - 投票や答え合わせが長かった
+  - type: input
+    id: scoring
+    attributes:
+      label: 得点や判定で気になったこと
+      placeholder: 例）2か所見つけたのに、1点になった理由が分からなかった。
+  - type: input
+    id: setup
+    attributes:
+      label: 端末・時間設定など（分かる範囲で）
+      placeholder: 例）スマホ縦画面、描く時間45秒、しりとり6枚

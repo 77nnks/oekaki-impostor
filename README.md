@@ -122,7 +122,7 @@
 - **スマホやPCを替えた**　「戦績・称号」→「引き継ぎ」で、[記録を新しい端末に渡せます](docs/PLAYER_GUIDE.md#記録を別の端末に引き継ぐ)。
 - **音や演出を調整したい**　歯車ボタンか Esc キーで[設定](docs/PLAYER_GUIDE.md#音と画面の設定)を開きます。試合中は時間が進みます。
 
-[プレイヤーガイド](docs/PLAYER_GUIDE.md) · [開発とテスト](docs/DEVELOPMENT.md) · [不具合の報告・要望](https://github.com/77nnks/oekaki-impostor/issues)
+[プレイヤーガイド](docs/PLAYER_GUIDE.md) · [開発とテスト](docs/DEVELOPMENT.md) · [遊んだ感想を送る](https://github.com/77nnks/oekaki-impostor/issues/new?template=playtest.yml) · [不具合の報告・要望](https://github.com/77nnks/oekaki-impostor/issues)
 
 <details>
 <summary>イラストとフォントについて</summary>

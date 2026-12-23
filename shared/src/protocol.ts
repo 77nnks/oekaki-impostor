@@ -65,6 +65,7 @@ export interface GameSettings {
   rotateTools: number;
   secret: number;
   mode: number; // 0 通常、1 描き手推理、2 同時加筆、3 大喜利、4 リレー、5 一筆、6 伝言、7 協力、8 闇鍋、9 モンタージュ、10 追加注文、11 ウルフ、12 しりとり、13 うろ覚え、14 バトル
+  // 15 以心伝心お絵描き、16 お絵描き無茶振り対決。全種目の定義は modes.ts の MODE を参照。
   world: number;
   difficulty: number;
   memorizeSec: number; // 元の絵を覚える時間

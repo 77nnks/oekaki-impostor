@@ -1,6 +1,6 @@
 # お絵描きインポスター｜プレイヤーガイド
 
-[ゲームを開く](https://oekaki-impostor.wanco-online.workers.dev) · [READMEに戻る](../README.md)
+[ゲームを開く](https://oekaki-impostor.wanco-online.workers.dev) · [遊んだ感想を送る](https://github.com/77nnks/oekaki-impostor/issues/new?template=playtest.yml) · [READMEに戻る](../README.md)
 
 [始め方](#はじめかた) · [パーティー](#パーティー広場) · [遊び方](#遊び方) · [点数](#点数) · [描く道具](#描く道具) · [時間設定](#時間と回数を変える) · [よくある質問](#よくある質問)
 
