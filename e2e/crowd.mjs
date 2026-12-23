@@ -1,3 +1,4 @@
+import {pickGame} from "./lib.mjs";
 // 3〜4人の部屋が、スマホの縦持ち・横持ちでも画面内に収まるか。
 // 人数が増えると得点欄や参加者の一覧が折り返すので、2人の確認だけでは見つからない崩れをここで止める。
 import { openBrowser, newPlayer, shooter, check, drawLine, URL } from "./lib.mjs";
@@ -58,7 +59,7 @@ export async function run() {
     // 部屋主が種目を変えたら、ルールのページを開かなくても名前が分かる
     await a.click(".party-open");
     await a.click("[data-tab=games]");
-    await a.click('[data-mode="14"]');
+    await pickGame(a,14);
     await b.waitForSelector(".turn-page:has-text('間違い探しバトルロイヤル')", { state: "attached" });
     await fits(b, "lobby-party");
     await a.click(".extras-open");
@@ -99,7 +100,7 @@ export async function run() {
     }
     await a.click(".party-open");
     await a.click("[data-tab=games]");
-    await a.click('[data-mode="5"]');
+    await pickGame(a,5);
     await a.waitForSelector(".extras-open:has-text('一筆入魂')");
     await a.click(".start");
     await Promise.all([a, b, c].map(async (p) => {

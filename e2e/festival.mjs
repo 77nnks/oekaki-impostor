@@ -1,3 +1,4 @@
+import {pickGame} from "./lib.mjs";
 import {openBrowser,newPlayer,shooter,check,URL} from "./lib.mjs";
 export async function run(){
   const browser=await openBrowser(),errors=[],shot=shooter("festival");
@@ -30,7 +31,7 @@ export async function run(){
     for(const mode of [12,13,14,15,16,11]){
       await a.click(".party-open");await a.click("[data-tab=games]");
       if(mode===12)await shot(a,"menu");
-      await a.click('[data-mode="'+mode+'"]');
+      await pickGame(a,mode);
       await a.waitForSelector(".extras-open:has-text('"+({12:"しりとり",13:"うろ覚え",14:"バトル",15:"以心伝心",16:"無茶振り",11:"ウルフ"})[mode]+"')");
       if(mode===11){
         check(await a.isDisabled(".start"),"ウルフは3人から");

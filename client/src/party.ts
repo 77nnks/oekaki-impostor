@@ -1,3 +1,4 @@
+import {gameShelf} from "./gameShelf";
 import type {ClientMsg, ServerMsg} from "../../shared/src/protocol";
 import {ballotModes,STAMPS,PARTY_MODES} from "../../shared/src/protocol";
 import {level} from "./bond";
@@ -22,7 +23,7 @@ export function openParty(room:Room,id:string|null,send:(m:ClientMsg)=>void) {
   const n=Math.max(2,room.players.filter(p=>p.connected).length);
   const preset={mode:0,memorizeSec:n===2?12:15,drawSec:n===2?25:20,revealSec:n===2?30:25,cycles:n===4?2:3,quick:1};
   const dialog=panel("party-panel","パーティー広場",`
-    <nav><button data-tab="tour">ツアー</button><button data-tab="ballot">投票</button><button data-tab="tempo">遊び方</button><button data-tab="park">広場</button><button data-tab="games">新ゲーム</button><button data-tab="faves">スタンプ</button><button data-tab="prompt">お題</button></nav>
+    <nav><button data-tab="tour">ツアー</button><button data-tab="ballot">投票</button><button data-tab="tempo">遊び方</button><button data-tab="park">広場</button><button data-tab="games">種目</button><button data-tab="faves">スタンプ</button><button data-tab="prompt">お題</button></nav>
     <section data-page="tour">
       <div class="courses">
         <button data-course="5,2">サクッと<small>2種目</small></button>
@@ -46,10 +47,7 @@ export function openParty(room:Room,id:string|null,send:(m:ClientMsg)=>void) {
       <div class="ballot-choice"><select aria-label="遊びたい種目"></select> <button class="primary">投票する</button></div>
       <p>全員の投票で決定。同票ならルーレット！<br>決まったら部屋主が待合室で開始します。</p>
     </section>
-    <section data-page="games">
-      <p>部屋主が選択 → 待合室ではじめる</p>
-      <div class="party-games">${[5,6,7,8,9,10,11,12,13,14,15,16].map((mode,i)=>`<button class="party-game" data-mode="${mode}" ${host?"":"disabled"}><span aria-hidden="true" class="festival-icon" style="background-position:${([0,3,1,4,5,2,0,1,2,3,4,5][i]%3)*50}% ${[0,3,1,4,5,2,0,1,2,3,4,5][i]>=3?100:0}%"></span><span>${PARTY_MODES[mode]}<small>${["一筆でお題に挑戦","絵 → 言葉 → 絵","仲間と星探し","秘密の担当を一斉合成","顔や体を分担して合体","途中で注文が3回届く","3〜4人で少数派を探す","絵だけでつなぐ","10秒で覚えて描く","全員が描いて探す","相談せずに答えをそろえる","仲間の筆に制約をつける"][i]}</small></span></button>`).join("")}</div>
-    </section>
+    <section data-page="games"></section>
     <section data-page="prompt">
       <h3>大喜利のお題を決めよう</h3>
       <input maxlength="60" aria-label="お題" placeholder="空欄でランダム" ${host?"":"disabled"}>
@@ -95,8 +93,7 @@ export function openParty(room:Room,id:string|null,send:(m:ClientMsg)=>void) {
     send({t:"move",x:100*(e.clientX-rect.x)/rect.width});
   };
   dialog.querySelectorAll<HTMLButtonElement>("[data-park]").forEach(b=>b.onclick=()=>send({t:"stamp",stamp:Number(b.dataset.park)}));
-  dialog.querySelectorAll<HTMLButtonElement>(".party-game").forEach(b=>b.onclick=()=>{
-    const mode=Number(b.dataset.mode);
+  gameShelf(dialog.querySelector<HTMLElement>("[data-page=games]")!,n,host,mode=>{
     send({t:"settings",settings:{mode}});
     dialog.close();
   });

@@ -1,3 +1,4 @@
+import {pickGame} from "./lib.mjs";
 // 絵を直接押して選ぶ投票: ワードウルフ・うろ覚え選手権・無茶振り対決を3人で遊び、
 // 選ぶ・選び直す・自分の作品は選べない・拡大しても誤って選ばない、を確かめる。
 import { openBrowser, newPlayer, shooter, check, URL } from "./lib.mjs";
@@ -29,7 +30,7 @@ export async function run() {
     for (const mode of [13, 16, 11]) {
       await a.click(".party-open");
       await a.click("[data-tab=games]");
-      await a.click(`[data-mode="${mode}"]`);
+      await pickGame(a,mode);
       await a.waitForFunction((word) => document.querySelector(".extras-open")?.textContent.includes(word), { 13: "うろ覚え", 16: "無茶振り", 11: "ウルフ" }[mode]);
       await a.click(".start");
       if (mode === 16) for (const p of players) await p.click("[data-dare='0']");

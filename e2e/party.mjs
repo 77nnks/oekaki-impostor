@@ -1,3 +1,4 @@
+import {pickGame} from "./lib.mjs";
 import {openBrowser,newPlayer,shooter,check,URL} from "./lib.mjs";
 export async function run(){
   const browser=await openBrowser(),errors=[],shot=shooter("party");
@@ -80,7 +81,7 @@ export async function run(){
     await a.waitForSelector(".lobby");
     await a.click(".party-open");
     await a.click('[data-tab="games"]');
-    await a.click('[data-mode="7"]');
+    await pickGame(a,7);
     await a.waitForSelector(".extras-open:has-text('協力探索')");
     await a.click(".start");
     await b.waitForSelector(".prompt:has-text('増えた星')");

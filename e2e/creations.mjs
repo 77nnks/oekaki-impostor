@@ -1,3 +1,4 @@
+import {pickGame} from "./lib.mjs";
 import {openBrowser,newPlayer,shooter,check,URL} from "./lib.mjs";
 
 export async function run(){
@@ -17,7 +18,7 @@ export async function run(){
     for(const [mode,title] of [[8,"闇鍋"],[9,"モンタージュ"],[10,"注文の多い"]]){
       await a.click(".party-open");
       await a.click('[data-tab="games"]');
-      await a.click('[data-mode="'+mode+'"]');
+      await pickGame(a,mode);
       await a.waitForSelector(".extras-open:has-text('"+title+"')");
       if(mode===10){
         await a.selectOption('[data-k="drawSec"]',"15");
