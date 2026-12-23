@@ -16,7 +16,7 @@ export function nightBoard(room:Room){
   board.append(photo);
   if(momentCount()){
     const album=document.createElement("button");
-    album.textContent=`珍プレー名鑑（${momentCount()}）`;
+    album.textContent="🏆 今夜のベスト3";
     album.onclick=openMoments;
     board.append(album);
   }
