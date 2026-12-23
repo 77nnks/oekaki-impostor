@@ -27,6 +27,16 @@ export async function run(){
       check(await b.locator(".party-panel").evaluate(el=>el.scrollHeight<=el.clientHeight+1 && el.scrollWidth<=el.clientWidth+1),tab+" が "+width+"×"+height+" 内に収まる");
       }
     }
+    await b.click('[data-tab="games"]');
+    const favorite=b.locator(".game-grid [data-mode]").first();
+    const id=await favorite.getAttribute("data-mode");
+    await b.locator(".star-mode").first().click();
+    await b.click('[data-tab="park"]');
+    await b.click('[data-tab="games"]');
+    await b.selectOption(".shelf-bar select","お気に入り");
+    check(await favorite.getAttribute("data-mode")===id && await favorite.isDisabled(),"参加者のお気に入りを保持し、種目決定は部屋主に限定");
+    await b.click(".star-mode");
+    check(await b.locator(".star-mode").count()===0,"お気に入りを解除できる");
     for(const [i,p] of [a,b].entries()){
       await p.click('[data-tab="ballot"]');
       await p.selectOption(".ballot-choice select",String(12+i));
